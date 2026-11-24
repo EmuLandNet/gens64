@@ -36,12 +36,7 @@ set(GENS_C_CXX_SOURCES
   src/CCnet.c
   src/cd_aspi.cpp
   src/cd_file.c
-  src/cd_sys.c
   src/cdda_mp3.cpp
-  src/corehooks.cpp
-  src/Cpu_68k.c
-  src/Cpu_SH2.c
-  src/Cpu_Z80.c
   src/Debug.cpp
   src/drawutil.cpp
   src/G_ddraw.cpp
@@ -50,37 +45,17 @@ set(GENS_C_CXX_SOURCES
   src/G_dsound.cpp
   src/G_main.cpp
   src/Gens.cpp
-  src/gens64_addr.c
   src/ggenie.cpp
   src/gm2_structs.cpp
   src/guidraw.cpp
   src/hashlog.cpp
-  src/io_asm.c
-  src/Misc_asm.c
-  src/vdp_io_asm.c
-  src/vdp_32X_asm.c
-  src/vdp_rend_asm.c
-  src/gfx_cd_asm.c
   src/blit_asm.c
-  src/z80_asm.c
-  src/Mem_M68k_asm.c
-  src/umk_tracks.c
-  src/Mem_S68k_asm.c
-  src/Mem_SH2_asm.c
-  src/SH2a_asm.c
-  src/Mem_Z80.c
-  src/LC89510.c
   src/luascript.cpp
   src/luascript_window.cpp
-  src/M68KD.c
   src/movie.cpp
   src/net.cpp
   src/OpenArchive.cpp
   src/ParseCmdLine.cpp
-  src/pcm.c
-  src/psg.c
-  src/pwm.c
-  src/pwm_asm.c
   src/ram_search.cpp
   src/ramwatch.cpp
   src/hexeditor.cpp
@@ -93,22 +68,11 @@ set(GENS_C_CXX_SOURCES
   src/Rom.cpp
   src/save.cpp
   src/scrshot.cpp
-  src/SH2.c
-  src/SH2D.c
   src/tracer.cpp
   src/tracer_cd.cpp
   src/unzip.c
   src/wave.c
-  src/ym2612.c
   src/yx5200.c
-  src/eeprom_spi.c
-  src/megasd.c
-  src/flash_cfi.c
-  src/svp.c
-  src/ssp16.c
-  src/sfteam.c
-  src/cd_chd.c
-  src/z80dis.c
   dependencies/mp3_dec/common.c
   dependencies/mp3_dec/dct64_i386.c
   dependencies/mp3_dec/decode_i386.c
@@ -273,3 +237,45 @@ set(GENS_7Z_SOURCES
   7z/CPP/7zip/Archive/Zip/ZipRegister.cpp
 )
 set(GENS_ASM_MODULES)   # all of the hand-written asm is ported to C (Starscream: see CMakeLists.txt)
+
+# gens64: the emulation core (libgens, gens64/CMakeLists.txt): no Windows API in these files; the
+# interface (the rest above) links it. Moved here from GENS_C_CXX_SOURCES file by file as the core and
+# the WinAPI interface are separated (docs/core-split.md).
+set(GENS_CORE_SOURCES
+  src/Cpu_68k.c
+  src/Cpu_Z80.c
+  src/LC89510.c
+  src/cd_sys.c
+  src/corehooks.cpp
+  src/z80dis.c
+  src/Cpu_SH2.c
+  src/M68KD.c
+  src/Mem_M68k_asm.c
+  src/Mem_S68k_asm.c
+  src/Mem_SH2_asm.c
+  src/Mem_Z80.c
+  src/Misc_asm.c
+  src/SH2.c
+  src/SH2D.c
+  src/SH2a_asm.c
+  src/cd_chd.c
+  src/eeprom_spi.c
+  src/flash_cfi.c
+  src/gens64_addr.c
+  src/gfx_cd_asm.c
+  src/io_asm.c
+  src/megasd.c
+  src/pcm.c
+  src/psg.c
+  src/pwm.c
+  src/pwm_asm.c
+  src/sfteam.c
+  src/ssp16.c
+  src/svp.c
+  src/umk_tracks.c
+  src/vdp_32X_asm.c
+  src/vdp_io_asm.c
+  src/vdp_rend_asm.c
+  src/ym2612.c
+  src/z80_asm.c
+)

@@ -113,12 +113,15 @@ set_source_files_properties(${GENS_SRC_CXX} src/CCnet.c src/cd_file.c src/cd_sys
 # yx5200.c includes minimp3 (C99)
 set_source_files_properties(src/yx5200.c PROPERTIES COMPILE_OPTIONS "-std=gnu99")
 
-# --- the exe -----------------------------------------------------------------------------------------
-add_executable(Gens WIN32 ${GENS_C_CXX_SOURCES} ${GENS_7Z_SOURCES} ${GENS_STAR_SOURCES} ${GENS_ASM_OBJS} ${res_obj})
+# --- the emulation core (libgens) and the exe ---------------------------------------------------------
+# gens_core: the emulation, without the Windows API (checked after building, tools/check_core.py);
+# Gens.exe: the WinAPI interface on top of it. Both are compiled with exactly the same options
+# (gens64_compile_options): the core's results must not change. docs/core-split.md.
+add_library(gens_core STATIC ${GENS_CORE_SOURCES} ${GENS_STAR_SOURCES})
+add_dependencies(gens_core gens64_version)
+add_executable(Gens WIN32 ${GENS_C_CXX_SOURCES} ${GENS_7Z_SOURCES} ${GENS_ASM_OBJS} ${res_obj})
 add_dependencies(Gens gens64_version)
 set_target_properties(Gens PROPERTIES OUTPUT_NAME Gens RUNTIME_OUTPUT_DIRECTORY ${PROJECT_BINARY_DIR})
-target_include_directories(Gens PRIVATE ${GEN}/ci ${R}/src ${R}/dependencies ${R}/dependencies/DirectX ${R}/7z/CPP ${R})
-target_compile_definitions(Gens PRIVATE _WIN32_WINNT=0x0501 WIN32 NDEBUG _WINDOWS _CRT_SECURE_NO_DEPRECATE EXTRACT_ONLY _NO_CRYPTO)
 if(NOT CMAKE_SYSTEM_PROCESSOR MATCHES "^(x86_64|AMD64|amd64|i.86|x86)$")
   set(GENS_MARCH)                # not x86 (e.g. aarch64): no -march
 elseif(GENS_WIN64)
@@ -128,14 +131,35 @@ else()
 endif()
 # -fsigned-char: plain char is signed on x86 (and MSVC), unsigned on Linux/Android ARM.
 # -ffp-contract=off: no fused multiply-add (always available on ARM), so float results round like x86.
-target_compile_options(Gens PRIVATE
-  -O2 ${GENS_MARCH}
-  -fms-extensions -fno-strict-aliasing -fwrapv -fsigned-char -ffp-contract=off -w
-  $<$<COMPILE_LANGUAGE:C>:-std=gnu89 -fcommon        # -fcommon: MSVC "communal" C globals (pwm.c/pwm.asm)
-     -Wno-error=incompatible-function-pointer-types -Wno-error=int-conversion
-     -Wno-error=implicit-function-declaration -Wno-error=incompatible-pointer-types>
-  $<$<COMPILE_LANGUAGE:CXX>:-std=gnu++11 -include ${GEN}/ci/msvc_compat.h -fdelayed-template-parsing
-     -Wno-error=incompatible-function-pointer-types -Wno-error=invalid-token-paste>)
+function(gens64_compile_options t)
+  target_include_directories(${t} PRIVATE ${GEN}/ci ${R}/src ${R}/dependencies ${R}/dependencies/DirectX ${R}/7z/CPP ${R}
+    ${PROJECT_SOURCE_DIR}/third_party/libchdr/include ${PROJECT_SOURCE_DIR}/third_party/libchdr/compat)
+  target_compile_definitions(${t} PRIVATE _WIN32_WINNT=0x0501 WIN32 NDEBUG _WINDOWS _CRT_SECURE_NO_DEPRECATE EXTRACT_ONLY _NO_CRYPTO)
+  if(GENS64_PAPRIUM)
+    target_compile_definitions(${t} PRIVATE GENS64_PAPRIUM)
+  endif()
+  target_compile_options(${t} PRIVATE
+    -O2 ${GENS_MARCH}
+    -fms-extensions -fno-strict-aliasing -fwrapv -fsigned-char -ffp-contract=off -w
+    $<$<COMPILE_LANGUAGE:C>:-std=gnu89 -fcommon        # -fcommon: MSVC "communal" C globals (pwm.c/pwm.asm)
+       -Wno-error=incompatible-function-pointer-types -Wno-error=int-conversion
+       -Wno-error=implicit-function-declaration -Wno-error=incompatible-pointer-types>
+    $<$<COMPILE_LANGUAGE:CXX>:-std=gnu++11 -include ${GEN}/ci/msvc_compat.h -fdelayed-template-parsing
+       -Wno-error=incompatible-function-pointer-types -Wno-error=invalid-token-paste>)
+endfunction()
+# Paprium (T-574120-00): high-level emulation of the cartridge's processor, all in src/paprium.c.
+# OFF leaves it out: the hooks become empty and the ROM does not boot.
+option(GENS64_PAPRIUM "Paprium cartridge processor (src/paprium.c)" ON)
+if(GENS64_PAPRIUM)
+  target_sources(gens_core PRIVATE src/paprium.c)
+  set_source_files_properties(src/paprium.c PROPERTIES COMPILE_OPTIONS "-std=gnu99")
+endif()
+gens64_compile_options(gens_core)
+gens64_compile_options(Gens)
+# the core must not call the Windows API (imports __imp_*): fails the build otherwise
+add_custom_command(TARGET gens_core POST_BUILD
+  COMMAND ${Python3_EXECUTABLE} ${PROJECT_SOURCE_DIR}/tools/check_core.py ${CMAKE_NM} $<TARGET_FILE:gens_core> ${GENS_TRIPLE_DIR}/lib
+  COMMENT "The core does not use the Windows API" VERBATIM)
 target_link_options(Gens PRIVATE -static -static-libgcc -static-libstdc++ -Wl,--stack,8388608)
 # Windows XP for the 32-bit build: no thread-safe static locals (they need Vista's condition variables
 # from the C++ runtime) and our GetThreadId import (xp_compat.c); the imports are checked against XP's
@@ -148,6 +172,7 @@ if(NOT GENS_WIN64 AND CMAKE_SYSTEM_PROCESSOR MATCHES "^(i.86|x86)$")
     target_sources(Gens PRIVATE src/hang_log.c)
   endif()
   target_compile_options(Gens PRIVATE $<$<COMPILE_LANGUAGE:CXX>:-fno-threadsafe-statics>)
+  target_compile_options(gens_core PRIVATE $<$<COMPILE_LANGUAGE:CXX>:-fno-threadsafe-statics>)
   add_custom_command(TARGET Gens POST_BUILD
     COMMAND ${Python3_EXECUTABLE} ${PROJECT_SOURCE_DIR}/tools/check_imports.py ${CMAKE_OBJDUMP}
             $<TARGET_FILE:Gens> ${PROJECT_SOURCE_DIR}/tools/xp_imports.txt
@@ -174,17 +199,10 @@ else()
   set(GENS_IMAGE_LIBS ${R}/dependencies/libs/libpng.lib ${R}/dependencies/libs/zlib.lib)
 endif()
 target_link_libraries(Gens PRIVATE
+  gens_core
   ${GENS_IMAGE_LIBS}
   htmlhelp vfw32 dsound ddraw dinput dxguid winmm wsock32 comdlg32 comctl32 shell32 ole32 oleaut32 uuid gdi32 user32 advapi32)
 
-# Paprium (T-574120-00): high-level emulation of the cartridge's processor, all in src/paprium.c.
-# OFF leaves it out: the hooks become empty and the ROM does not boot.
-option(GENS64_PAPRIUM "Paprium cartridge processor (src/paprium.c)" ON)
-if(GENS64_PAPRIUM)
-  target_sources(Gens PRIVATE src/paprium.c)
-  target_compile_definitions(Gens PRIVATE GENS64_PAPRIUM)
-  set_source_files_properties(src/paprium.c PROPERTIES COMPILE_OPTIONS "-std=gnu99")
-endif()
 
 
 # gens64: CHD images for Sega CD: libchdr with zlib 1.2.11 (Z_PREFIX: z_*),
@@ -210,6 +228,5 @@ target_include_directories(gens_chd PRIVATE ${CHD}/compat ${CHD}/include ${CHD}/
 target_compile_definitions(gens_chd PRIVATE _7ZIP_ST ZSTD_DISABLE_ASM Z_PREFIX
   z_errmsg=chdz_errmsg inflate_fast=chdz_inflate_fast inflate_table=chdz_inflate_table zcalloc=chdz_zcalloc zcfree=chdz_zcfree)
 target_compile_options(gens_chd PRIVATE -O2 -w -std=gnu99 -include ${CHD}/compat/lzma_rename.h)
-target_include_directories(Gens PRIVATE ${CHD}/include ${CHD}/compat)
 set_source_files_properties(src/cd_chd.c PROPERTIES COMPILE_OPTIONS "-std=gnu99")
-target_link_libraries(Gens PRIVATE gens_chd)
+target_link_libraries(gens_core PRIVATE gens_chd)
