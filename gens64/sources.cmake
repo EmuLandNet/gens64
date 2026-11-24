@@ -35,7 +35,6 @@ set(GENS_C_CXX_SOURCES
   src/cblit.cpp
   src/CCnet.c
   src/cd_aspi.cpp
-  src/cd_file.c
   src/cdda_mp3.cpp
   src/Debug.cpp
   src/drawutil.cpp
@@ -44,11 +43,10 @@ set(GENS_C_CXX_SOURCES
   src/G_dinput.cpp
   src/G_dsound.cpp
   src/G_main.cpp
+  src/win32_host.cpp
   src/Gens.cpp
-  src/ggenie.cpp
   src/gm2_structs.cpp
   src/guidraw.cpp
-  src/hashlog.cpp
   src/blit_asm.c
   src/luascript.cpp
   src/luascript_window.cpp
@@ -72,7 +70,6 @@ set(GENS_C_CXX_SOURCES
   src/tracer_cd.cpp
   src/unzip.c
   src/wave.c
-  src/yx5200.c
   dependencies/mp3_dec/common.c
   dependencies/mp3_dec/dct64_i386.c
   dependencies/mp3_dec/decode_i386.c
@@ -242,6 +239,10 @@ set(GENS_ASM_MODULES)   # all of the hand-written asm is ported to C (Starscream
 # interface (the rest above) links it. Moved here from GENS_C_CXX_SOURCES file by file as the core and
 # the WinAPI interface are separated (docs/core-split.md).
 set(GENS_CORE_SOURCES
+  src/ggenie.cpp
+  src/yx5200.c
+  src/cd_file.c
+  src/hashlog.cpp
   src/Cpu_68k.c
   src/Cpu_Z80.c
   src/LC89510.c

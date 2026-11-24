@@ -11,6 +11,8 @@ void Gens64_SetMovieState(const char *stateFile);
 void Gens64_SelectMovieState(typeMovie *movie, const char *movieFile);
 void Gens64_SetStopFrame(long frame);
 void Gens64_SetBatch(int on);
+int Gens64_Batch(void);
+void HashLog_Note(const char *text);
 void Gens64_AfterFrame(int rendered);
 
 #endif

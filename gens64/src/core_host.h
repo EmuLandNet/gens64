@@ -1,0 +1,45 @@
+/* gens64: what the emulation core needs from its surroundings, without the Windows API
+   (docs/core-split.md). The core is built as gens_core and must not call Windows functions
+   (tools/check_core.py); the C runtime is fine. */
+#ifndef GENS64_CORE_HOST_H
+#define GENS64_CORE_HOST_H
+
+#ifdef _WIN32
+#include <direct.h>
+#define Core_Chdir(path) _chdir(path)	/* SetCurrentDirectory: the paths of the old code are relative */
+#else
+#include <unistd.h>
+#define Core_Chdir(path) chdir(path)
+#endif
+
+#include <stdio.h>
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+/* Provided by the interface (win32_host.cpp for Gens.exe): */
+/* a warning for the user (MessageBox with OK in Gens.exe; printed in -batch) */
+void Core_Message(const char *caption, const char *text);
+/* end the program now, without the interface's shutdown (no configuration saved) */
+void Core_Exit(int code);
+
+#ifdef __cplusplus
+}
+#endif
+
+/* size of a file in bytes; 0xFFFFFFFF if it cannot be opened (what GetFileSize gave on
+   INVALID_HANDLE_VALUE, which the old code relied on) */
+static inline unsigned long Core_File_Size(const char *name)
+{
+	FILE *f = fopen(name, "rb");
+	long n;
+	if (!f)
+		return 0xFFFFFFFFUL;
+	fseek(f, 0, SEEK_END);
+	n = ftell(f);
+	fclose(f);
+	return (unsigned long) n;
+}
+
+#endif

@@ -1,5 +1,5 @@
 #include <stdio.h>
-#include <windows.h>
+#include "core_host.h"	/* gens64: no Windows API in the core */
 #include "cd_sys.h"
 #include "cd_file.h"
 #include "cd_chd.h"
@@ -130,7 +130,6 @@ void MakeFilename(char* filenameWithPath, int bufferSize, const char* otherFileI
 
 int Load_ISO(char *buf, char *iso_name)
 {
-	HANDLE File_Size;
 	int i, num_track, Cur_LBA=0, Max_LBA=0, LBA_Deficit=0; // Modif N.
 	FILE *tmp_file;
 	char tmp_name[1024], tmp_ext[10];
@@ -146,14 +145,10 @@ int Load_ISO(char *buf, char *iso_name)
 	else if (Detect_Format(iso_name) == SEGACD_IMAGE) Tracks[0].Type = TYPE_ISO;
 	else return -2;
 
-	File_Size = CreateFile(iso_name, GENERIC_READ, FILE_SHARE_READ, 
-		NULL, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, NULL);
-
-	Tracks[0].Length = GetFileSize(File_Size, NULL);
+	Tracks[0].Length = Core_File_Size(iso_name);
 
 	if (Tracks[0].Type == TYPE_ISO) Tracks[0].Length >>= 11;	// size in sectors
 	else Tracks[0].Length /= 2352;								// size in sectors
-	CloseHandle(File_Size);
 
 	Tracks[0].F = fopen(iso_name, "rb");
 	Tracks[0].F_decoded = NULL;
@@ -270,9 +265,7 @@ int Load_ISO(char *buf, char *iso_name)
 							}
 							if(tmp_file)
 							{
-								File_Size = CreateFile(g_cuefile_TOC_filenames[i], GENERIC_READ, FILE_SHARE_READ, NULL, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, NULL);
-								fs = (float) GetFileSize(File_Size, NULL);				// used to calculate length
-								CloseHandle(File_Size);
+								fs = (float) Core_File_Size(g_cuefile_TOC_filenames[i]);	// used to calculate length
 
 								Tracks[i].F = tmp_file;
 
@@ -352,7 +345,7 @@ int Load_ISO(char *buf, char *iso_name)
 								}
 								else
 									sprintf(errmsg, "Couldn't find audio file \"%s\" for track %02d.", g_cuefile_TOC_filenames[i], SCD.TOC.Tracks[i].Num);
-								MessageBox(GetActiveWindow(), errmsg, "Cue File Warning", MB_OK | MB_ICONWARNING);
+								Core_Message("Cue File Warning", errmsg);
 							}
 						}
 						break;
@@ -387,7 +380,7 @@ int Load_ISO(char *buf, char *iso_name)
 						if(isoNamelen <= 6) break;
 						tmp_name[isoNamelen - 6] = 0;
 					}
-					wsprintf(tmp_ext, exts[j], i);
+					sprintf(tmp_ext, exts[j], i);
 					strcat(tmp_name, tmp_ext);
 
 					tmp_file = fopen(tmp_name, "rb");
@@ -396,9 +389,7 @@ int Load_ISO(char *buf, char *iso_name)
 					{
 						float fs;
 
-						File_Size = CreateFile(tmp_name, GENERIC_READ, FILE_SHARE_READ, NULL, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, NULL);
-						fs = (float) GetFileSize(File_Size, NULL);				// used to calculate length
-						CloseHandle(File_Size);
+						fs = (float) Core_File_Size(tmp_name);				// used to calculate length
 
 						Tracks[num_track - SCD.TOC.First_Track].F = tmp_file; 
 						Tracks[num_track - SCD.TOC.First_Track].F_decoded = NULL;
@@ -550,7 +541,7 @@ int Load_ISO(char *buf, char *iso_name)
 					char errmsg [1024];
 					_msf* lastMSF = &SCD.TOC.Tracks[num_track - SCD.TOC.First_Track].MSF;
 					sprintf(errmsg, "Warning: The CD size including audio is %02d:%02d:%02d, which is longer than the maximum of %02d:%02d:%02d. You may encounter problems with audio tracks not playing correctly.", lastMSF->M, lastMSF->S, lastMSF->F, ninetyNine.M, ninetyNine.S, ninetyNine.F);
-					MessageBox(GetActiveWindow(), errmsg, "CD Loading Warning", MB_OK | MB_ICONWARNING);
+					Core_Message("CD Loading Warning", errmsg);
 				}
 			}
 		}

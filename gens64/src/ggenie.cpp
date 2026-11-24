@@ -23,8 +23,8 @@
 #include <stdio.h>
 #include <string.h>
 #include <stdlib.h>
-#include <windows.h>
 #include "G_main.h"
+#include "core_host.h"
 #include "ggenie.h"
 #include "mem_M68K.h"
 #include "cpu_68k.h"
@@ -298,14 +298,14 @@ int check_code(char *Code, unsigned int ind)
 
 int Load_Patch_File(void)
 {
-	HANDLE Patch_File;
+	FILE *Patch_File;	/* gens64: stdio instead of CreateFile/ReadFile (the core has no Windows API) */
 	unsigned char *Patch_String;
 	char Name[2048], Code[16], Comment[256], c;
 	unsigned int i_code, i_comment, Ind_GG;
 	unsigned long Length, Bytes_Read, i;
 	enum etat_sec {DEB_LIGNE, CODE, BLANK, COMMENT, ERR} state = DEB_LIGNE;
 
-	SetCurrentDirectory(Gens_Path);
+	Core_Chdir(Gens_Path);
 
 	for(i = 0; i < 256; i++)
 	{
@@ -322,22 +322,23 @@ int Load_Patch_File(void)
 	strcat(Name, Rom_Name);
 	strcat(Name, ".pat");
 	
-	Patch_File = CreateFile(Name, GENERIC_READ, FILE_SHARE_READ, 
-		NULL, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, NULL);
+	Patch_File = fopen(Name, "rb");
 
-	if (Patch_File == INVALID_HANDLE_VALUE) return(0);
+	if (Patch_File == NULL) return(0);
 	
-	Length = GetFileSize(Patch_File, &Bytes_Read); 
+	fseek(Patch_File, 0, SEEK_END);
+	Length = ftell(Patch_File);
+	fseek(Patch_File, 0, SEEK_SET);
  
 	Patch_String = (unsigned char *) malloc(Length);
 
 	if (!Patch_String)
 	{
-		CloseHandle(Patch_File);
+		fclose(Patch_File);
 		return(0);
 	}
 
-	if (ReadFile(Patch_File, Patch_String, Length, &Bytes_Read, NULL))
+	Bytes_Read = fread(Patch_String, 1, Length, Patch_File);
 	{
 		i = 0;
 		Ind_GG = 0;
@@ -458,7 +459,7 @@ int Load_Patch_File(void)
 		}
 	}
 
-	CloseHandle(Patch_File);
+	fclose(Patch_File);
 	free(Patch_String);
 
 	return(1);
@@ -471,7 +472,7 @@ int Save_Patch_File(void)
 	char Name[2048];
 	int i;
 
-	SetCurrentDirectory(Gens_Path);
+	Core_Chdir(Gens_Path);
 
 	if (Liste_GG[0].code[0] == 0) return 0;
 

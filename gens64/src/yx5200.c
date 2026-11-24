@@ -13,6 +13,7 @@
 
 #define MINIMP3_IMPLEMENTATION
 #define MINIMP3_NO_SIMD		/* same decoding on x86 and x86-64 */
+#define MINIMP3_NO_STDIO	/* gens64: only the callbacks are used; no file mapping (Windows API) in the core */
 #include "../../third_party/minimp3/minimp3_ex.h"
 
 #include "yx5200.h"

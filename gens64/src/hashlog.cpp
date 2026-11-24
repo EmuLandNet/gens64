@@ -42,7 +42,7 @@
 #include "z80.h"
 #include "SH2.h"
 #include "gfx_cd.h"
-#include <windows.h>
+#include "core_host.h"
 #include "paprium.h"
 #include "eeprom_spi.h"
 #include "flash_cfi.h"
@@ -268,7 +268,7 @@ void Gens64_SetBatch(int on)
 static void finish(void)
 {
 	closeHashLog();
-	ExitProcess(0); // skips WM_CLOSE handling, so the configuration is not saved
+	Core_Exit(0); // skips WM_CLOSE handling, so the configuration is not saved
 }
 
 void Gens64_AfterFrame(int rendered)
@@ -280,21 +280,13 @@ void Gens64_AfterFrame(int rendered)
 		finish();
 }
 
-extern "C" int WINAPI Gens64_MessageBox(HWND hWnd, LPCSTR text, LPCSTR caption, UINT type)
+int Gens64_Batch(void)
 {
-	if (!batchMode)
-		return MessageBoxA(hWnd, text, caption, type);
-	fprintf(stderr, "[batch] %s: %s\n", caption ? caption : "", text ? text : "");
-	if (hashFile) fprintf(hashFile, "# dialog: %s\n", caption ? caption : "");
-	// what pressing Enter on the dialog would do
-	int second = (type & MB_DEFMASK) == MB_DEFBUTTON2, third = (type & MB_DEFMASK) == MB_DEFBUTTON3;
-	switch (type & MB_TYPEMASK)
-	{
-		case MB_OKCANCEL:       return second ? IDCANCEL : IDOK;
-		case MB_YESNO:          return second ? IDNO : IDYES;
-		case MB_YESNOCANCEL:    return third ? IDCANCEL : second ? IDNO : IDYES;
-		case MB_RETRYCANCEL:    return second ? IDCANCEL : IDRETRY;
-		case MB_ABORTRETRYIGNORE: return third ? IDIGNORE : second ? IDRETRY : IDABORT;
-		default:                return IDOK;
-	}
+	return batchMode;
 }
+
+void HashLog_Note(const char *text)	// a line in the hash log (the dialogs shown in -batch)
+{
+	if (hashFile) fprintf(hashFile, "# %s\n", text);
+}
+
