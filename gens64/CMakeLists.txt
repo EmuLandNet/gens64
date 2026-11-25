@@ -230,3 +230,11 @@ target_compile_definitions(gens_chd PRIVATE _7ZIP_ST ZSTD_DISABLE_ASM Z_PREFIX
 target_compile_options(gens_chd PRIVATE -O2 -w -std=gnu99 -include ${CHD}/compat/lzma_rename.h)
 set_source_files_properties(src/cd_chd.c PROPERTIES COMPILE_OPTIONS "-std=gnu99")
 target_link_libraries(gens_core PRIVATE gens_chd)
+
+# gens64: gens-movietest - movie playback with the emulation core only, no interface (stage 2 of
+# docs/core-split.md): the same command line and hash log as "Gens.exe -batch" (tools/movietest.py).
+add_executable(gens-movietest src/movietest_main.cpp src/movietest_host.cpp)
+gens64_compile_options(gens-movietest)
+set_target_properties(gens-movietest PROPERTIES RUNTIME_OUTPUT_DIRECTORY ${PROJECT_BINARY_DIR})
+target_link_libraries(gens-movietest PRIVATE gens_core ${GENS_IMAGE_LIBS} winmm)
+target_link_options(gens-movietest PRIVATE -static -static-libgcc -static-libstdc++ -Wl,--stack,8388608)

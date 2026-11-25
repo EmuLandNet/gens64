@@ -117,7 +117,10 @@ extern int Ram_2MB_Setting;
 void Gens64_M68K_Settings(int genesis);
 void Gens64_Set_CPL_M68K(void);
 void Gens64_M68K_Settings_Changed(void);
-void Gens64_Set_M68K_Settings(int pct, int ram2mb, bool quiet); // G_main.cpp: settings + menu + message
+void Gens64_Set_M68K_Settings(int pct, int ram2mb, bool quiet); // Gens.cpp: settings + menu + message
+#define M68K_SPEED_MIN 100
+#define M68K_SPEED_MAX 1300
+double M68K_MHz(int pct);	// Gens.cpp: the 68000 clock at pct %
 #define VDP_REG_SET2 (FakeVDPScreen ? VDP_Reg.Set2 : (unsigned int)VDP_Reg_Set2_Current)
 #define VDP_REG_SET4 (FakeVDPScreen ? VDP_Reg.Set4 : (unsigned int)VDP_Reg_Set4_Current)
 /* size of the shown frame (needs vdp_io.h, Debug, Game, FrameCount and CPU_Mode) */

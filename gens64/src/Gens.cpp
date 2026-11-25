@@ -2752,3 +2752,31 @@ DO_FRAME_HEADER(Do_SegaCD_Frame_No_VDP_Cycle_Accurate, Do_SegaCD_Frame_No_VDP_Cy
 {
 	return Do_SegaCD_Frame_Cycle_Accurate(true);
 }
+
+
+// gens64: moved from G_main.cpp (the core calls it: movies, savestates)
+double M68K_MHz(int pct)
+{
+	return (CPU_Mode ? (double) CLOCK_PAL : (double) CLOCK_NTSC) / 7.0 / 1000000.0 * pct / 100.0;
+}
+
+void Gens64_Set_M68K_Settings(int pct, int ram2mb, bool quiet)
+{
+	if (Net_Play)	// gens64: the same for all players (Play_Net_Game)
+	{
+		Core_Info_L("Not in netplay: the 68000 runs at 100% with 64 KB", "Not in netplay: the 68000 runs at 100% with 64 KB");
+		return;
+	}
+	if (pct < M68K_SPEED_MIN) pct = M68K_SPEED_MIN;
+	if (pct > M68K_SPEED_MAX) pct = M68K_SPEED_MAX;
+	M68K_Speed_Setting = pct;
+	Ram_2MB_Setting = ram2mb ? 1 : 0;
+	Gens64_M68K_Settings_Changed();
+	if (!quiet)
+	{
+		char message [256];
+		sprintf(message, "68000: %d%% (%.2f MHz), RAM %s", pct, M68K_MHz(pct), Ram_2MB_Setting ? "2 MB" : "64 KB");
+		Core_Info_L(message, message);
+	}
+	Build_Main_Menu();
+}

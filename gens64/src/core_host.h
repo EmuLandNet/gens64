@@ -28,6 +28,8 @@ extern "C" {
 /* Provided by the interface (win32_host.cpp for Gens.exe): */
 /* a warning for the user (MessageBox with OK in Gens.exe; printed in -batch) */
 void Core_Message(const char *caption, const char *text);
+/* a short message on the screen, in the user's language: key in language.dat, def if missing */
+void Core_Info_L(const char *key, const char *def);
 /* the window title (the game's name, "Idle") */
 void Core_Set_Title(const char *title);
 // restart the frame-time / FPS counter (after a ROM is started or reset)

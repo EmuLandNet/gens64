@@ -231,6 +231,7 @@ set(GENS_ASM_MODULES)   # all of the hand-written asm is ported to C (Starscream
 # the WinAPI interface are separated (docs/core-split.md).
 set(GENS_CORE_SOURCES
   src/core_state.cpp
+  src/movie_play.cpp
   src/save.cpp
   src/Gens.cpp
   src/Rom.cpp

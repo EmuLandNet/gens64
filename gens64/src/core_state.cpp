@@ -28,6 +28,7 @@ int MustUpdateMenu = 0;		// the menu has to be rebuilt
 bool skipLagNow = false;
 bool frameadvSkipLag_Rewind_State_Buffer_Valid = false;
 int frameSearchFrames = -1;
+bool frameSearchInitialized = false;
 
 // G_dsound.cpp, wave.c, scrshot.cpp: sound output and dumps
 int Sound_Enable;

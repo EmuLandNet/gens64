@@ -9,6 +9,7 @@
 /* rewinding and frame search of the frame advance (G_main.cpp); a loaded state invalidates them */
 extern bool skipLagNow, frameadvSkipLag_Rewind_State_Buffer_Valid;
 extern int frameSearchFrames;
+extern bool frameSearchInitialized;
 extern bool s_nextInputCondensedSet;	/* G_dinput.cpp: input of the next frame already taken */
 extern bool g_anyScriptsHighSpeed;	/* luascript.cpp: a Lua script runs the emulation at full speed */
 #endif

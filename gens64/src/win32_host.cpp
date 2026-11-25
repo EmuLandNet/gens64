@@ -51,6 +51,18 @@ extern "C" int Core_Ask(const char *caption, const char *text, int def_yes)
 	return r == IDYES;
 }
 
+extern char **language_name;	// G_main.cpp
+extern int Language;
+extern char Language_Path[1024];
+
+extern "C" void Core_Info_L(const char *key, const char *def)
+{
+	extern char Str_Tmp[1024];
+	// as MESSAGE_L did: the text goes through Str_Tmp
+	GetPrivateProfileString(language_name[Language], key, def, Str_Tmp, 1024, Language_Path);
+	Put_Info(Str_Tmp);
+}
+
 extern "C" void Core_Set_Title(const char *title)
 {
 	SetWindowText(HWnd, title);
