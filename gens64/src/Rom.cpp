@@ -193,13 +193,12 @@ int Detect_Format(char *FileName)
 	}
 
 	{
-		ArchiveFile archive (Name);
-		if(archive.IsCompressed())
+		if(Core_File_Is_Archive(Name))	// gens64: ArchiveFile(Name).IsCompressed() (interface)
 		{
 			// we could find out exactly what type the ROM inside the archive is,
 			// but that potentially involves decompressing many megabytes of data,
 			// which would be bad because Detect_Format gets called very often.
-			// if a completely accurate result is needed, use ObtainFile() before calling Detect_Format().
+			// if a completely accurate result is needed, use Core_Obtain_File() before calling Detect_Format().
 
 			// guess based on filename/extension
 			const char* dot = strrchr(FileName, '.');
@@ -390,11 +389,11 @@ int Open_Rom(const char *NameTemp, int type_index)
 	Core_Chdir(Gens_Path);
 
 	char LogicalName[1024], PhysicalName[1024];
-	if(!ObtainFile(Name, LogicalName, PhysicalName, "rom", s_nonRomExtensions, sizeof(s_nonRomExtensions)/sizeof(*s_nonRomExtensions)))
+	if(!Core_Obtain_File(Name, LogicalName, PhysicalName, "rom", s_nonRomExtensions, sizeof(s_nonRomExtensions)/sizeof(*s_nonRomExtensions)))
 		return 0;
 
 	Free_Rom(Game);
-	ReleaseTempFileCategory("rom", PhysicalName); // delete the old temporary file if any
+	Core_Release_Temp_Files("rom", PhysicalName); // delete the old temporary file if any
 
 	sys = Detect_Format(PhysicalName);
 
@@ -418,7 +417,7 @@ int Open_Rom(const char *NameTemp, int type_index)
 	if ((sys >> 1) < 3)		// Have to load a rom
 	{
 		Game = Load_Rom(NULL, PhysicalName, sys & 1);
-		ReleaseTempFileCategory("rom"); // delete the temp file right away since it's fully in memory now
+		Core_Release_Temp_Files("rom", NULL); // delete the temp file right away since it's fully in memory now
 	}
 
 	switch (sys >> 1)
@@ -478,14 +477,14 @@ Rom *Load_Bios(HWND hWnd, char *Name)
 	Core_Chdir(Gens_Path);
 
 	char LogicalName[1024], PhysicalName[1024];
-	if(!ObtainFile(Name, LogicalName, PhysicalName, "bios", s_nonRomExtensions, sizeof(s_nonRomExtensions)/sizeof(*s_nonRomExtensions)))
+	if(!Core_Obtain_File(Name, LogicalName, PhysicalName, "bios", s_nonRomExtensions, sizeof(s_nonRomExtensions)/sizeof(*s_nonRomExtensions)))
 		return 0;
 
 	Free_Rom(Game);
-	ReleaseTempFileCategory("bios", PhysicalName); // delete the old temporary file if any
+	Core_Release_Temp_Files("bios", PhysicalName); // delete the old temporary file if any
 
 	Game = Load_Rom(hWnd, PhysicalName, 0);
-	ReleaseTempFileCategory("bios"); // delete the temp file right away since it's fully in memory now
+	Core_Release_Temp_Files("bios", NULL); // delete the temp file right away since it's fully in memory now
 
 	return Game;
 }
@@ -647,7 +646,7 @@ void Free_Rom(Rom *Rom_MD)
 	if (Game == NULL) return;
 	//CloseRamWindows();
 	
-	StopAllLuaScripts();
+	Core_Lua_Stop_All();
 
 #ifdef CC_SUPPORT
 	Core_CC_Close();

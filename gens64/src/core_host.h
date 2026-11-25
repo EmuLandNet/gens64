@@ -48,6 +48,43 @@ void Core_Sound_Frame_Done(void);
 void Core_Dumps_Stop(void);
 /* the game is closed: close a Console Classix online game (CC_Close) */
 void Core_CC_Close(void);
+/* ---- tools of the interface (they may be missing: a program without them does nothing here) ---- */
+/* Lua: the registered functions of an event (LuaCallID, luascript.h); stop / restart all scripts;
+   allow or forbid stopping them (while a movie starts); the Lua data of a savestate (<state>.luasav
+   next to the state Name, and the save / load callbacks of the state stateNumber) */
+void Core_Lua_Event(int calltype);
+void Core_Lua_Stop_All(void);
+void Core_Lua_Restart_All(void);
+void Core_Lua_Enable_Stop(int enable);
+void Core_Lua_Save_State(int stateNumber, const char *Name);
+void Core_Lua_Load_State(int stateNumber, const char *Name);
+/* RAM Search / RAM Watch: the values changed (a frame, a state loaded); a new game started */
+void Core_Ram_Search_Update(void);
+void Core_Ram_Search_Reset(void);
+/* the sprite boxes over the rendered frame (Sprite_Boxing) */
+void Core_Draw_Sprite_Boxes(void);
+/* a register write for the GYM dump (GYM_Dumping): v0 = 1/2 YM2612 part, 3 PSG, 0 end of frame */
+void Core_GYM_Write(char v0, char v1, char v2);
+/* files in archives (7z, zip, rar): Name as an archive or a file -> LogicalName (the name to show),
+   PhysicalName (a file to read: the file itself or an unpacked temporary one); nonzero if it exists.
+   Core_Release_Temp_Files deletes the temporary files of the category, except exceptName (may be NULL).
+   Core_File_Is_Archive: Name is an archive (Detect_Format guesses the system by its name). */
+int Core_Obtain_File(const char *Name, char *LogicalName, char *PhysicalName, const char *category, const char **ignoreExtensions, int numIgnoreExtensions);
+void Core_Release_Temp_Files(const char *category, const char *exceptName);
+int Core_File_Is_Archive(const char *Name);
+
+/* the tracer: a memory access (hook_address, hook_value, hook_pc of corehooks.h) or an instruction
+   of the 68000 (cd = 0) or of the Sega CD 68000 (cd = 1); called only while tracing is on */
+enum
+{
+	CORE_TRACE_read_byte, CORE_TRACE_write_byte, CORE_TRACE_read_byte_cd, CORE_TRACE_write_byte_cd,
+	CORE_TRACE_read_word, CORE_TRACE_write_word, CORE_TRACE_read_word_cd, CORE_TRACE_write_word_cd,
+	CORE_TRACE_read_dword, CORE_TRACE_write_dword, CORE_TRACE_read_dword_cd, CORE_TRACE_write_dword_cd,
+	CORE_TRACE_read_vram_byte, CORE_TRACE_write_vram_byte, CORE_TRACE_read_vram_word, CORE_TRACE_write_vram_word
+};
+void Core_Trace_Access(int what);
+void Core_Trace_Exec(int cd);
+
 /* a short message on the screen, in the user's language: key in language.dat, def if missing */
 void Core_Info_L(const char *key, const char *def);
 /* the window title (the game's name, "Idle") */

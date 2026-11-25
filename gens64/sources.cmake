@@ -234,6 +234,7 @@ set(GENS_CORE_SOURCES
   src/movie_play.cpp
   src/core_frame.cpp
   src/core_config.cpp
+  src/corehooks.cpp
   src/save.cpp
   src/Gens.cpp
   src/Rom.cpp
@@ -254,7 +255,6 @@ set(GENS_CORE_SOURCES
   src/Cpu_Z80.c
   src/LC89510.c
   src/cd_sys.c
-  src/corehooks.cpp
   src/z80dis.c
   src/Cpu_SH2.c
   src/M68KD.c

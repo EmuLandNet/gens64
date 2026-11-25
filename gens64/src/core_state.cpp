@@ -48,6 +48,16 @@ int VideoLatencyCompensation = 0;
 int disableVideoLatencyCompensationCount = 0;
 bool soundCleared = false;
 
+// corehooks.cpp: the address, value and PC of the last memory access, for the tracer and Lua
+extern "C" {
+	unsigned int hook_address;
+	unsigned int hook_address_cd;
+	unsigned int hook_value;
+	unsigned int hook_value_cd;
+	unsigned int hook_pc;
+	unsigned int hook_pc_cd;
+}
+
 // tools
 bool s_nextInputCondensedSet = false;	// G_dinput.cpp
 int Sprite_Boxing = 0;			// sprite_boxing.cpp

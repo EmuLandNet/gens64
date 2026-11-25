@@ -1,8 +1,7 @@
 // gens64: what gens-movietest gives the emulation core instead of the interface (docs/core-split.md):
 // core_host.h for a console program, and empty stand-ins for the interface functions the core still
-// calls (screen messages, menu, sound output and dumps, Lua, RAM search, tracer, archives, CD drive).
-// The list is the boundary of stage 2: each function here is a place where the core calls the
-// interface; it shrinks as they become core_host.h calls.
+// calls through core_host.h (screen messages, menu, sound output and dumps, Lua, RAM search, archives)
+// and the CD drive of cd_aspi.h. Only what the core declares for its host: nothing of the interface.
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -13,16 +12,8 @@
 #include "sound_core.h"
 #include "G_ddraw.h"
 #include "G_dsound.h"
-#include "G_Input.h"
 #include "G_main.h"
-#include "wave.h"
-#include "CCnet.h"
 #include "cd_aspi.h"
-#include "tracer.h"
-#include "luascript.h"
-#include "ram_search.h"
-#include "OpenArchive.h"
-#include "7zip.h"
 #include "gens.h"
 #include "core_state.h"
 #include "Mem_M68k.h"
@@ -140,67 +131,35 @@ extern "C" void Core_Sound_Frame_Done(void) {}
 extern "C" void Core_Dumps_Stop(void) {}
 extern "C" void Core_CC_Close(void) {}
 
-// ---- interface functions the core still calls (tools and the GYM dump) ----
-
-int Update_GYM_Dump(int v0, int v1, unsigned char v2) { return 1; }	// GYM_Dumping stays 0
-
-// Lua, RAM search, sprite boxes, tracer
-void CallRegisteredLuaFunctions(LuaCallID calltype) {}
-void CallRegisteredLuaSaveFunctions(int savestateNumber, LuaSaveData &saveData) {}
-void CallRegisteredLuaLoadFunctions(int savestateNumber, const LuaSaveData &saveData) {}
-void LuaSaveData::ExportRecords(void *file) const {}
-void LuaSaveData::ImportRecords(void *file) {}
-void LuaSaveData::ClearRecords() {}
-void StopAllLuaScripts() {}
-void RestartAllLuaScripts() {}
-void EnableStopAllLuaScripts(bool enable) {}
-void Update_RAM_Search() {}
-void reset_address_info() {}
-void Draw_Sprite_Boxes(void) {}
-extern "C" {
-void trace_read_byte() {}
-void trace_read_byte_cd() {}
-void trace_read_word() {}
-void trace_read_word_cd() {}
-void trace_read_dword() {}
-void trace_read_dword_cd() {}
-void trace_write_byte() {}
-void trace_write_byte_cd() {}
-void trace_write_word() {}
-void trace_write_word_cd() {}
-void trace_write_dword() {}
-void trace_write_dword_cd() {}
-void trace_write_vram_byte() {}
-void trace_write_vram_word() {}
-void trace_read_vram_byte() {}
-void trace_read_vram_word() {}
-void GensTrace() {}
-void GensTrace_cd() {}
-}
+// tools: none (no Lua, RAM search, sprite boxes, GYM dump, tracer)
+extern "C" void Core_Lua_Event(int calltype) {}
+extern "C" void Core_Lua_Stop_All(void) {}
+extern "C" void Core_Lua_Restart_All(void) {}
+extern "C" void Core_Lua_Enable_Stop(int enable) {}
+extern "C" void Core_Lua_Save_State(int stateNumber, const char *Name) {}
+extern "C" void Core_Lua_Load_State(int stateNumber, const char *Name) {}
+extern "C" void Core_Ram_Search_Update(void) {}
+extern "C" void Core_Ram_Search_Reset(void) {}
+extern "C" void Core_Draw_Sprite_Boxes(void) {}
+extern "C" void Core_GYM_Write(char v0, char v1, char v2) {}
+extern "C" void Core_Trace_Access(int what) {}
+extern "C" void Core_Trace_Exec(int cd) {}
 
 // files: no archives, a file is itself (what ObtainFile does for a file that is not an archive)
-bool ObtainFile(const char *Name, char *const &LogicalName, char *const &PhysicalName, const char *category, const char **ignoreExtensions, int numIgnoreExtensions)
+extern "C" int Core_Obtain_File(const char *Name, char *LogicalName, char *PhysicalName, const char *category, const char **ignoreExtensions, int numIgnoreExtensions)
 {
 	strcpy(LogicalName, Name);
 	strcpy(PhysicalName, Name);
 	FILE *f = fopen(Name, "rb");
-	if (!f) return false;
+	if (!f) return 0;
 	fclose(f);
-	return true;
+	return 1;
 }
 
-void ReleaseTempFileCategory(const char *category, const char *exceptionFilename) {}
+extern "C" void Core_Release_Temp_Files(const char *category, const char *exceptName) {}
+extern "C" int Core_File_Is_Archive(const char *Name) { return 0; }
 
-ArchiveFile::ArchiveFile(const char *filename)
-{
-	m_items = NULL;
-	m_numItems = 0;
-	m_typeIndex = -1;
-	m_filename = NULL;
-}
-
-ArchiveFile::~ArchiveFile() {}
-bool ArchiveFile::IsCompressed() { return false; }
+// ---- the platform's CD drive: cd_aspi.h (cd_sys.c calls it for a physical disc) ----
 
 // a physical CD drive (ASPI): none
 extern "C" {

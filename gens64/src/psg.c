@@ -84,7 +84,6 @@ extern int disableSound2, Seg_Junk[882];
 static int* LeftAudioBuffer()  {	return disableSound2 ? Seg_Junk : Seg_L;	}
 static int* RightAudioBuffer() {	return disableSound2 ? Seg_Junk : Seg_R;	}
 
-int Update_GYM_Dump(char v0, char v1, char v2);
 
 int PSG_Enable;
 int PSG_Improv=0;
@@ -97,7 +96,7 @@ unsigned short PSGVol = 256;
 
 void PSG_Write(int data)
 {
-	if (GYM_Dumping) Update_GYM_Dump((unsigned char) 3, (unsigned char) data, (unsigned char) 0);
+	if (GYM_Dumping) Core_GYM_Write((unsigned char) 3, (unsigned char) data, (unsigned char) 0);
 
 	if (data & 0x80)
 	{

@@ -1,28 +1,20 @@
-#include "luascript.h"
-#include "ggenie.h"
+// gens64: the hooks the CPU cores call when tracing is on (Starscream, Mem_M68k_asm.c): they pass the
+// access to the tracer of the interface through core_host.h (Core_Trace_Access, Core_Trace_Exec).
+// hook_address, hook_value, hook_pc (and _cd) are defined in core_state.cpp.
 #include "corehooks.h"
-#include "tracer.h"
-
-extern "C" {
-	 uint32 hook_address;
-	 uint32 hook_address_cd;
-	 uint32 hook_value;
-	 uint32 hook_value_cd;
-	 uint32 hook_pc;
-	 uint32 hook_pc_cd;
-}
+#include "core_host.h"
 
 #define defhook(name)\
 void hook_##name##()\
 {\
 	hook_pc &= 0xFFFFFF;\
-	trace_##name##();\
+	Core_Trace_Access(CORE_TRACE_##name);\
 }
 #define defhook_cd(name)\
 void hook_##name##_cd()\
 {\
 	hook_pc_cd &= 0xFFFFFF;\
-	trace_##name##_cd();\
+	Core_Trace_Access(CORE_TRACE_##name##_cd);\
 }
 #define defhooks(size)\
 	defhook(read_##size)\
@@ -33,7 +25,7 @@ void hook_##name##_cd()\
 #define defvramhook(name,size)\
 void hook_##name##_vram_##size##()\
 {\
-	trace_##name##_vram_##size##();\
+	Core_Trace_Access(CORE_TRACE_##name##_vram_##size);\
 }
 
 #define defvramhooks(size)\
@@ -50,10 +42,10 @@ defvramhooks(word)
 void hook_exec()
 {
 	hook_pc &= 0xFFFFFF;
-	GensTrace();
+	Core_Trace_Exec(0);
 }
 void hook_exec_cd()
 {
 	hook_pc_cd &= 0xFFFFFF;
-	GensTrace_cd();
+	Core_Trace_Exec(1);
 }

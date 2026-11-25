@@ -1019,8 +1019,8 @@ int Init_Genesis(struct Rom *MD_Rom)
 	Genesis_Started = 1; // used inside reset_address_info
 	SegaCD_Started = 0;
 	_32X_Started = 0;
-	reset_address_info();
-	RestartAllLuaScripts();
+	Core_Ram_Search_Reset();
+	Core_Lua_Restart_All();
 
 	return 1;
 }
@@ -1091,7 +1091,7 @@ void Render_MD_Screen()
 			MD_Screen[Pixel] = 0;
 		}
 	if (Sprite_Boxing)
-		Draw_Sprite_Boxes();
+		Core_Draw_Sprite_Boxes();
 }
 
 // gens64: 32X layer toggles and priority swap from Gens r57shell mod. A 32X pixel belongs to the
@@ -1135,7 +1135,7 @@ void Render_MD_Screen32X()
 			}
 	}
 	if (Sprite_Boxing)
-		Draw_Sprite_Boxes();
+		Core_Draw_Sprite_Boxes();
 }
 
 #ifdef SONICCAMHACK
@@ -1305,14 +1305,14 @@ int Do_Genesis_Frame(bool fast)
 	if(!disableSound && !disableSound2)
 	{
 		Core_Sound_Frame_Done();	// gens64: WAV and AVI dumps (interface)
-		if (GYM_Dumping) Update_GYM_Dump((unsigned char) 0, (unsigned char) 0, (unsigned char) 0);
+		if (GYM_Dumping) Core_GYM_Write((unsigned char) 0, (unsigned char) 0, (unsigned char) 0);
 	}
 #ifdef RKABOXHACK
 		CamX = CheatRead<short>(0xB158);
 		CamY = CheatRead<short>(0xB1D6);
 #endif
 	if (!fast)
-		Update_RAM_Search();
+		Core_Ram_Search_Update();
 //	if (SRAM_ON != SRAM_Was_On) 
 //	{
 //		SRAM_Was_On = SRAM_ON;
@@ -1370,7 +1370,7 @@ int Do_VDP_Refresh()
 		Render_MD_Screen32X();
 	}
 
-	Update_RAM_Search();
+	Core_Ram_Search_Update();
 #ifdef RKABOXHACK
 	CamX = CheatRead<short>(0xB158);
 	CamY = CheatRead<short>(0xB1D6);
@@ -1382,7 +1382,7 @@ int Do_VDP_Refresh()
 	DrawBoxes();
 #endif
 
-	CallRegisteredLuaFunctions(LUACALL_AFTEREMULATIONGUI);
+	Core_Lua_Event(LUACALL_AFTEREMULATIONGUI);
 
 	return(0);
 }
@@ -1621,8 +1621,8 @@ int Init_32X(struct Rom *MD_Rom)
 
 	_32X_Started = 1; // used inside reset_address_info
 	SegaCD_Started = 0;
-	reset_address_info();
-	RestartAllLuaScripts();
+	Core_Ram_Search_Reset();
+	Core_Lua_Restart_All();
 
 	return 1;
 }
@@ -1981,11 +1981,11 @@ int Do_32X_Frame(bool fast)
 	if(!disableSound && !disableSound2)
 	{
 		Core_Sound_Frame_Done();	// gens64: WAV and AVI dumps (interface)
-		if (GYM_Dumping) Update_GYM_Dump((unsigned char) 0, (unsigned char) 0, (unsigned char) 0);
+		if (GYM_Dumping) Core_GYM_Write((unsigned char) 0, (unsigned char) 0, (unsigned char) 0);
 	}
 
 	if (!fast)
-		Update_RAM_Search();
+		Core_Ram_Search_Update();
 
 	return 1;
 }
@@ -2172,8 +2172,8 @@ int Init_SegaCD(char *iso_name)
 
 	SegaCD_Started = 1; // used inside reset_address_info
 	_32X_Started = 0;
-	reset_address_info();
-	RestartAllLuaScripts();
+	Core_Ram_Search_Reset();
+	Core_Lua_Restart_All();
 
 	return 1;
 }
@@ -2427,11 +2427,11 @@ int Do_SegaCD_Frame(bool fast)
 	if(!disableSound && !disableSound2)
 	{
 		Core_Sound_Frame_Done();	// gens64: WAV and AVI dumps (interface)
-		if (GYM_Dumping) Update_GYM_Dump((unsigned char) 0, (unsigned char) 0, (unsigned char) 0);
+		if (GYM_Dumping) Core_GYM_Write((unsigned char) 0, (unsigned char) 0, (unsigned char) 0);
 	}
 
 	if (!fast)
-		Update_RAM_Search();
+		Core_Ram_Search_Update();
 
 	return(1);
 }
@@ -2730,11 +2730,11 @@ int Do_SegaCD_Frame_Cycle_Accurate(bool fast)
 	if(!disableSound && !disableSound2)
 	{
 		Core_Sound_Frame_Done();	// gens64: WAV and AVI dumps (interface)
-		if (GYM_Dumping) Update_GYM_Dump((unsigned char) 0, (unsigned char) 0, (unsigned char) 0);
+		if (GYM_Dumping) Core_GYM_Write((unsigned char) 0, (unsigned char) 0, (unsigned char) 0);
 	}
 
 	if (!fast)
-		Update_RAM_Search();
+		Core_Ram_Search_Update();
 
 	return 1;
 }

@@ -13,6 +13,13 @@
 #include "scrshot.h"
 #include "movie.h"
 #include "Rom.h"
+#include "luascript.h"
+#include "tracer.h"
+#include "ram_search.h"
+#include "OpenArchive.h"
+#include "7zip.h"
+#include <string.h>
+#include "gens.h"
 #include "save.h"
 
 // MessageBox for the interface: a plain MessageBoxA; in -batch the text goes to stderr and the
@@ -78,6 +85,105 @@ extern "C" void Core_Menu_Changed(void) { Build_Main_Menu(); }
 extern "C" void Core_Read_Controllers(void) { Update_Controllers(); }
 extern "C" void Core_Sound_Clear(void) { Clear_Sound_Buffer(); }
 extern "C" void Core_CC_Close(void) { CC_Close(); }
+
+extern "C" void Core_Lua_Event(int calltype) { CallRegisteredLuaFunctions((LuaCallID) calltype); }
+extern "C" void Core_Lua_Stop_All(void) { StopAllLuaScripts(); }
+extern "C" void Core_Lua_Restart_All(void) { RestartAllLuaScripts(); }
+extern "C" void Core_Lua_Enable_Stop(int enable) { EnableStopAllLuaScripts(enable != 0); }
+
+// moved from save.cpp (Load_State, Save_State)
+extern "C" void Core_Lua_Load_State(int stateNumber, const char *Name)
+{
+	LuaSaveData saveData;
+
+	char luaSaveFilename [512];
+	strncpy(luaSaveFilename, Name, 512);
+	luaSaveFilename[512-(1+7/*strlen(".luasav")*/)] = '\0';
+	strcat(luaSaveFilename, ".luasav");
+	FILE* luaSaveFile = fopen(luaSaveFilename, "rb");
+	if(luaSaveFile)
+	{
+		saveData.ImportRecords(luaSaveFile);
+		fclose(luaSaveFile);
+	}
+
+	CallRegisteredLuaLoadFunctions(stateNumber, saveData);
+}
+
+extern "C" void Core_Lua_Save_State(int stateNumber, const char *Name)
+{
+	LuaSaveData saveData;
+	CallRegisteredLuaSaveFunctions(stateNumber, saveData);
+
+	char luaSaveFilename [512];
+	strncpy(luaSaveFilename, Name, 512);
+	luaSaveFilename[512-(1+7/*strlen(".luasav")*/)] = '\0';
+	strcat(luaSaveFilename, ".luasav");
+	if(saveData.recordList)
+	{
+		FILE* luaSaveFile = fopen(luaSaveFilename, "wb");
+		if(luaSaveFile)
+		{
+			saveData.ExportRecords(luaSaveFile);
+			fclose(luaSaveFile);
+		}
+	}
+	else
+	{
+		remove(luaSaveFilename);	// unlink in save.cpp
+	}
+}
+
+extern "C" void Core_Ram_Search_Update(void) { Update_RAM_Search(); }
+extern "C" void Core_Ram_Search_Reset(void) { reset_address_info(); }
+extern "C" void Core_Draw_Sprite_Boxes(void) { Draw_Sprite_Boxes(); }
+extern "C" void Core_GYM_Write(char v0, char v1, char v2) { Update_GYM_Dump(v0, v1, (unsigned char) v2); }
+
+extern "C" int Core_Obtain_File(const char *Name, char *LogicalName, char *PhysicalName, const char *category, const char **ignoreExtensions, int numIgnoreExtensions)
+{
+	return ObtainFile(Name, LogicalName, PhysicalName, category, ignoreExtensions, numIgnoreExtensions) ? 1 : 0;
+}
+
+extern "C" void Core_Release_Temp_Files(const char *category, const char *exceptName)
+{
+	ReleaseTempFileCategory(category, exceptName);
+}
+
+extern "C" int Core_File_Is_Archive(const char *Name)
+{
+	ArchiveFile archive (Name);
+	return archive.IsCompressed() ? 1 : 0;
+}
+
+// the tracer (tracer.cpp, tracer_cd.cpp), as corehooks.cpp called it
+extern "C" void Core_Trace_Access(int what)
+{
+	switch (what)
+	{
+		case CORE_TRACE_read_byte: trace_read_byte(); break;
+		case CORE_TRACE_write_byte: trace_write_byte(); break;
+		case CORE_TRACE_read_byte_cd: trace_read_byte_cd(); break;
+		case CORE_TRACE_write_byte_cd: trace_write_byte_cd(); break;
+		case CORE_TRACE_read_word: trace_read_word(); break;
+		case CORE_TRACE_write_word: trace_write_word(); break;
+		case CORE_TRACE_read_word_cd: trace_read_word_cd(); break;
+		case CORE_TRACE_write_word_cd: trace_write_word_cd(); break;
+		case CORE_TRACE_read_dword: trace_read_dword(); break;
+		case CORE_TRACE_write_dword: trace_write_dword(); break;
+		case CORE_TRACE_read_dword_cd: trace_read_dword_cd(); break;
+		case CORE_TRACE_write_dword_cd: trace_write_dword_cd(); break;
+		case CORE_TRACE_read_vram_byte: trace_read_vram_byte(); break;
+		case CORE_TRACE_write_vram_byte: trace_write_vram_byte(); break;
+		case CORE_TRACE_read_vram_word: trace_read_vram_word(); break;
+		case CORE_TRACE_write_vram_word: trace_write_vram_word(); break;
+	}
+}
+
+extern "C" void Core_Trace_Exec(int cd)
+{
+	if (cd) GensTrace_cd();
+	else GensTrace();
+}
 
 extern "C" void Core_Sound_Frame_Done(void)
 {

@@ -480,24 +480,9 @@ int Load_State(char *Name)
 	fclose(f);
 	}
 
-	{
-		LuaSaveData saveData;
+	Core_Lua_Load_State(stateNumber, Name);	// gens64: <state>.luasav and the Lua load callbacks (interface)
 
-		char luaSaveFilename [512];
-		strncpy(luaSaveFilename, Name, 512);
-		luaSaveFilename[512-(1+7/*strlen(".luasav")*/)] = '\0';
-		strcat(luaSaveFilename, ".luasav");
-		FILE* luaSaveFile = fopen(luaSaveFilename, "rb");
-		if(luaSaveFile)
-		{
-			saveData.ImportRecords(luaSaveFile);
-			fclose(luaSaveFile);
-		}
-
-		CallRegisteredLuaLoadFunctions(stateNumber, saveData);
-	}
-
-	Update_RAM_Search();
+	Core_Ram_Search_Update();
 
 	extern bool g_anyScriptsHighSpeed;
 	if(g_refreshScreenAfterLoad && !g_anyScriptsHighSpeed)
@@ -594,28 +579,7 @@ int Save_State (char *Name)
 	int stateNumber = s_lastStateNumberGotten;
 	s_lastStateNumberGotten = -1;
 
-	{
-		LuaSaveData saveData;
-		CallRegisteredLuaSaveFunctions(stateNumber, saveData);
-
-		char luaSaveFilename [512];
-		strncpy(luaSaveFilename, Name, 512);
-		luaSaveFilename[512-(1+7/*strlen(".luasav")*/)] = '\0';
-		strcat(luaSaveFilename, ".luasav");
-		if(saveData.recordList)
-		{
-			FILE* luaSaveFile = fopen(luaSaveFilename, "wb");
-			if(luaSaveFile)
-			{
-				saveData.ExportRecords(luaSaveFile);
-				fclose(luaSaveFile);
-			}
-		}
-		else
-		{
-			unlink(luaSaveFilename);
-		}
-	}
+	Core_Lua_Save_State(stateNumber, Name);	// gens64: the Lua save callbacks and <state>.luasav (interface)
 
 	if(g_onlyCallSavestateCallbacks)
 		return 1;

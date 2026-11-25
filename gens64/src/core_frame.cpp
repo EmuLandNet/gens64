@@ -69,7 +69,7 @@ int Update_Frame_Adjusted()
 
 		disableSound2 = true;
 		int retval = Update_Frame_Fast();
-		Update_RAM_Search();
+		Core_Ram_Search_Update();
 		disableRamSearchUpdate = true;
 		Save_State_To_Buffer(State_Buffer);
 		for(int i = 0; i < VideoLatencyCompensation-1; i++)
@@ -127,9 +127,9 @@ int Update_Frame_Hook()
 
 	Gens64_AfterFrame(1); // gens64
 
-	CallRegisteredLuaFunctions(LUACALL_AFTEREMULATION);
+	Core_Lua_Event(LUACALL_AFTEREMULATION);
 
-	CallRegisteredLuaFunctions(LUACALL_AFTEREMULATIONGUI);
+	Core_Lua_Event(LUACALL_AFTEREMULATIONGUI);
 
 	return retval;
 }
@@ -148,8 +148,8 @@ int Update_Frame_Fast_Hook()
 
 	Gens64_AfterFrame(0); // gens64
 
-	CallRegisteredLuaFunctions(LUACALL_AFTEREMULATION);
-	Update_RAM_Search();
+	Core_Lua_Event(LUACALL_AFTEREMULATION);
+	Core_Ram_Search_Update();
 	return retval;
 }
 

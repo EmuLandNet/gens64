@@ -180,7 +180,7 @@ void MoviePlayingStuff()
 	
 	// because this function gets called instead of Update_Controllers
 	// and Update_Controllers is otherwise responsible for LUACALL_BEFOREEMULATION
-	CallRegisteredLuaFunctions(LUACALL_BEFOREEMULATION);
+	Core_Lua_Event(LUACALL_BEFOREEMULATION);
 }
 //Modif N - p1copy (playback player 1 while recording others)
 void MoviePlayPlayer1()
@@ -553,7 +553,7 @@ int GetMovieInfo(char *FileName,typeMovie *aMovie)
 
 	// use ObtainFile to support loading movies from archives
 	char LogicalName[1024], PhysicalName[1024];
-	if(!ObtainFile(FileName, LogicalName, PhysicalName, "submov", s_nonMovieExtensions, sizeof(s_nonMovieExtensions)/sizeof(*s_nonMovieExtensions)))
+	if(!Core_Obtain_File(FileName, LogicalName, PhysicalName, "submov", s_nonMovieExtensions, sizeof(s_nonMovieExtensions)/sizeof(*s_nonMovieExtensions)))
 	{
 		aMovie->Ok=0;
 		return -1;
@@ -571,7 +571,7 @@ int GetMovieInfo(char *FileName,typeMovie *aMovie)
 	{
 		aMovie->Ok=0;
 		fclose(test);
-		ReleaseTempFileCategory("submov"); // delete the temporary file if any
+		Core_Release_Temp_Files("submov", NULL); // delete the temporary file if any
 		return -2;
 	}
 
@@ -584,7 +584,7 @@ int GetMovieInfo(char *FileName,typeMovie *aMovie)
 	{
 		aMovie->Ok=0;
 		fclose(test);
-		ReleaseTempFileCategory("submov"); // delete the temporary file if any
+		Core_Release_Temp_Files("submov", NULL); // delete the temporary file if any
 		return -3;
 	}
 
@@ -652,7 +652,7 @@ int GetMovieInfo(char *FileName,typeMovie *aMovie)
 		aMovie->Vfreq=(CPU_Mode)?1:0;
 	}
 	fclose(test);
-	ReleaseTempFileCategory("submov"); // delete the temporary file if any
+	Core_Release_Temp_Files("submov", NULL); // delete the temporary file if any
 	return 0;
 }
 
@@ -697,7 +697,7 @@ int OpenMovieFile(typeMovie *aMovie)
 
 	// use ObtainFile to support loading movies from archives (read-only)
 	char LogicalName[1024], PhysicalName[1024];
-	if(ObtainFile(aMovie->FileName, LogicalName, PhysicalName, "mov", s_nonMovieExtensions, sizeof(s_nonMovieExtensions)/sizeof(*s_nonMovieExtensions)))
+	if(Core_Obtain_File(aMovie->FileName, LogicalName, PhysicalName, "mov", s_nonMovieExtensions, sizeof(s_nonMovieExtensions)/sizeof(*s_nonMovieExtensions)))
 	{
 		aMovie->File = fopen(PhysicalName,"r+b"); // so we can toggle readonly later without re-opening file
 		if(!aMovie->File)
@@ -813,7 +813,7 @@ int CloseMovieFile(typeMovie *aMovie)
 	if(!FlushMovieFile(aMovie))
 		return 0;
 
-	ReleaseTempFileCategory("mov"); // delete the temporary file if any
+	Core_Release_Temp_Files("mov", NULL); // delete the temporary file if any
 
 	char status = aMovie->Status;
 	InitMovie(aMovie);

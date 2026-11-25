@@ -148,7 +148,7 @@ void BeginMoviePlayback()
 		return;
 	}
 
-	struct Temp { Temp() {EnableStopAllLuaScripts(false);} ~Temp() {EnableStopAllLuaScripts(true);}} dontStopScriptsHere;
+	struct Temp { Temp() {Core_Lua_Enable_Stop(false);} ~Temp() {Core_Lua_Enable_Stop(true);}} dontStopScriptsHere;
 
 	// gens64: a movie plays with the 68000 speed and RAM it was recorded with
 	if (MainMovie.Status == MOVIE_PLAYING &&
@@ -230,7 +230,7 @@ void BeginMoviePlayback()
 		sprintf(Str_Tmp, "Resuming recording from savestate. Frame %d.",FrameCount);
 	Core_Info(Str_Tmp);
 	Core_Menu_Changed();
-	CallRegisteredLuaFunctions(LUACALL_ONSTART);
+	Core_Lua_Event(LUACALL_ONSTART);
 }
 
 // gens64: the movie by name: GensPlayMovie without its dialogs. Returns NULL when it plays, otherwise
