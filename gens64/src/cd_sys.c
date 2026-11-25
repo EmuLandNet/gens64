@@ -1,11 +1,11 @@
 #include <stdio.h>
-#include <windows.h>
-#include "cd_aspi.h"		// this include cd_sys.h
+#include "cd_drive.h"
+#include "Cd_sys.h"
+#include "sound_core.h"	// gens64: was cd_aspi.h
 #include "cd_file.h"
 #include "cd_chd.h"
 #include "core_host.h"
 #include "gens.h"
-#include "G_dsound.h"
 #include "cdda_mp3.h"
 #include "lc89510.h"
 #include "Star_68k.h"
@@ -13,6 +13,7 @@
 #include "Mem_S68K.h"
 #include "save.h"
 #include "misc.h"
+#include "core_state.h"	// gens64: instead of the interface headers
 
 int File_Add_Delay = 0;
 

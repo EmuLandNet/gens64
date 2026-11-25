@@ -5,17 +5,28 @@
 #define GENS64_CORE_HOST_H
 
 #ifdef _WIN32
-#include <direct.h>
-/* <io.h> of the C runtime is shadowed by Gens's own io.h (controllers): declared here */
+/* the C runtime's <direct.h> and <io.h> (the latter is shadowed by Gens's own io.h, the controllers):
+   the functions are declared here, so the core includes no Windows header */
 #ifdef __cplusplus
-extern "C"
+extern "C" {
 #endif
 int _access(const char *path, int mode);
+int _chdir(const char *path);
+int _mkdir(const char *path);
+int _rmdir(const char *path);
+#ifdef __cplusplus
+}
+#endif
 #define Core_Chdir(path) _chdir(path)	/* SetCurrentDirectory: the paths of the old code are relative */
+#define Core_Mkdir(path) _mkdir(path)
+#define Core_Rmdir(path) _rmdir(path)
 #define Core_File_Writable(name) (_access(name, 2) == 0)	/* exists and is not read-only */
 #else
 #include <unistd.h>
+#include <sys/stat.h>
 #define Core_Chdir(path) chdir(path)
+#define Core_Mkdir(path) mkdir(path, 0777)
+#define Core_Rmdir(path) rmdir(path)
 #define Core_File_Writable(name) (access(name, W_OK) == 0)
 #endif
 

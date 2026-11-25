@@ -1,9 +1,5 @@
 #include <stdio.h>
 #include "gens.h"
-#include "G_main.h"
-#include "G_ddraw.h"
-#include "G_dsound.h"
-#include "G_input.h"
 #include "rom.h"
 #include "mem_M68K.h"
 #include "mem_S68K.h"
@@ -24,14 +20,11 @@
 #include "cd_sys.h"
 #include "LC89510.h"
 #include "gfx_cd.h"
-#include "wave.h"
 #include "pcm.h"
 #include "pwm.h"
 #include "cd_sys.h"
 #include "cd_file.h"
 #include "movie.h"
-#include "scrshot.h"
-#include "ram_search.h"
 #include "luascript.h"
 #include "yx5200.h"
 #include "flash_cfi.h"
@@ -40,6 +33,8 @@
 extern "C" void Gens64_Update_Ram_Write_Hook(void); extern "C" int Gens64_Prefetch_Hack; extern "C" void Gens64_Prefetch_Flush(void); // gens64: Mem_M68k_asm.c
 #include "paprium.h"
 #include "core_host.h"
+#include "core_state.h"
+#include "sound_core.h"	// gens64: instead of the interface headers
 
 
 // uncomment this to run a simple test every frame for potential desyncs
@@ -226,7 +221,7 @@ extern "C" void Gens64_Update_Ram_Write_Hook(void); extern "C" int Gens64_Prefet
 #define DO_FRAME_HEADER(name, fastname) int name()
 #endif
 
-	BOOL IsAsyncAllowed(void)
+	int IsAsyncAllowed(void)
 	{
 		// no asynchronous stuff allowed when testing for desyncs
 		return false;
@@ -236,7 +231,7 @@ extern "C" void Gens64_Update_Ram_Write_Hook(void); extern "C" int Gens64_Prefet
 
 #define DO_FRAME_HEADER(name, fastname) int name()
 
-	BOOL IsAsyncAllowed(void)
+	int IsAsyncAllowed(void)
 	{
 		// no asynchronous stuff allowed when playng or recording a movie
 		if(MainMovie.Status == MOVIE_RECORDING)

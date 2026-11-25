@@ -6,6 +6,40 @@
 #define GENS64_CORE_STATE_H
 
 #ifdef __cplusplus
+extern "C" {
+#endif
+struct Rom;
+extern char Str_Tmp[1024];		/* a scratch buffer for messages (the old code shares it) */
+extern char Gens_Path[1024];		/* the program's folder, with a trailing separator */
+extern struct Rom *Game;		/* the loaded game, NULL if none */
+extern int Paused;
+extern int Net_Play;
+extern int Auto_Fix_CS;
+extern int Country;			/* -1 auto, 0 Japan NTSC, 1 USA, 2 Europe, 3 Japan PAL */
+extern int Country_Order[3];
+extern int Kaillera_Client_Running;
+extern int Intro_Style;
+extern int SegaCD_Accurate;
+extern int DialogsOpen;			/* a dialog is open: no emulation, no hotkeys */
+extern int AutoBackupEnabled;
+extern int MustUpdateMenu;		/* the menu has to be rebuilt */
+extern int Sound_Enable;
+extern int WAV_Dumping, GYM_Dumping;
+extern int AVIRecording, AVISound, AVIWaitMovie;
+extern int VideoLatencyCompensation, disableVideoLatencyCompensationCount;
+extern int Sprite_Boxing;
+extern int Debugger_Stopped;
+extern unsigned int hook_address, hook_address_cd, hook_value, hook_value_cd, hook_pc, hook_pc_cd;
+#ifdef __cplusplus
+}
+#endif
+
+/* G_ddraw.h declares these without extern "C" (the same symbols: variables have no C++ names) */
+extern int (*Update_Frame)();		/* the frame of the running system (Do_Genesis_Frame, ...) */
+extern int (*Update_Frame_Fast)();	/* the same without rendering */
+extern int Flag_Clr_Scr;
+
+#ifdef __cplusplus
 /* rewinding and frame search of the frame advance (G_main.cpp); a loaded state invalidates them */
 extern bool skipLagNow, frameadvSkipLag_Rewind_State_Buffer_Valid;
 extern int frameSearchFrames;

@@ -1,5 +1,4 @@
 #include <stdio.h>
-#include <windows.h>
 #include "Cpu_68k.h"
 #include "mem_M68K.h"
 #include "mem_S68K.h"

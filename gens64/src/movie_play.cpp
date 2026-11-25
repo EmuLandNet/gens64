@@ -6,14 +6,12 @@
 #include <string.h>
 #include <errno.h>
 #include "gens.h"
-#include "G_main.h"
 #include "Rom.h"
 #include "movie.h"
 #include "movie_play.h"
 #include "save.h"
 #include "Mem_M68k.h"
 #include "vdp_io.h"
-#include "G_ddraw.h"
 #include "io.h"
 #include "cd_sys.h"
 #include "luascript.h"

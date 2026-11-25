@@ -17,8 +17,6 @@
 #include <map>
 
 #include "gens.h"
-#include "G_main.h"
-#include "G_dsound.h"
 #include "Rom.h"
 #include "save.h"
 #include "movie.h"
@@ -34,6 +32,7 @@
 #include "core_config.h"
 #include "core_host.h"
 #include "core_state.h"
+#include "sound_core.h"
 
 static std::map<std::string, std::string> ini;
 

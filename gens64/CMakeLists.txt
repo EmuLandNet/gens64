@@ -106,8 +106,10 @@ add_custom_command(OUTPUT ${res_obj}
 set_source_files_properties(${res_obj} PROPERTIES EXTERNAL_OBJECT TRUE GENERATED TRUE)
 
 # gens64: MessageBox -> Gens64_MessageBox (non-blocking in -batch mode)
+# (not for the core: it has no MessageBox and no windows.h)
 file(GLOB GENS_SRC_CXX RELATIVE ${R} ${R}/src/*.cpp)
-set_source_files_properties(${GENS_SRC_CXX} src/CCnet.c src/cd_file.c src/cd_sys.c
+list(REMOVE_ITEM GENS_SRC_CXX ${GENS_CORE_SOURCES})
+set_source_files_properties(${GENS_SRC_CXX} src/CCnet.c
   PROPERTIES COMPILE_OPTIONS "-include;${R}/src/gens64_msgbox.h")
 
 # yx5200.c includes minimp3 (C99)
@@ -131,7 +133,13 @@ else()
 endif()
 # -fsigned-char: plain char is signed on x86 (and MSVC), unsigned on Linux/Android ARM.
 # -ffp-contract=off: no fused multiply-add (always available on ARM), so float results round like x86.
+# compat: the force-included header of C++ (msvc_compat.h; the core: src/core_compat.h, no windows.h)
 function(gens64_compile_options t)
+  if(ARGC GREATER 1)
+    set(compat ${ARGV1})
+  else()
+    set(compat ${GEN}/ci/msvc_compat.h)
+  endif()
   target_include_directories(${t} PRIVATE ${GEN}/ci ${R}/src ${R}/dependencies ${R}/dependencies/DirectX ${R}/7z/CPP ${R}
     ${PROJECT_SOURCE_DIR}/third_party/libchdr/include ${PROJECT_SOURCE_DIR}/third_party/libchdr/compat)
   target_compile_definitions(${t} PRIVATE _WIN32_WINNT=0x0501 WIN32 NDEBUG _WINDOWS _CRT_SECURE_NO_DEPRECATE EXTRACT_ONLY _NO_CRYPTO)
@@ -144,7 +152,7 @@ function(gens64_compile_options t)
     $<$<COMPILE_LANGUAGE:C>:-std=gnu89 -fcommon        # -fcommon: MSVC "communal" C globals (pwm.c/pwm.asm)
        -Wno-error=incompatible-function-pointer-types -Wno-error=int-conversion
        -Wno-error=implicit-function-declaration -Wno-error=incompatible-pointer-types>
-    $<$<COMPILE_LANGUAGE:CXX>:-std=gnu++11 -include ${GEN}/ci/msvc_compat.h -fdelayed-template-parsing
+    $<$<COMPILE_LANGUAGE:CXX>:-std=gnu++11 -include ${compat} -fdelayed-template-parsing
        -Wno-error=incompatible-function-pointer-types -Wno-error=invalid-token-paste>)
 endfunction()
 # Paprium (T-574120-00): high-level emulation of the cartridge's processor, all in src/paprium.c.
@@ -154,7 +162,9 @@ if(GENS64_PAPRIUM)
   target_sources(gens_core PRIVATE src/paprium.c)
   set_source_files_properties(src/paprium.c PROPERTIES COMPILE_OPTIONS "-std=gnu99")
 endif()
-gens64_compile_options(gens_core)
+gens64_compile_options(gens_core ${R}/src/core_compat.h)
+# stage 3 (docs/core-split.md): <windows.h> and the other Windows headers fail in the core
+target_include_directories(gens_core BEFORE PRIVATE ${R}/src/core_nowin)
 gens64_compile_options(Gens)
 # the core must not call the Windows API (imports __imp_*): fails the build otherwise
 add_custom_command(TARGET gens_core POST_BUILD

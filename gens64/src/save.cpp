@@ -1,4 +1,3 @@
-#include <windows.h>
 #include "core_host.h"	// gens64: no Windows API in the core (save.cpp: savestates, SRAM, BRAM)
 #include <stdio.h>
 #include <string.h>
@@ -8,12 +7,8 @@
 #include "cpu_sh2.h"
 #include "sh2.h"
 #include "z80.h"
-#include "cd_aspi.h"
+#include "cd_drive.h"	// gens64: was cd_aspi.h
 #include "gens.h"
-#include "G_main.h"
-#include "G_ddraw.h"
-#include "G_dsound.h"
-#include "G_input.h"
 #include "gfx_cd.h"
 #include "vdp_io.h"
 #include "vdp_rend.h"
@@ -28,7 +23,6 @@
 #include "pcm.h"
 #include "pwm.h"
 #include "lc89510.h"
-#include "scrshot.h"
 #include "yx5200.h"
 #include "paprium.h"
 #include "eeprom_spi.h"
@@ -43,10 +37,9 @@ extern "C" int Gens64_Prefetch_Hack; extern "C" void Gens64_Prefetch_Flush(void)
 #include "misc.h"
 #include "cd_sys.h"
 #include "movie.h"
-#include "ram_search.h"
-#include "ramwatch.h"
 #include "luascript.h"
-#include <direct.h>
+#include "core_state.h"	// gens64: instead of the interface headers
+#include "sound_core.h"
 #include "hackdefs.h"
 #ifdef SONICMAPHACK
 #include "SonicHackSuite.h"
@@ -111,7 +104,7 @@ void Get_State_File_Name(char *name)
 
 	itoa(Current_State, Ext+3, 10);
 	strcpy(name, State_Dir);
-	_mkdir(name); // added to avoid a crash
+	Core_Mkdir(name); // added to avoid a crash
 	strcat(name, Rom_Name);
 	if (UseMovieStates && MainMovie.Status)
 	{
@@ -712,12 +705,12 @@ int Save_State (char *Name)
 	// specializations to avoid the overhead of a memcpy call for really small copies:
 	template<> __forceinline void ImportDataT<1>(void* dst, const void* src) { *(UINT8 *)dst = *(const UINT8 *)src; }
 	template<> __forceinline void ExportDataT<1>(const void* src, void* dst) { *(UINT8 *)dst = *(const UINT8 *)src; }
-	template<> __forceinline void ImportDataT<2>(void* dst, const void* src) { *(UINT16*)dst = *(const UINT16*)src; }
-	template<> __forceinline void ExportDataT<2>(const void* src, void* dst) { *(UINT16*)dst = *(const UINT16*)src; }
-	template<> __forceinline void ImportDataT<4>(void* dst, const void* src) { *(UINT32*)dst = *(const UINT32*)src; }
-	template<> __forceinline void ExportDataT<4>(const void* src, void* dst) { *(UINT32*)dst = *(const UINT32*)src; }
-	template<> __forceinline void ImportDataT<8>(void* dst, const void* src) { *(UINT64*)dst = *(const UINT64*)src; }
-	template<> __forceinline void ExportDataT<8>(const void* src, void* dst) { *(UINT64*)dst = *(const UINT64*)src; }
+	template<> __forceinline void ImportDataT<2>(void* dst, const void* src) { *(unsigned short*)dst = *(const unsigned short*)src; }
+	template<> __forceinline void ExportDataT<2>(const void* src, void* dst) { *(unsigned short*)dst = *(const unsigned short*)src; }
+	template<> __forceinline void ImportDataT<4>(void* dst, const void* src) { *(unsigned int*)dst = *(const unsigned int*)src; }
+	template<> __forceinline void ExportDataT<4>(const void* src, void* dst) { *(unsigned int*)dst = *(const unsigned int*)src; }
+	template<> __forceinline void ImportDataT<8>(void* dst, const void* src) { *(unsigned long long*)dst = *(const unsigned long long*)src; }
+	template<> __forceinline void ExportDataT<8>(const void* src, void* dst) { *(unsigned long long*)dst = *(const unsigned long long*)src; }
 
 	#define ImportData(into, data, offset, numBytes)          ImportDataT<numBytes>(into,((const UINT8*)(data))+(offset))
 	#define ExportData(from, data, offset, numBytes)          ExportDataT<numBytes>(from,((      UINT8*)(data))+(offset))
@@ -2032,7 +2025,7 @@ void Export_SegaCD(unsigned char * Data)
 // saved Fetch_Start/Fetch_End (none: faulted, left unbased like the core leaves it).
 static void Gens64_SH2_State_Rebase(SH2_CONTEXT *c)
 {
-	UINT32 base = c->Base_PC, pc = c->PC - base, ds = c->DS_PC ? c->DS_PC - base : 0, nb = 0;
+	unsigned int base = c->Base_PC, pc = c->PC - base, ds = c->DS_PC ? c->DS_PC - base : 0, nb = 0;
 	for (int i = 0; i < 0x100 && c->Fetch_Region[i].Fetch_Reg != 0xFFFFFFFF; i++)
 		if (c->Fetch_Region[i].Low_Adr == c->Fetch_Start && c->Fetch_Region[i].High_Adr == c->Fetch_End)
 		{
@@ -2229,8 +2222,8 @@ void Export_32X(unsigned char *Data)
 		ExportDataAuto(&context->PR, Data, offset, sizeof(context->PR));
 		// gens64: PC, Base_PC and DS_PC are host addresses: written as SH2 addresses (PC - Base_PC,
 		// Base_PC 0), the form every build understands (see Gens64_SH2_State_Rebase)
-		UINT32 statePC = context->PC - context->Base_PC, stateBase = 0;
-		UINT32 stateDS = context->DS_PC ? context->DS_PC - context->Base_PC : 0;
+		unsigned int statePC = context->PC - context->Base_PC, stateBase = 0;
+		unsigned int stateDS = context->DS_PC ? context->DS_PC - context->Base_PC : 0;
 		ExportDataAuto(&statePC, Data, offset, sizeof(statePC));
 		ExportDataAuto(&context->Status, Data, offset, sizeof(context->Status));
 		ExportDataAuto(&stateBase, Data, offset, sizeof(stateBase));

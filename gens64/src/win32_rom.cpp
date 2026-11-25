@@ -10,8 +10,9 @@
 
 extern int File_Type_Index;
 
-int Get_Rom(HWND hWnd)
+int Get_Rom(void *hWnd_)
 {
+	HWND hWnd = (HWND) hWnd_;	// gens64: the header (core) has no HWND
 	char Name[1024];
 	OPENFILENAME ofn;
 	int sys;

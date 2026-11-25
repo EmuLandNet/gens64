@@ -1,4 +1,3 @@
-#include <windows.h>
 
 #ifndef ROM_H
 #define ROM_H
@@ -54,12 +53,12 @@ void Get_Name_From_Path(char *Full_Path, char *Name);
 void Get_Dir_From_Path(char *Full_Path, char *Dir);
 void Update_CD_Rom_Name(char *Name);
 int Detect_Format(char *Name);
-int Get_Rom(HWND hWnd);
-int Pre_Load_Rom(HWND hWnd, const char *Name);
+int Get_Rom(void *hWnd);
+int Pre_Load_Rom(void *hWnd, const char *Name);
 int Open_Rom(const char *Name, int type_index);
 int Load_Rom_CC(char *Name, int Size);
-struct Rom *Load_Bios(HWND hWnd, char *Name);
-struct Rom *Load_Rom(HWND hWnd, char *Name, int inter);
+struct Rom *Load_Bios(void *hWnd, char *Name);
+struct Rom *Load_Rom(void *hWnd, char *Name, int inter);
 //struct Rom *Load_Rom_Zipped(HWND hWnd, char *Name, int inter);
 void Fix_Checksum(void);
 unsigned int Calculate_CRC32(void);

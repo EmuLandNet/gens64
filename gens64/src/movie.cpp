@@ -1,14 +1,11 @@
 #include <stdio.h>
 #include "gens.h"
-#include "G_main.h"
 #include "io.h"
-#include "G_ddraw.h"
-#include "G_Input.h"
 #include "movie.h"
 #include "mem_M68K.h"
 #include "luascript.h"
-#include "OpenArchive.h"
 #include "core_host.h"	// gens64: no Windows API in the core (dialogs through Core_Message/Core_Ask)
+#include "core_state.h"	// gens64: instead of the interface headers
 
 long unsigned int FrameCount=0;
 long unsigned int LagCount=0;

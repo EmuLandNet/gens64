@@ -1,8 +1,7 @@
 #include <stdio.h>
-#include <windows.h>
 #include "misc.h"
 #include "lc89510.h"
-#include "cd_aspi.h"
+#include "cd_drive.h"	// gens64: was cd_aspi.h
 #include "cd_sys.h"
 #include "Star_68k.h"
 #include "mem_S68k.h"

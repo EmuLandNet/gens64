@@ -1,5 +1,3 @@
-#include <windows.h>
-#include <direct.h>
 #include "core_host.h"	// gens64: no Windows API in the core (thread, lock, time through the host)
 
 extern "C" {
@@ -7,7 +5,8 @@ extern "C" {
 #include "mp3_dec\mpg123.h"		// include <stdio.h>
 #include "mp3_dec\mpglib.h"
 #include "cd_file.h"
-#include "cd_aspi.h"
+#include "cd_drive.h"
+#include "Cd_sys.h"	// gens64: was cd_aspi.h
 #include "cdda_mp3.h"
 
 struct mpstr mp;
@@ -32,7 +31,7 @@ int fatal_mp3_error = 0;
 // Modif N. -- added
 int allowContinueToNextTrack = 1;
 char preloaded_tracks [100] = {0};
-extern BOOL IsAsyncAllowed(void);
+extern int IsAsyncAllowed(void);
 extern char Gens_Path[1024];
 extern char played_tracks_linear [105];
 #define PRELOADED_MP3_DIRECTORY "temp"
@@ -262,7 +261,7 @@ void Delete_Preloaded_MP3(int track)
 {
 	char str [128];
 	Core_Chdir(Gens_Path);
-	_mkdir(PRELOADED_MP3_DIRECTORY);
+	Core_Mkdir(PRELOADED_MP3_DIRECTORY);
 	sprintf(str, PRELOADED_MP3_DIRECTORY PRELOADED_MP3_FILENAME, track+1);
 	_unlink(str);
 }
@@ -273,7 +272,7 @@ void Delete_Preloaded_MP3s(void)
 	for(i = 0; i < 100; i++)
 		Delete_Preloaded_MP3(i);
 
-	_rmdir(PRELOADED_MP3_DIRECTORY); // this will only delete the directory if it's empty, which is good. but it won't delete the directory if Windows Explorer has acquired and leaked the directory handle as it loves to do, which is bad. oh well.
+	Core_Rmdir(PRELOADED_MP3_DIRECTORY); // this will only delete the directory if it's empty, which is good. but it won't delete the directory if Windows Explorer has acquired and leaked the directory handle as it loves to do, which is bad. oh well.
 }
 
 int noTracksQueued = 1;
@@ -292,7 +291,7 @@ void Preload_MP3_Synchronous(FILE** filePtr, int track)
 			FILE* file = NULL;
 
 			Core_Chdir(Gens_Path);
-			_mkdir(PRELOADED_MP3_DIRECTORY);
+			Core_Mkdir(PRELOADED_MP3_DIRECTORY);
 
 			sprintf(str, PRELOADED_MP3_DIRECTORY PRELOADED_MP3_FILENAME, track+1);
 
@@ -583,7 +582,7 @@ FILE* GetMP3TrackFile(int trackIndex, int* pDontLeaveFileOpen, int* pWhere_read)
 		Waiting_For_Preload_MP3_Synchronous = true;
 		Preload_MP3(&Tracks[trackIndex].F_decoded, trackIndex);
 
-		DWORD tgtime = Core_Time_Ms(); //Modif N - give frame advance sound:
+		unsigned int tgtime = Core_Time_Ms(); //Modif N - give frame advance sound:
 		bool soundCleared = false;
 
 		sprintf(str, "%s/" PRELOADED_MP3_DIRECTORY PRELOADED_MP3_FILENAME, Gens_Path, trackIndex+1);

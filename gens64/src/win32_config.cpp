@@ -82,8 +82,9 @@ do{	if(!g_disableStatestateWarnings) { MINIMIZE \
 	MessageBox(HWnd, message, title, MB_OK | MB_ICONWARNING); \
 	DialogsOpen--; } } while(0)
 
-int Change_File_S(char *Dest, char *Dir, char *Titre, char *Filter, char *Ext, HWND hwnd)
+int Change_File_S(char *Dest, char *Dir, char *Titre, char *Filter, char *Ext, void *hwnd_)
 {
+	HWND hwnd = (HWND) hwnd_;	// gens64: the header (core) has no HWND
 	OPENFILENAME ofn;
 
 	SetCurrentDirectory(Gens_Path);
@@ -114,8 +115,9 @@ int Change_File_S(char *Dest, char *Dir, char *Titre, char *Filter, char *Ext, H
 }
 
 
-int Change_File_L(char *Dest, char *Dir, char *Titre, char *Filter, char *Ext, HWND hwnd)
+int Change_File_L(char *Dest, char *Dir, char *Titre, char *Filter, char *Ext, void *hwnd_)
 {
+	HWND hwnd = (HWND) hwnd_;	// gens64: the header (core) has no HWND
 	OPENFILENAME ofn;
 
 	SetCurrentDirectory(Gens_Path);
@@ -146,8 +148,9 @@ int Change_File_L(char *Dest, char *Dir, char *Titre, char *Filter, char *Ext, H
 }
 
 
-int Change_Dir(char *Dest, char *Dir, char *Titre, char *Filter, char *Ext, HWND hwnd)
+int Change_Dir(char *Dest, char *Dir, char *Titre, char *Filter, char *Ext, void *hwnd_)
 {
+	HWND hwnd = (HWND) hwnd_;	// gens64: the header (core) has no HWND
 	OPENFILENAME ofn;
 	int i;
 
@@ -692,8 +695,9 @@ int Save_Config(char *File_Name)
 }
 
 
-int Save_As_Config(HWND hWnd)
+int Save_As_Config(void *hWnd_)
 {
+	HWND hWnd = (HWND) hWnd_;	// gens64: the header (core) has no HWND
 	char Name[2048];
 	OPENFILENAME ofn;
 
@@ -1065,8 +1069,9 @@ int Load_Config(char *File_Name, void *Game_Active)
 }
 
 
-int Load_As_Config(HWND hWnd, void *Game_Active)
+int Load_As_Config(void *hWnd_, void *Game_Active)
 {
+	HWND hWnd = (HWND) hWnd_;	// gens64: the header (core) has no HWND
 	char Name[2048];
 	OPENFILENAME ofn;
 

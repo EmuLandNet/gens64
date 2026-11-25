@@ -7,15 +7,11 @@
 // (G_ddraw.cpp: Update_Emulation and the others).
 #include <stdio.h>
 #include "gens.h"
-#include "G_main.h"
-#include "G_ddraw.h"
-#include "G_Input.h"
 #include "io.h"
 #include "movie.h"
 #include "save.h"
 #include "hashlog.h"
 #include "luascript.h"
-#include "ram_search.h"
 #include "core_frame.h"
 #include "core_host.h"
 #include "core_state.h"

@@ -85,7 +85,7 @@ int Do_SegaCD_Frame(void);
 int Do_SegaCD_Frame_Cycle_Accurate(void);
 int Do_SegaCD_Frame_No_VDP_Cycle_Accurate(void);
 
-BOOL IsAsyncAllowed(void);
+int IsAsyncAllowed(void);	// gens64: was BOOL (int)
 
 /* gens64 (from Gens r57shell mod): Set2/Set4 as they were at the start of the frame being
    shown, so a mid-frame H32/H40 (or V28/V30) switch does not change the shown frame size */

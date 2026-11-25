@@ -23,13 +23,13 @@
 #include <stdio.h>
 #include <string.h>
 #include <stdlib.h>
-#include "G_main.h"
 #include "core_host.h"
 #include "ggenie.h"
 #include "mem_M68K.h"
 #include "cpu_68k.h"
 #include "rom.h"
 #include "misc.h"
+#include "core_state.h"	// gens64: instead of the interface headers
 
 struct GG_Code Liste_GG[256] = {{"\0", "\0", 0, 0, 0, 0, 0}};
 int List_GG_Max_Active_Index = 0; // fix for Fix_Codes checking all 256 codes every time, which was slowing down emulation significantly because it gets called so often

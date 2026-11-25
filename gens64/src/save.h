@@ -41,9 +41,9 @@ extern unsigned int FrameBuffer32[336 * 240];
 
 extern ALIGN16 unsigned char State_Buffer[MAX_STATE_FILE_LENGTH];
 
-int Change_File_S(char *Dest, char *Dir, char *Titre, char *Filter, char *Ext, HWND hwnd);
-int Change_File_L(char *Dest, char *Dir, char *Titre, char *Filter, char *Ext, HWND hwnd);
-int Change_Dir(char *Dest, char *Dir, char *Titre, char *Filter, char *Ext, HWND hwnd);
+int Change_File_S(char *Dest, char *Dir, char *Titre, char *Filter, char *Ext, void *hwnd);
+int Change_File_L(char *Dest, char *Dir, char *Titre, char *Filter, char *Ext, void *hwnd);
+int Change_Dir(char *Dest, char *Dir, char *Titre, char *Filter, char *Ext, void *hwnd);
 FILE *Get_State_File();
 void Get_State_File_Name(char *name);
 int Load_State_From_Buffer(unsigned char *buf);
@@ -57,9 +57,9 @@ void Export_SegaCD(unsigned char *Data);
 int Import_32X(unsigned char *Data);
 void Export_32X(unsigned char *Data);
 int Save_Config(char *File_Name);
-int Save_As_Config(HWND hWnd);
+int Save_As_Config(void *hWnd);
 int Load_Config(char *File_Name, void *Game_Active);
-int Load_As_Config(HWND hWnd, void *Game_Active);
+int Load_As_Config(void *hWnd, void *Game_Active);
 int Load_SRAM(void);
 int Load_SRAMFromBuf(char *buf);
 int Save_SRAM(void);

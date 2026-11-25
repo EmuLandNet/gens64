@@ -6,8 +6,6 @@
 #include <io.h>
 #include <fcntl.h>
 #include "Rom.h"
-#include "G_dsound.h"
-#include "G_main.h"
 #include "gens.h"
 #include "ggenie.h"
 #include "cpu_68k.h"
@@ -16,19 +14,17 @@
 #include "mem_SH2.h"
 #include "vdp_io.h"
 #include "save.h"
-#include "ccnet.h"
 #include "misc.h"
 #include "unzip.h"
-#include "wave.h"
 #include "cd_file.h"
 #include "luascript.h"
-#include "OpenArchive.h"
 #include <assert.h>
 #include "yx5200.h"
 #include "flash_cfi.h"
 #include "svp.h"
 #include "sfteam.h"
 #include "paprium.h"
+#include "core_state.h"	// gens64: instead of the interface headers
 
 
 int File_Type_Index;
@@ -371,7 +367,7 @@ static const char* s_nonRomExtensions [] = {"txt", "nfo", "htm", "html", "jpg", 
 
 
 
-int Pre_Load_Rom(HWND hWnd, const char *NameTemp)
+int Pre_Load_Rom(void *hWnd, const char *NameTemp)
 {
 	return Open_Rom(NameTemp, 0);
 }
@@ -472,7 +468,7 @@ int Load_Rom_CC(char *Name, int Size)
 }
  
 
-Rom *Load_Bios(HWND hWnd, char *Name)
+Rom *Load_Bios(void *hWnd, char *Name)
 {
 	Core_Chdir(Gens_Path);
 
@@ -489,7 +485,7 @@ Rom *Load_Bios(HWND hWnd, char *Name)
 	return Game;
 }
 
-Rom *Load_Rom(HWND hWnd, char *Name, int inter)
+Rom *Load_Rom(void *hWnd, char *Name, int inter)
 {
 	Core_Chdir(Gens_Path);
 

@@ -1,13 +1,7 @@
 // gens64: state of the emulator that the core reads and the interface sets (core_state.h,
 // docs/core-split.md). Moved here unchanged from the interface files named below.
 #include "gens.h"
-#include "G_main.h"
-#include "G_ddraw.h"
-#include "G_dsound.h"
 #include "Rom.h"
-#include "wave.h"
-#include "scrshot.h"
-#include "debugwindow.h"
 #include "core_state.h"
 
 // G_main.cpp
