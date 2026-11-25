@@ -47,6 +47,11 @@ extern "C" int Core_Ask(const char *caption, const char *text, int def_yes)
 	return r == IDYES;
 }
 
+extern "C" void Core_Set_Title(const char *title)
+{
+	SetWindowText(HWnd, title);
+}
+
 extern "C" void Core_Exit(int code)
 {
 	ExitProcess(code); // skips WM_CLOSE handling, so the configuration is not saved

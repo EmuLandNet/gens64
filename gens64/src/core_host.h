@@ -6,10 +6,17 @@
 
 #ifdef _WIN32
 #include <direct.h>
+/* <io.h> of the C runtime is shadowed by Gens's own io.h (controllers): declared here */
+#ifdef __cplusplus
+extern "C"
+#endif
+int _access(const char *path, int mode);
 #define Core_Chdir(path) _chdir(path)	/* SetCurrentDirectory: the paths of the old code are relative */
+#define Core_File_Writable(name) (_access(name, 2) == 0)	/* exists and is not read-only */
 #else
 #include <unistd.h>
 #define Core_Chdir(path) chdir(path)
+#define Core_File_Writable(name) (access(name, W_OK) == 0)
 #endif
 
 #include <stdio.h>
@@ -21,6 +28,8 @@ extern "C" {
 /* Provided by the interface (win32_host.cpp for Gens.exe): */
 /* a warning for the user (MessageBox with OK in Gens.exe; printed in -batch) */
 void Core_Message(const char *caption, const char *text);
+/* the window title (the game's name, "Idle") */
+void Core_Set_Title(const char *title);
 /* a yes/no question; returns 1 for yes. def_yes: the default answer (Enter; -batch takes it) */
 int Core_Ask(const char *caption, const char *text, int def_yes);
 /* end the program now, without the interface's shutdown (no configuration saved) */

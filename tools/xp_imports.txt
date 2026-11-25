@@ -509,3 +509,4 @@ kernel32.dll!GetCurrentProcess
 kernel32.dll!GetThreadContext
 kernel32.dll!SuspendThread
 msvcrt.dll!_chdir
+msvcrt.dll!_access

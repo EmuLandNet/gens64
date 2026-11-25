@@ -56,6 +56,7 @@ void Update_CD_Rom_Name(char *Name);
 int Detect_Format(char *Name);
 int Get_Rom(HWND hWnd);
 int Pre_Load_Rom(HWND hWnd, const char *Name);
+int Open_Rom(const char *Name, int type_index);
 int Load_Rom_CC(char *Name, int Size);
 struct Rom *Load_Bios(HWND hWnd, char *Name);
 struct Rom *Load_Rom(HWND hWnd, char *Name, int inter);

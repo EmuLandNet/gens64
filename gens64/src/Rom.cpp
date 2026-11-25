@@ -1,3 +1,4 @@
+#include "core_host.h"	// gens64: no Windows API in the core
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -179,7 +180,7 @@ int Detect_Format(char *FileName)
 	if(bar)
 		*bar = '\0';
 
-	SetCurrentDirectory(Gens_Path);
+	Core_Chdir(Gens_Path);
 
 
 	if (strlen(Name) > 3 && (!stricmp("CUE", &Name[strlen(Name) - 3])))
@@ -371,133 +372,22 @@ static const char* s_nonRomExtensions [] = {"txt", "nfo", "htm", "html", "jpg", 
 
 
 
-int Get_Rom(HWND hWnd)
+int Pre_Load_Rom(HWND hWnd, const char *NameTemp)
 {
-	char Name[1024];
-	OPENFILENAME ofn;
-	int sys;
-
-	SetCurrentDirectory(Gens_Path);
-
-	memset(Name, 0, 1024);
-	memset(&ofn, 0, sizeof(OPENFILENAME));
-
-	ofn.lStructSize = sizeof(OPENFILENAME);
-	ofn.hwndOwner = hWnd;
-	ofn.hInstance = ghInstance;
-	ofn.lpstrFile = Name;
-	ofn.nMaxFile = 1023;
-	ofn.lpstrTitle = "Open ROM";
-
-	const char* supportedArchives = GetSupportedFormatsFilter();
-
-	char filterString [2048];
-	char* filterPtr = filterString;
-	#define APPEND_FILTER(x) filterPtr += 1 + sprintf(filterPtr, "%s", x)
-	#define EXTEND_FILTER(x) filterPtr--; APPEND_FILTER(x)
-
-	APPEND_FILTER("Sega CD / 32X / Genesis files");
-	APPEND_FILTER("*.bin;*.smd;*.gen;*.md;*.32x;*.cue;*.iso;*.raw;*.chd");
-	EXTEND_FILTER(supportedArchives);
-	APPEND_FILTER("Genesis roms (*.smd *.bin *.gen *.md)");
-	APPEND_FILTER("*.smd;*.bin;*.gen;*.md");
-	EXTEND_FILTER(supportedArchives);
-	APPEND_FILTER("32X roms (*.32x)");
-	APPEND_FILTER("*.32x;*32x*.bin;*32x*.gen;*32x*.md;*32x*.smd");
-	//EXTEND_FILTER(supportedArchives); // same as this but replace "*" with "*32x*" :
-	filterPtr--; const char* arcptr = supportedArchives; while(*arcptr) { if(*arcptr == '*') { *filterPtr++ = '*'; *filterPtr++ = '3'; *filterPtr++ = '2'; *filterPtr++ = 'x'; } *filterPtr++ = *arcptr++; } *filterPtr++ = 0;
-	APPEND_FILTER("Sega CD images (*.cue *.iso *.bin *.raw *.chd)");
-	APPEND_FILTER("*.cue;*.iso;*.bin;*.raw;*.chd");
-	EXTEND_FILTER(supportedArchives); // not recommended for SegaCD but it should work to some degree...
-	APPEND_FILTER("Compressed only");
-	APPEND_FILTER(supportedArchives + 1);
-	APPEND_FILTER("Uncompressed only");
-	APPEND_FILTER("*.bin;*.smd;*.gen;*.md;*.32x;*.cue;*.iso;*.raw;*.chd");
-	APPEND_FILTER("Tagged with [!]");
-	APPEND_FILTER("*[!]*.bin;*[!]*.smd;*[!]*.gen;*[!]*.md;*[!]*.32x;*[!]*.cue;*[!]*.iso;*[!]*.raw;*[!]*.chd;*[!]*.zip;*[!]*.rar;*[!]*.7z");
-	APPEND_FILTER("All Files");
-	APPEND_FILTER("*.*");
-	APPEND_FILTER("");
-
-	#undef APPEND_FILTER
-	#undef EXTEND_FILTER
-	assert((filterPtr - filterString) < sizeof(filterString));
-	ofn.lpstrFilter = filterString;
-
-	ofn.nFilterIndex = File_Type_Index;
-	ofn.lpstrInitialDir = Rom_Dir;
-	ofn.lpstrDefExt = "smd";
-	ofn.Flags = OFN_FILEMUSTEXIST | OFN_HIDEREADONLY;
-
-	if (GetOpenFileName(&ofn) == NULL) return 0;
-
-
-	char LogicalName[1024], PhysicalName[1024];
-	if(!ObtainFile(Name, LogicalName, PhysicalName, "rom", s_nonRomExtensions, sizeof(s_nonRomExtensions)/sizeof(*s_nonRomExtensions)))
-		return 0;
-
-	Free_Rom(Game);
-	ReleaseTempFileCategory("rom", PhysicalName); // delete the old temporary file if any
-
-	sys = Detect_Format(PhysicalName);
-
-	if (sys < 1) return -1;
-
-	File_Type_Index = ofn.nFilterIndex;
-
-	if ((File_Type_Index > 1) && (File_Type_Index < 5))
-	{
-		sys &= 1;
-		sys |= (File_Type_Index - 1) << 1;
-	}
-
-	Update_Recent_Rom(LogicalName);
-	Update_Rom_Dir(LogicalName);
-	Update_Rom_Name(LogicalName);
-
-	if ((sys >> 1) < 3)		// Have to load a rom
-	{
-		Game = Load_Rom(hWnd, PhysicalName, sys & 1);
-		ReleaseTempFileCategory("rom"); // delete the temp file right away since it's fully in memory now
-	}
-
-	switch (sys >> 1)
-	{
-		default:
-		case 1:		// Genesis rom
-			if (Game) Genesis_Started = Init_Genesis(Game);
-			Build_Main_Menu();
-			return Genesis_Started ? 1 : -1;
-			break;
-
-		case 2:		// 32X rom
-			if (Game) _32X_Started = Init_32X(Game);
-			Build_Main_Menu();
-			return _32X_Started ? 1 : -1;
-			break;
-
-		case 3:		// Sega CD image
-			SegaCD_Started = Init_SegaCD(PhysicalName);
-			Build_Main_Menu();
-			return SegaCD_Started ? 1 : -1;
-			break;
-
-		case 4:		// Sega CD 32X image
-			break;
-	}
-
-	return -1;
+	return Open_Rom(NameTemp, 0);
 }
 
-
-int Pre_Load_Rom(HWND hWnd, const char *NameTemp)
+// gens64: loading a ROM, CD image or archive by name (Pre_Load_Rom; Get_Rom after the Open ROM dialog,
+// win32_rom.cpp). type_index: the dialog's file type (1-based; 2..4 = Genesis / 32X / Sega CD force the
+// system), 0 = from the file.
+int Open_Rom(const char *NameTemp, int type_index)
 {
 	char Name [1024];
 	strncpy(Name, NameTemp, 1024);
 
 	int sys;
 
-	SetCurrentDirectory(Gens_Path);
+	Core_Chdir(Gens_Path);
 
 	char LogicalName[1024], PhysicalName[1024];
 	if(!ObtainFile(Name, LogicalName, PhysicalName, "rom", s_nonRomExtensions, sizeof(s_nonRomExtensions)/sizeof(*s_nonRomExtensions)))
@@ -510,13 +400,24 @@ int Pre_Load_Rom(HWND hWnd, const char *NameTemp)
 
 	if (sys < 1) return -1;
 
+	if (type_index)
+	{
+		File_Type_Index = type_index;
+
+		if ((File_Type_Index > 1) && (File_Type_Index < 5))
+		{
+			sys &= 1;
+			sys |= (File_Type_Index - 1) << 1;
+		}
+	}
+
 	Update_Recent_Rom(LogicalName);
 	Update_Rom_Dir(LogicalName);
 	Update_Rom_Name(LogicalName);
 
 	if ((sys >> 1) < 3)		// Have to load a rom
 	{
-		Game = Load_Rom(hWnd, PhysicalName, sys & 1);
+		Game = Load_Rom(NULL, PhysicalName, sys & 1);
 		ReleaseTempFileCategory("rom"); // delete the temp file right away since it's fully in memory now
 	}
 
@@ -574,7 +475,7 @@ int Load_Rom_CC(char *Name, int Size)
 
 Rom *Load_Bios(HWND hWnd, char *Name)
 {
-	SetCurrentDirectory(Gens_Path);
+	Core_Chdir(Gens_Path);
 
 	char LogicalName[1024], PhysicalName[1024];
 	if(!ObtainFile(Name, LogicalName, PhysicalName, "bios", s_nonRomExtensions, sizeof(s_nonRomExtensions)/sizeof(*s_nonRomExtensions)))
@@ -591,7 +492,7 @@ Rom *Load_Bios(HWND hWnd, char *Name)
 
 Rom *Load_Rom(HWND hWnd, char *Name, int inter)
 {
-	SetCurrentDirectory(Gens_Path);
+	Core_Chdir(Gens_Path);
 
 	memset(Rom_Data, 0, sizeof(Rom_Data));
 	Rom_Size = 0;
@@ -676,7 +577,7 @@ int IPS_Patching(void)
 	unsigned char buf[16];
 	unsigned int adr, len, i;
 
-	SetCurrentDirectory(Gens_Path);
+	Core_Chdir(Gens_Path);
 
 	strcpy(Name, IPS_Dir);
 	strcat(Name, Rom_Name);
@@ -777,6 +678,6 @@ void Free_Rom(Rom *Rom_MD)
 
 	if (Intro_Style == 3) Init_Genesis_Bios();
 	
-	SetWindowText(HWnd, GENS_NAME " - Idle");
+	Core_Set_Title(GENS_NAME " - Idle");
 }
 

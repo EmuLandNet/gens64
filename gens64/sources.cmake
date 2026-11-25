@@ -43,6 +43,8 @@ set(GENS_C_CXX_SOURCES
   src/G_dsound.cpp
   src/G_main.cpp
   src/win32_host.cpp
+  src/win32_rom.cpp
+  src/win32_config.cpp
   src/Gens.cpp
   src/gm2_structs.cpp
   src/guidraw.cpp
@@ -61,8 +63,6 @@ set(GENS_C_CXX_SOURCES
   src/sprite_boxing.cpp
   src/vdp_ram.cpp
   src/vdp_sprites.cpp
-  src/Rom.cpp
-  src/save.cpp
   src/scrshot.cpp
   src/tracer.cpp
   src/tracer_cd.cpp
@@ -231,6 +231,8 @@ set(GENS_ASM_MODULES)   # all of the hand-written asm is ported to C (Starscream
 # interface (the rest above) links it. Moved here from GENS_C_CXX_SOURCES file by file as the core and
 # the WinAPI interface are separated (docs/core-split.md).
 set(GENS_CORE_SOURCES
+  src/save.cpp
+  src/Rom.cpp
   dependencies/mp3_dec/common.c
   dependencies/mp3_dec/dct64_i386.c
   dependencies/mp3_dec/decode_i386.c
