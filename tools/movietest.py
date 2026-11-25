@@ -240,7 +240,7 @@ def main():
         tests = [t for t in tests if t['name'] in names]
     if args.update and args.max_frames:
         ap.error('--update with --max-frames would store truncated references')
-    if subprocess.run(['pactl', 'info'], capture_output=True).returncode != 0 and not args.allow_no_sound:
+    if not NATIVE and subprocess.run(['pactl', 'info'], capture_output=True).returncode != 0 and not args.allow_no_sound:
         ap.error('no PulseAudio server found: without sound YM2612 hashes differ (--allow-no-sound to run anyway)')
 
     failed = 0

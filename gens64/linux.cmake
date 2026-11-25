@@ -15,6 +15,9 @@ find_package(Threads REQUIRED)
 # the include shim: case-insensitive aliases of the quoted includes, svnrev.h
 execute_process(COMMAND ${Python3_EXECUTABLE} ${TOOLS}/mkshim.py ${R} ${GEN}/ci ${GENS_SVN_REV} /usr/include
                 COMMAND_ERROR_IS_FATAL ANY)
+execute_process(COMMAND ${Python3_EXECUTABLE} ${TOOLS}/mkshim.py ${R} ${GEN}/ci_core ${GENS_SVN_REV} /usr/include
+                        core ${GEN}/ci/gens64_version.h
+                COMMAND_ERROR_IS_FATAL ANY)
 
 set(GENS_ORIGINAL_ASM_MODULES blit gfx_cd io Mem_M68k Mem_S68k Mem_SH2 Mem_Z80 Misc pwm SH2a vdp_32X vdp_io vdp_rend z80 Starscream)
 set(GENS_VERSION_H ${GEN}/ci/gens64_version.h)
@@ -48,7 +51,7 @@ foreach(cpu Main Sub)
 endforeach()
 set_source_files_properties(${GENS_STAR_SOURCES} PROPERTIES GENERATED TRUE
   OBJECT_DEPENDS ${STAR2C}/x86ops.h COMPILE_OPTIONS "-I${STAR2C};-Wno-unused-label")
-set_source_files_properties(src/yx5200.c src/paprium.c src/cd_chd.c PROPERTIES COMPILE_OPTIONS "-std=gnu99")
+set_source_files_properties(src/core/yx5200.c src/core/paprium.c src/core/cd_chd.c PROPERTIES COMPILE_OPTIONS "-std=gnu99")
 
 if(CMAKE_SYSTEM_PROCESSOR MATCHES "^(x86_64|AMD64|amd64)$")
   set(GENS_MARCH -march=x86-64)
@@ -56,7 +59,13 @@ else()
   set(GENS_MARCH)
 endif()
 function(gens64_linux_options t)
-  target_include_directories(${t} PRIVATE ${GEN}/ci ${R}/src ${R}/dependencies ${R}
+  # the core: src/core and its own shim; gens-movietest: src/movietest too (no interface on Linux)
+  if(t STREQUAL "gens_core")
+    target_include_directories(${t} PRIVATE ${GEN}/ci_core ${R}/src/core)
+  else()
+    target_include_directories(${t} PRIVATE ${GEN}/ci ${R}/src/core ${R}/src/movietest)
+  endif()
+  target_include_directories(${t} PRIVATE ${R}/dependencies ${R}
     ${PROJECT_SOURCE_DIR}/third_party/libchdr/include ${PROJECT_SOURCE_DIR}/third_party/libchdr/compat)
   target_compile_definitions(${t} PRIVATE NDEBUG GENS64_PAPRIUM)
   target_compile_options(${t} PRIVATE
@@ -65,14 +74,14 @@ function(gens64_linux_options t)
     $<$<COMPILE_LANGUAGE:C>:-std=gnu89 -fcommon
        -Wno-error=incompatible-function-pointer-types -Wno-error=int-conversion
        -Wno-error=implicit-function-declaration -Wno-error=incompatible-pointer-types>
-    $<$<COMPILE_LANGUAGE:CXX>:-std=gnu++11 -include ${R}/src/core_compat.h -fdelayed-template-parsing
+    $<$<COMPILE_LANGUAGE:CXX>:-std=gnu++11 -include ${R}/src/core/core_compat.h -fdelayed-template-parsing
        -Wno-error=incompatible-function-pointer-types -Wno-error=invalid-token-paste>)
 endfunction()
 
-add_library(gens_core STATIC ${GENS_CORE_SOURCES} ${GENS_STAR_SOURCES} src/paprium.c src/core_posix.c)
+add_library(gens_core STATIC ${GENS_CORE_SOURCES} ${GENS_STAR_SOURCES} src/core/paprium.c src/core/core_posix.c)
 add_dependencies(gens_core gens64_version)
 gens64_linux_options(gens_core)
-target_include_directories(gens_core BEFORE PRIVATE ${R}/src/core_nowin)
+target_include_directories(gens_core BEFORE PRIVATE ${R}/src/core/nowin)
 
 set(TP ${PROJECT_SOURCE_DIR}/third_party)
 file(GLOB GENS_ZLIB_SRC ${TP}/zlib-1.1.3/*.c)
@@ -101,7 +110,7 @@ target_compile_definitions(gens_chd PRIVATE _7ZIP_ST ZSTD_DISABLE_ASM Z_PREFIX
 target_compile_options(gens_chd PRIVATE -O2 -w -std=gnu99 -include ${CHD}/compat/lzma_rename.h)
 target_link_libraries(gens_core PRIVATE gens_chd)
 
-add_executable(gens-movietest src/movietest_main.cpp src/movietest_host.cpp)
+add_executable(gens-movietest src/movietest/movietest_main.cpp src/movietest/movietest_host.cpp)
 gens64_linux_options(gens-movietest)
 set_target_properties(gens-movietest PROPERTIES RUNTIME_OUTPUT_DIRECTORY ${PROJECT_BINARY_DIR})
 target_link_libraries(gens-movietest PRIVATE gens_core gens_zlib Threads::Threads)

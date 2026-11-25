@@ -16,7 +16,7 @@
 #include <stdint.h>
 
 #define MINIMP3_NO_SIMD
-#include "../../third_party/minimp3/minimp3_ex.h"	/* declarations; the implementation is in yx5200.c */
+#include "../../../third_party/minimp3/minimp3_ex.h"	/* declarations; the implementation is in yx5200.c */
 
 #include "gens64_addr.h"
 #include "Star_68k.h"
