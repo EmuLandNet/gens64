@@ -193,8 +193,6 @@ int WinNT_Flag = 0;
 int Gens_Priority;
 int SS_Actived;
 int SlowDownMode = 0; //Modif
-int VideoLatencyCompensation = 0;
-int disableVideoLatencyCompensationCount = 0;
 float ScaleFactor = 1.0;
 
 BOOL AutoFireKeyDown=0;	//Modif N.
@@ -279,7 +277,6 @@ ALIGN16 static unsigned char frameSearch_End_State_Buffer[MAX_STATE_FILE_LENGTH]
 
 // used to manage sound clearing (mainly so frame advance can have sound without looping that sound annoyingly)
 DWORD tgtime = timeGetTime(); // time of last sound generation
-bool soundCleared = false;
 
 POINT Window_Pos;
 
@@ -414,16 +411,6 @@ int Set_Latency_Compensation(int Num)
 	return(1);
 }
 
-int IsVideoLatencyCompensationOn()
-{
-	if(MainMovie.Status == MOVIE_PLAYING && !MainMovie.Recorded)
-		return 0; // the option is for input responsiveness, it's useless when watching a movie
-
-	if(disableVideoLatencyCompensationCount > 0)
-		return 0;
-
-	return VideoLatencyCompensation > 0;
-}
 
 
 int Set_Current_State(int Num, bool showOccupiedMessage, bool showEmptyMessage)

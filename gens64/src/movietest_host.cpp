@@ -24,6 +24,13 @@
 #include "OpenArchive.h"
 #include "7zip.h"
 #include "gens.h"
+#include "core_state.h"
+#include "Mem_M68k.h"
+#include "ym2612.h"
+#include "psg.h"
+#include "pcm.h"
+#include "pwm.h"
+#include "Cd_sys.h"
 
 // ---- core_host.h ----
 
@@ -52,6 +59,24 @@ extern "C" void Core_Set_Title(const char *title) {}
 extern "C" void Core_Frame_Timer_Reset(void) {}
 extern "C" void Core_Sound_Restart(void) { Sound_Set_Tables(); }	// Init_Sound without the output
 extern "C" void Core_Show_Screen(void) {}
+
+// Change_Sound (G_main.cpp) without the output: always starts
+extern "C" int Core_Change_Sound(void)
+{
+	if (Sound_Enable)
+	{
+		Sound_Enable = 0;
+		YM2612_Enable = PSG_Enable = DAC_Enable = PWM_Enable = CDDA_Enable = 0;	// not PCM_Enable
+	}
+	else
+	{
+		Sound_Set_Tables();	// Init_Sound
+		Sound_Enable = 1;
+		Z80_State |= 1;		// Change_Z80
+		YM2612_Enable = PSG_Enable = DAC_Enable = PCM_Enable = PWM_Enable = CDDA_Enable = 1;
+	}
+	return 1;
+}
 extern "C" int Core_Choose_CD_Image(char *name) { return 0; }
 extern "C" void Core_Exit(int code) { fflush(NULL); exit(code); }
 
@@ -109,6 +134,7 @@ void Put_Info(char *Message, int Duration) {}
 void Put_Info_NonImmediate(char *Message, int Duration) {}
 int Pause_Screen(void) { return 0; }
 void Check_Misc_Key() {}
+void Update_Controllers(void) {}	// no controllers: only the movie's input
 HMENU Build_Main_Menu(void) { return NULL; }
 
 // sound output and dumps (WAV_Dumping, GYM_Dumping and AVIRecording stay 0)

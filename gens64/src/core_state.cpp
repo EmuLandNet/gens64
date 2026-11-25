@@ -43,6 +43,11 @@ int (*Update_Frame)();
 int (*Update_Frame_Fast)();
 int Flag_Clr_Scr = 0;
 
+// G_main.cpp: video latency compensation, sound clearing while paused
+int VideoLatencyCompensation = 0;
+int disableVideoLatencyCompensationCount = 0;
+bool soundCleared = false;
+
 // tools
 bool s_nextInputCondensedSet = false;	// G_dinput.cpp
 int Sprite_Boxing = 0;			// sprite_boxing.cpp

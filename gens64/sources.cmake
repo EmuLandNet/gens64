@@ -232,6 +232,8 @@ set(GENS_ASM_MODULES)   # all of the hand-written asm is ported to C (Starscream
 set(GENS_CORE_SOURCES
   src/core_state.cpp
   src/movie_play.cpp
+  src/core_frame.cpp
+  src/core_config.cpp
   src/save.cpp
   src/Gens.cpp
   src/Rom.cpp

@@ -6,6 +6,7 @@
 #include "hashlog.h"
 #include "G_ddraw.h"
 #include "G_dsound.h"
+#include "G_main.h"
 #include "Rom.h"
 #include "save.h"
 
@@ -80,6 +81,11 @@ extern "C" void Core_Sound_Restart(void)
 	End_Sound();
 	if (!Init_Sound(HWnd)) Sound_Enable = 0;
 	else Play_Sound();
+}
+
+extern "C" int Core_Change_Sound(void)
+{
+	return Change_Sound(HWnd);	// G_main.cpp: Init_Sound / End_Sound, menu, message
 }
 
 extern "C" void Core_Show_Screen(void)

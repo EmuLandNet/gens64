@@ -41,6 +41,7 @@
 #include "cd_chd.h"
 extern "C" int Gens64_Prefetch_Hack; extern "C" void Gens64_Prefetch_Flush(void);
 #include "ggenie.h"
+#include "core_config.h"	// gens64: Load_Config_Core
 #include "io.h"
 #include "misc.h"
 #include "cd_sys.h"
@@ -734,29 +735,25 @@ int Load_Config(char *File_Name, void *Game_Active)
 
 	CRam_Flag = 1;
 
-	GetPrivateProfileString("General", "Rom path", ".\\", &Rom_Dir[0], 1024, Conf_File);
-	GetPrivateProfileString("General", "Save path", Rom_Dir, &State_Dir[0], 1024, Conf_File);
-	GetPrivateProfileString("General", "SRAM path", Rom_Dir, &SRAM_Dir[0], 1024, Conf_File);
-	GetPrivateProfileString("General", "BRAM path", Rom_Dir, &BRAM_Dir[0], 1024, Conf_File);
+	// gens64: read before Load_Config_Core, which may start the sound output (Change_Sound: Init_Sound)
+	Sound_Stereo = GetPrivateProfileInt("Sound", "Stereo", 1, Conf_File);
+	Sound_Soften = GetPrivateProfileInt("Sound", "SoundSoftenFilter", 0, Conf_File); // Modif N.
+
+	// gens64: the emulation settings (folders of saves and BIOS, sound chips, regions, CPUs,
+	// controller types) are read by the core: core_config.cpp
+	Load_Config_Core(Conf_File);
+
 	GetPrivateProfileString("General", "Dump path", Rom_Dir, &Dump_Dir[0], 1024, Conf_File);
 	GetPrivateProfileString("General", "Dump GYM path", Rom_Dir, &Dump_GYM_Dir[0], 1024, Conf_File);
 	GetPrivateProfileString("General", "Screen Shot path", Rom_Dir, &ScrShot_Dir[0], 1024, Conf_File);
 	GetPrivateProfileString("General", "Patch path", Rom_Dir, &Patch_Dir[0], 1024, Conf_File);
 	GetPrivateProfileString("General", "IPS Patch path", Rom_Dir, &IPS_Dir[0], 1024, Conf_File);
-	GetPrivateProfileString("General", "Movie path", Rom_Dir, &Movie_Dir[0], 1024, Conf_File);
 	GetPrivateProfileString("General", "Watch path", Rom_Dir, &Watch_Dir[0], 1024, Conf_File);
 	GetPrivateProfileString("General", "Netplay ROM path", "", &Netplay_Rom_Dir[0], 1024, Conf_File);
 	GetPrivateProfileString("General", "Lua path", Rom_Dir, &Lua_Dir[0], 1024, Conf_File);
 
-	GetPrivateProfileString("General", "Genesis Bios", Rom_Dir, &Genesis_Bios[0], 1024, Conf_File);
 
-	GetPrivateProfileString("General", "USA CD Bios", Rom_Dir, &US_CD_Bios[0], 1024, Conf_File);
-	GetPrivateProfileString("General", "EUROPE CD Bios", Rom_Dir, &EU_CD_Bios[0], 1024, Conf_File);
-	GetPrivateProfileString("General", "JAPAN CD Bios", Rom_Dir, &JA_CD_Bios[0], 1024, Conf_File);
 
-	GetPrivateProfileString("General", "32X 68000 Bios", Rom_Dir, &_32X_Genesis_Bios[0], 1024, Conf_File);
-	GetPrivateProfileString("General", "32X Master SH2 Bios", Rom_Dir, &_32X_Master_Bios[0], 1024, Conf_File);
-	GetPrivateProfileString("General", "32X Slave SH2 Bios", Rom_Dir, &_32X_Slave_Bios[0], 1024, Conf_File);
 
 	for(int i = 0; i < MAX_RECENT_ROMS; i++)
 	{
@@ -789,7 +786,6 @@ int Load_Config(char *File_Name, void *Game_Active)
 	Language = GetPrivateProfileInt("General", "Language", 0, Conf_File);
 	Window_Pos.x = GetPrivateProfileInt("General", "Window X", 0, Conf_File);
 	Window_Pos.y = GetPrivateProfileInt("General", "Window Y", 0, Conf_File);
-	Intro_Style = GetPrivateProfileInt("General", "Intro Style", 0, Conf_File); //Modif N. - default to not using the "crazy" intro effect, which used to guzzle more CPU than the actual emulation
 	// gens64: 0 (the crossed square) is the original coloured effect, not "off" (that is "Disable
 	// Intro Effect" alone); the default
 	Effect_Color = GetPrivateProfileInt("General", "Free Mode Color", 0, Conf_File);
@@ -830,84 +826,29 @@ int Load_Config(char *File_Name, void *Game_Active)
 	Render_W = GetPrivateProfileInt("Graphics", "Render Windowed", 1, Conf_File);	// gens64: Double by default
 	// gens64: one render mode for the window and the full screen ("Render Fullscreen" is ignored)
 	Never_Skip_Frame = (bool) (GetPrivateProfileInt("Graphics", "Never Skip Frame", 1, Conf_File) > 0); //Modif N. -- added never skip frame to preferences
-	VideoLatencyCompensation = GetPrivateProfileInt("Graphics", "Video Latency Compensation", 0, Conf_File);
 
 	Set_Render(HWnd, Full_Screen, -1, 1);
 
-	ScrollAOn = GetPrivateProfileInt("Graphics", "Scroll A layer", 1, Conf_File);
-	ScrollBOn = GetPrivateProfileInt("Graphics", "Scroll B layer", 1, Conf_File);
-	SpriteOn = GetPrivateProfileInt("Graphics", "Sprites layer", 1, Conf_File);
 	Stretch = 0;	// gens64: no stretched mode any more
 	Integer_Scale = GetPrivateProfileInt("Graphics", "Integer Scaling", 0, Conf_File);
 	Blit_Soft = GetPrivateProfileInt("Graphics", "Software Blit", 0, Conf_File);
-	Sprite_Over = GetPrivateProfileInt("Graphics", "Sprite limit", 1, Conf_File);
-	Frame_Skip = GetPrivateProfileInt("Graphics", "Frame skip", -1, Conf_File);
 	CleanAvi = GetPrivateProfileInt("Graphics", "Clean Avi", 1, Conf_File);
 
 	Correct_256_Aspect_Ratio = GetPrivateProfileInt("Graphics", "Proper Aspect Ratio", 0, Conf_File); //Modif N. gens64: off by default (it stretches screenshots and AVIs of 256-wide modes)
 	ShotPNGFormat = GetPrivateProfileInt("Graphics", "Screenshot Use PNG", 1, Conf_File); //Modif N.
 
-	Sound_Rate = GetPrivateProfileInt("Sound", "Rate", 44100, Conf_File);
-	Sound_Stereo = GetPrivateProfileInt("Sound", "Stereo", 1, Conf_File);
-	Sound_Soften = GetPrivateProfileInt("Sound", "SoundSoftenFilter", 0, Conf_File); // Modif N.
 
-	if (GetPrivateProfileInt("Sound", "Z80 State", 1, Conf_File)) Z80_State |= 1;
-	else Z80_State &= ~1;
 
-	new_val = GetPrivateProfileInt("Sound", "State", 1, Conf_File);
-	if (new_val != Sound_Enable)
-	{
-		if (Change_Sound(HWnd))
-		{
-			YM2612_Enable = GetPrivateProfileInt("Sound", "YM2612 State", 1, Conf_File);
-			PSG_Enable = GetPrivateProfileInt("Sound", "PSG State", 1, Conf_File);
-			DAC_Enable = GetPrivateProfileInt("Sound", "DAC State", 1, Conf_File);
-			PCM_Enable = GetPrivateProfileInt("Sound", "PCM State", 1, Conf_File);
-			PWM_Enable = GetPrivateProfileInt("Sound", "PWM State", 1, Conf_File);
-			CDDA_Enable = GetPrivateProfileInt("Sound", "CDDA State", 1, Conf_File);
-		}
-	}
-	else
-	{
-		YM2612_Enable = GetPrivateProfileInt("Sound", "YM2612 State", 1, Conf_File);
-		PSG_Enable = GetPrivateProfileInt("Sound", "PSG State", 1, Conf_File);
-		DAC_Enable = GetPrivateProfileInt("Sound", "DAC State", 1, Conf_File);
-		PCM_Enable = GetPrivateProfileInt("Sound", "PCM State", 1, Conf_File);
-		PWM_Enable = GetPrivateProfileInt("Sound", "PWM State", 1, Conf_File);
-		CDDA_Enable = GetPrivateProfileInt("Sound", "CDDA State", 1, Conf_File);
-	}
-
-	YM2612_Improv = GetPrivateProfileInt("Sound", "YM2612 Improvement", 0, Conf_File); // Modif N
-	DAC_Improv = GetPrivateProfileInt("Sound", "DAC Improvement", 0, Conf_File); // Modif N
 //	PSG_Improv = GetPrivateProfileInt("Sound", "PSG Improvement", 0, Conf_File); // Modif N
 	MastVol = (GetPrivateProfileInt("Sound", "Master Volume", 128, Conf_File) & 0x1FF);
-	YM2612Vol = (GetPrivateProfileInt("Sound", "YM2612 Volume", 256, Conf_File) & 0x1FF);
-	DACVol = (GetPrivateProfileInt("Sound", "DAC Volume", 256, Conf_File) & 0x1FF);
-	PSGVol = (GetPrivateProfileInt("Sound", "PSG Volume", 256, Conf_File) & 0x1FF);
-	PCMVol = (GetPrivateProfileInt("Sound", "PCM Volume", 256, Conf_File) & 0x1FF);
-	CDDAVol = (GetPrivateProfileInt("Sound", "CDDA Volume", 256, Conf_File) & 0x1FF);
-	PWMVol = (GetPrivateProfileInt("Sound", "PWM Volume", 256, Conf_File) & 0x1FF);
 
 
-	Country = GetPrivateProfileInt("CPU", "Country", -1, Conf_File);
-	Country_Order[0] = GetPrivateProfileInt("CPU", "Prefered Country 1", 0, Conf_File);
-	Country_Order[1] = GetPrivateProfileInt("CPU", "Prefered Country 2", 1, Conf_File);
-	Country_Order[2] = GetPrivateProfileInt("CPU", "Prefered Country 3", 2, Conf_File);
 
-	SegaCD_Accurate = GetPrivateProfileInt("CPU", "Perfect synchro between main and sub CPU (Sega CD)", 1, Conf_File);
 
-	M68K_Speed_Setting = GetPrivateProfileInt("CPU", "68000 Speed", 100, Conf_File); // gens64
-	if (M68K_Speed_Setting < 100 || M68K_Speed_Setting > 1300) M68K_Speed_Setting = 100;
-	Ram_2MB_Setting = GetPrivateProfileInt("CPU", "68000 RAM 2MB", 0, Conf_File) ? 1 : 0;
 	Netplay_Own_M68K = GetPrivateProfileInt("CPU", "68000 settings in netplay", 0, Conf_File) ? 1 : 0;
 
-	MSH2_Speed = GetPrivateProfileInt("CPU", "Main SH2 Speed", 100, Conf_File);
-	SSH2_Speed = GetPrivateProfileInt("CPU", "Slave SH2 Speed", 100, Conf_File);
 
-	if (MSH2_Speed < 0) MSH2_Speed = 0;
-	if (SSH2_Speed < 0) SSH2_Speed = 0;
 
-	Check_Country_Order();
 
 	Fast_Blur = GetPrivateProfileInt("Options", "Fast Blur", 0, Conf_File);
 	Show_FPS = GetPrivateProfileInt("Options", "FPS", 0, Conf_File);
@@ -915,17 +856,9 @@ int Load_Config(char *File_Name, void *Game_Active)
 	Show_Message = GetPrivateProfileInt("Options", "Message", 1, Conf_File);
 	Message_Style = GetPrivateProfileInt("Options", "Message Style", 0, Conf_File);
 	Show_LED = GetPrivateProfileInt("Options", "LED", 1, Conf_File);
-	Auto_Fix_CS = GetPrivateProfileInt("Options", "Auto Fix Checksum", 0, Conf_File);
 	Auto_Pause = GetPrivateProfileInt("Options", "Auto Pause", 0, Conf_File);
 	CUR_DEV = GetPrivateProfileInt("Options", "CD Drive", 0, Conf_File);
-	BRAM_Ex_Size = GetPrivateProfileInt("Options", "Ram Cart Size", 3, Conf_File);
 
-	if (BRAM_Ex_Size == -1)
-	{
-		BRAM_Ex_State &= 1;
-		BRAM_Ex_Size = 0;
-	}
-	else BRAM_Ex_State |= 0x100;
 
 	GetPrivateProfileString("Options", "GCOffline path", "GCOffline.chm", CGOffline_Path, 1024, Conf_File);
 	GetPrivateProfileString("Options", "Gens manual path", "manual.exe", Manual_Path, 1024, Conf_File);
@@ -936,9 +869,7 @@ int Load_Config(char *File_Name, void *Game_Active)
 	LagCounterEnabled = GetPrivateProfileInt("Options", "LagCounterEnabled", 0, Conf_File); //Modif N
 	LagCounterFrames = GetPrivateProfileInt("Options", "LagCounterFrames", 1, Conf_File); // Modif N
     ShowInputEnabled = GetPrivateProfileInt("Options", "ShowInputEnabled", 0, Conf_File); //Modif N
-	AutoBackupEnabled = GetPrivateProfileInt("Options", "AutoBackupEnabled", 0, Conf_File);
 	
-	Controller_1_Type = GetPrivateProfileInt("Input", "P1.Type", 1, Conf_File);
 	Keys_Def[0].Up = GetPrivateProfileInt("Input", "P1.Up", DIK_UP, Conf_File);
 	Keys_Def[0].Down = GetPrivateProfileInt("Input", "P1.Down", DIK_DOWN, Conf_File);
 	Keys_Def[0].Left = GetPrivateProfileInt("Input", "P1.Left", DIK_LEFT, Conf_File);
@@ -952,7 +883,6 @@ int Load_Config(char *File_Name, void *Game_Active)
 	Keys_Def[0].Y = GetPrivateProfileInt("Input", "P1.Y", DIK_X, Conf_File);
 	Keys_Def[0].Z = GetPrivateProfileInt("Input", "P1.Z", DIK_C, Conf_File);
 
-	Controller_1B_Type = GetPrivateProfileInt("Input", "P1B.Type", 0, Conf_File);
 	Keys_Def[2].Up = GetPrivateProfileInt("Input", "P1B.Up", 0, Conf_File);
 	Keys_Def[2].Down = GetPrivateProfileInt("Input", "P1B.Down", 0, Conf_File);
 	Keys_Def[2].Left = GetPrivateProfileInt("Input", "P1B.Left", 0, Conf_File);
@@ -966,7 +896,6 @@ int Load_Config(char *File_Name, void *Game_Active)
 	Keys_Def[2].Y = GetPrivateProfileInt("Input", "P1B.Y", 0, Conf_File);
 	Keys_Def[2].Z = GetPrivateProfileInt("Input", "P1B.Z", 0, Conf_File);
 
-	Controller_1C_Type = GetPrivateProfileInt("Input", "P1C.Type", 0, Conf_File);
 	Keys_Def[3].Up = GetPrivateProfileInt("Input", "P1C.Up", 0, Conf_File);
 	Keys_Def[3].Down = GetPrivateProfileInt("Input", "P1C.Down", 0, Conf_File);
 	Keys_Def[3].Left = GetPrivateProfileInt("Input", "P1C.Left", 0, Conf_File);
@@ -980,7 +909,6 @@ int Load_Config(char *File_Name, void *Game_Active)
 	Keys_Def[3].Y = GetPrivateProfileInt("Input", "P1C.Y", 0, Conf_File);
 	Keys_Def[3].Z = GetPrivateProfileInt("Input", "P1C.Z", 0, Conf_File);
 
-	Controller_1D_Type = GetPrivateProfileInt("Input", "P1D.Type", 0, Conf_File);
 	Keys_Def[4].Up = GetPrivateProfileInt("Input", "P1D.Up", 0, Conf_File);
 	Keys_Def[4].Down = GetPrivateProfileInt("Input", "P1D.Down", 0, Conf_File);
 	Keys_Def[4].Left = GetPrivateProfileInt("Input", "P1D.Left", 0, Conf_File);
@@ -994,7 +922,6 @@ int Load_Config(char *File_Name, void *Game_Active)
 	Keys_Def[4].Y = GetPrivateProfileInt("Input", "P1D.Y", 0, Conf_File);
 	Keys_Def[4].Z = GetPrivateProfileInt("Input", "P1D.Z", 0, Conf_File);
 
-	Controller_2_Type = GetPrivateProfileInt("Input", "P2.Type", 1, Conf_File);
 	Keys_Def[1].Up = GetPrivateProfileInt("Input", "P2.Up", DIK_Y, Conf_File);
 	Keys_Def[1].Down = GetPrivateProfileInt("Input", "P2.Down", DIK_H, Conf_File);
 	Keys_Def[1].Left = GetPrivateProfileInt("Input", "P2.Left", DIK_G, Conf_File);
@@ -1008,7 +935,6 @@ int Load_Config(char *File_Name, void *Game_Active)
 	Keys_Def[1].Y = GetPrivateProfileInt("Input", "P2.Y", DIK_O, Conf_File);
 	Keys_Def[1].Z = GetPrivateProfileInt("Input", "P2.Z", DIK_P, Conf_File);
 
-	Controller_2B_Type = GetPrivateProfileInt("Input", "P2B.Type", 0, Conf_File);
 	Keys_Def[5].Up = GetPrivateProfileInt("Input", "P2B.Up", 0, Conf_File);
 	Keys_Def[5].Down = GetPrivateProfileInt("Input", "P2B.Down", 0, Conf_File);
 	Keys_Def[5].Left = GetPrivateProfileInt("Input", "P2B.Left", 0, Conf_File);
@@ -1022,7 +948,6 @@ int Load_Config(char *File_Name, void *Game_Active)
 	Keys_Def[5].Y = GetPrivateProfileInt("Input", "P2B.Y", 0, Conf_File);
 	Keys_Def[5].Z = GetPrivateProfileInt("Input", "P2B.Z", 0, Conf_File);
 
-	Controller_2C_Type = GetPrivateProfileInt("Input", "P2C.Type", 0, Conf_File);
 	Keys_Def[6].Up = GetPrivateProfileInt("Input", "P2C.Up", 0, Conf_File);
 	Keys_Def[6].Down = GetPrivateProfileInt("Input", "P2C.Down", 0, Conf_File);
 	Keys_Def[6].Left = GetPrivateProfileInt("Input", "P2C.Left", 0, Conf_File);
@@ -1036,7 +961,6 @@ int Load_Config(char *File_Name, void *Game_Active)
 	Keys_Def[6].Y = GetPrivateProfileInt("Input", "P2C.Y", 0, Conf_File);
 	Keys_Def[6].Z = GetPrivateProfileInt("Input", "P2C.Z", 0, Conf_File);
 
-	Controller_2D_Type = GetPrivateProfileInt("Input", "P2D.Type", 0, Conf_File);
 	Keys_Def[7].Up = GetPrivateProfileInt("Input", "P2D.Up", 0, Conf_File);
 	Keys_Def[7].Down = GetPrivateProfileInt("Input", "P2D.Down", 0, Conf_File);
 	Keys_Def[7].Left = GetPrivateProfileInt("Input", "P2D.Left", 0, Conf_File);

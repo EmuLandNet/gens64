@@ -39,6 +39,9 @@ int Core_Ask(const char *caption, const char *text, int def_yes);
 /* (re)start the sound output after a system is started; it calls Sound_Set_Tables (sound_core.h).
    Called when Sound_Enable is set; the interface clears Sound_Enable if there is no sound output. */
 void Core_Sound_Restart(void);
+/* turn the sound on or off (Sound > Enable): on also turns the sound chips and the Z80 on, off turns
+   them off; returns 0 if the sound output cannot start. Load_Config_Core calls it. */
+int Core_Change_Sound(void);
 /* draw the current frame again (after a state is loaded while paused) */
 void Core_Show_Screen(void);
 /* the Sega CD tray was opened: ask for another disc image; name gets it, returns nonzero if chosen */
