@@ -39,6 +39,7 @@
 #include "sfteam.h"
 extern "C" void Gens64_Update_Ram_Write_Hook(void); extern "C" int Gens64_Prefetch_Hack; extern "C" void Gens64_Prefetch_Flush(void); // gens64: Mem_M68k_asm.c
 #include "paprium.h"
+#include "core_host.h"
 
 
 // uncomment this to run a simple test every frame for potential desyncs
@@ -956,7 +957,7 @@ int Init_Genesis(struct Rom *MD_Rom)
 		if(Str_Err[i] == Str_Err[i+1] && Str_Err[i] == ' ')
 			strcpy(Str_Err+i, Str_Err+i+1), i--;
 
-	SetWindowText(HWnd, Str_Err);
+	Core_Set_Title(Str_Err);
 
 	VDP_Num_Vis_Lines = 224;
 	Gen_Version = 0x20 + 0x0;	 	// Version de la megadrive (0x0 - 0xF)
@@ -1016,9 +1017,7 @@ int Init_Genesis(struct Rom *MD_Rom)
 	Load_Patch_File();
 	Build_Main_Menu();
 
-	Last_Time = GetTickCount();
-	New_Time = 0;
-	Used_Time = 0;
+	Core_Frame_Timer_Reset();
 
 	Update_Frame = Do_Genesis_Frame;
 	Update_Frame_Fast = Do_Genesis_Frame_No_VDP;
@@ -1519,7 +1518,7 @@ int Init_32X(struct Rom *MD_Rom)
 		if(Str_Err[i] == Str_Err[i+1] && Str_Err[i] == ' ')
 			strcpy(Str_Err+i, Str_Err+i+1), i--;
 
-	SetWindowText(HWnd, Str_Err);
+	Core_Set_Title(Str_Err);
 
 	VDP_Num_Vis_Lines = 224;
 	Gen_Version = 0x20 + 0x0;	 	// Version de la megadrive (0x0 - 0xF)
@@ -1622,9 +1621,7 @@ int Init_32X(struct Rom *MD_Rom)
 	Load_Patch_File();
 	Build_Main_Menu();
 
-	Last_Time = GetTickCount();
-	New_Time = 0;
-	Used_Time = 0;
+	Core_Frame_Timer_Reset();
 
 	Update_Frame = Do_32X_Frame;
 	Update_Frame_Fast = Do_32X_Frame_No_VDP;
@@ -1804,7 +1801,7 @@ int Do_32X_Frame(bool fast)
 		{
 			char temp[20];
 			sprintf(temp,"32X Video Mode: %d",_32X_Rend_Mode);
-			SetWindowText(HWnd,temp);
+			Core_Set_Title(temp);
 			_32X_Prev_Rend_Mode = _32X_Rend_Mode;
 		}
 #endif
@@ -2026,11 +2023,11 @@ int Init_SegaCD(char *iso_name)
 {
 	char Str_Err[256], *Bios_To_Use;
 
-	SetWindowText(HWnd, GENS_NAME " - Sega CD : initializing, please wait ...");
+	Core_Set_Title(GENS_NAME " - Sega CD : initializing, please wait ...");
 
 	if (Reset_CD((char *) CD_Data, iso_name))
 	{
-		SetWindowText(HWnd, GENS_NAME " - Idle");
+		Core_Set_Title(GENS_NAME " - Idle");
 		return 0;
 	}
 
@@ -2069,7 +2066,7 @@ int Init_SegaCD(char *iso_name)
 	if (Load_Bios(HWnd, Bios_To_Use) == NULL)
 	{
 		MessageBox(HWnd, "Your BIOS files aren't correctly configured, do it with 'Option -> Directories/Files...' menu.", "Warning", MB_OK | MB_ICONEXCLAMATION);
-		SetWindowText(HWnd, GENS_NAME " - Idle");
+		Core_Set_Title(GENS_NAME " - Idle");
 		return 0;
 	}
 
@@ -2087,7 +2084,7 @@ int Init_SegaCD(char *iso_name)
 		if(Str_Err[i] == Str_Err[i+1] && Str_Err[i] == ' ')
 			strcpy(Str_Err+i, Str_Err+i+1), i--;
 
-	SetWindowText(HWnd, Str_Err);
+	Core_Set_Title(Str_Err);
 
 	Flag_Clr_Scr = 1;
 	Debug = Paused = Frame_Number = 0;
@@ -2170,9 +2167,7 @@ int Init_SegaCD(char *iso_name)
 	Load_Patch_File();			// Only used to reset Patch structure
 	Build_Main_Menu();
 
-	Last_Time = GetTickCount();
-	New_Time = 0;
-	Used_Time = 0;
+	Core_Frame_Timer_Reset();
 
 	if (SegaCD_Accurate)
 	{
@@ -2210,7 +2205,7 @@ int Reload_SegaCD(char *iso_name)
 
 	Save_BRAM();
 
-	SetWindowText(HWnd, GENS_NAME " - Sega CD : re-initializing, please wait ...");
+	Core_Set_Title(GENS_NAME " - Sega CD : re-initializing, please wait ...");
 
 	Reset_CD((char *) CD_Data, iso_name);
 	Update_CD_Rom_Name((char *) &CD_Data[32]);
@@ -2218,7 +2213,7 @@ int Reload_SegaCD(char *iso_name)
 	if ((CPU_Mode == 1) || (Game_Mode == 0)) sprintf(Str_Err, GENS_NAME " - MegaCD : %s", Rom_Name);
 	else sprintf(Str_Err, GENS_NAME " - SegaCD : %s", Rom_Name);
 
-	SetWindowText(HWnd, Str_Err);
+	Core_Set_Title(Str_Err);
 
 	Load_BRAM();
 
@@ -2234,7 +2229,7 @@ void Reset_SegaCD()
 	else if (Game_Mode) Bios_To_Use = US_CD_Bios;
 	else Bios_To_Use = JA_CD_Bios;
 							
-	SetCurrentDirectory(Gens_Path);
+	Core_Chdir(Gens_Path);
 
 	if (Detect_Format(Bios_To_Use) == -1)
 	{

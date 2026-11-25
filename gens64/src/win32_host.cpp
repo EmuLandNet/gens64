@@ -4,6 +4,7 @@
 #include <stdio.h>
 #include "core_host.h"
 #include "hashlog.h"
+#include "G_ddraw.h"
 
 // MessageBox for the interface: a plain MessageBoxA; in -batch the text goes to stderr and the
 // default button is returned, so batch playback never blocks on a modal dialog
@@ -50,6 +51,13 @@ extern "C" int Core_Ask(const char *caption, const char *text, int def_yes)
 extern "C" void Core_Set_Title(const char *title)
 {
 	SetWindowText(HWnd, title);
+}
+
+extern "C" void Core_Frame_Timer_Reset(void)
+{
+	Last_Time = GetTickCount();
+	New_Time = 0;
+	Used_Time = 0;
 }
 
 extern "C" void Core_Exit(int code)

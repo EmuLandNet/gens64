@@ -30,6 +30,8 @@ extern "C" {
 void Core_Message(const char *caption, const char *text);
 /* the window title (the game's name, "Idle") */
 void Core_Set_Title(const char *title);
+// restart the frame-time / FPS counter (after a ROM is started or reset)
+void Core_Frame_Timer_Reset(void);
 /* a yes/no question; returns 1 for yes. def_yes: the default answer (Enter; -batch takes it) */
 int Core_Ask(const char *caption, const char *text, int def_yes);
 /* end the program now, without the interface's shutdown (no configuration saved) */

@@ -45,7 +45,6 @@ set(GENS_C_CXX_SOURCES
   src/win32_host.cpp
   src/win32_rom.cpp
   src/win32_config.cpp
-  src/Gens.cpp
   src/gm2_structs.cpp
   src/guidraw.cpp
   src/blit_asm.c
@@ -232,6 +231,7 @@ set(GENS_ASM_MODULES)   # all of the hand-written asm is ported to C (Starscream
 # the WinAPI interface are separated (docs/core-split.md).
 set(GENS_CORE_SOURCES
   src/save.cpp
+  src/Gens.cpp
   src/Rom.cpp
   dependencies/mp3_dec/common.c
   dependencies/mp3_dec/dct64_i386.c
