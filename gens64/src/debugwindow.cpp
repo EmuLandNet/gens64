@@ -23,7 +23,6 @@ extern int Gens_Running;
 extern "C" int Clear_Sound_Buffer(void);
 extern HINSTANCE ghInstance;
 
-int Debugger_Stopped = 0;
 
 static std::vector<DebugWindow*> &Debuggers()
 {

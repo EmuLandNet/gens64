@@ -1006,13 +1006,7 @@ int Init_Genesis(struct Rom *MD_Rom)
 
 	if (Auto_Fix_CS) Fix_Checksum();
 
-	if (Sound_Enable)
-	{
-		End_Sound();
-
-		if (!Init_Sound(HWnd)) Sound_Enable = 0;
-		else Play_Sound();
-	}
+	if (Sound_Enable) Core_Sound_Restart();
 
 	Load_Patch_File();
 	Build_Main_Menu();
@@ -1412,7 +1406,7 @@ int Init_32X(struct Rom *MD_Rom)
 	}
 	else
 	{
-		MessageBox(HWnd, "Your 32X bios files aren't correctly configured :\nGenesis 32X bios not found.\nGo to menu 'Option -> Bios/Misc Files' to set up them", "Error", MB_OK);
+		Core_Message("Error", "Your 32X bios files aren't correctly configured :\nGenesis 32X bios not found.\nGo to menu 'Option -> Bios/Misc Files' to set up them");
 		return 0;
 	}
 
@@ -1423,7 +1417,7 @@ int Init_32X(struct Rom *MD_Rom)
 	}
 	else
 	{
-		MessageBox(HWnd, "Your 32X bios files aren't correctly configured :\nMaster SH2 bios not found.\nGo to menu 'Option -> Bios/Misc Files' to set up them", "Error", MB_OK);
+		Core_Message("Error", "Your 32X bios files aren't correctly configured :\nMaster SH2 bios not found.\nGo to menu 'Option -> Bios/Misc Files' to set up them");
 		return 0;
 	}
 
@@ -1434,7 +1428,7 @@ int Init_32X(struct Rom *MD_Rom)
 	}
 	else
 	{
-		MessageBox(HWnd, "Your 32X bios files aren't correctly configured :\nSlave SH2 bios not found.\nGo to menu 'Option -> Bios/Misc Files' to set up them", "Error", MB_OK);
+		Core_Message("Error", "Your 32X bios files aren't correctly configured :\nSlave SH2 bios not found.\nGo to menu 'Option -> Bios/Misc Files' to set up them");
 		return 0;
 	}
 
@@ -1610,13 +1604,7 @@ int Init_32X(struct Rom *MD_Rom)
 
 	if (Auto_Fix_CS) Fix_Checksum();
 
-	if (Sound_Enable)
-	{
-		End_Sound();
-
-		if (!Init_Sound(HWnd)) Sound_Enable = 0;
-		else Play_Sound();
-	}
+	if (Sound_Enable) Core_Sound_Restart();
 
 	Load_Patch_File();
 	Build_Main_Menu();
@@ -2063,9 +2051,9 @@ int Init_SegaCD(char *iso_name)
 			break;
 	}
 
-	if (Load_Bios(HWnd, Bios_To_Use) == NULL)
+	if (Load_Bios(NULL, Bios_To_Use) == NULL)
 	{
-		MessageBox(HWnd, "Your BIOS files aren't correctly configured, do it with 'Option -> Directories/Files...' menu.", "Warning", MB_OK | MB_ICONEXCLAMATION);
+		Core_Message("Warning", "Your BIOS files aren't correctly configured, do it with 'Option -> Directories/Files...' menu.");
 		Core_Set_Title(GENS_NAME " - Idle");
 		return 0;
 	}
@@ -2155,13 +2143,7 @@ int Init_SegaCD(char *iso_name)
 
 	Init_PCM(Sound_Rate);
 
-	if (Sound_Enable)
-	{
-		End_Sound();
-
-		if (!Init_Sound(HWnd)) Sound_Enable = 0;
-		else Play_Sound();
-	}
+	if (Sound_Enable) Core_Sound_Restart();
 
 	Load_BRAM();				// Initialise BRAM
 	Load_Patch_File();			// Only used to reset Patch structure
@@ -2233,7 +2215,7 @@ void Reset_SegaCD()
 
 	if (Detect_Format(Bios_To_Use) == -1)
 	{
-		MessageBox(HWnd, "Some bios files are missing !\nConfigure them in the option menu.\n", "Warning", MB_ICONEXCLAMATION | MB_OK);
+		Core_Message("Warning", "Some bios files are missing !\nConfigure them in the option menu.\n");
 		return;
 	}
 
@@ -2249,7 +2231,7 @@ void Reset_SegaCD()
 	//}
 	//else
 	{
-		Game = Load_Rom(HWnd, Bios_To_Use, 0);
+		Game = Load_Rom(NULL, Bios_To_Use, 0);
 	}
 
 	Update_CD_Rom_Name((char *) &CD_Data[32]);

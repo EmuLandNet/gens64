@@ -1,4 +1,5 @@
 #include "hashlog.h" // gens64
+#include "core_state.h"
 #include "gens.h"
 
 #include <windows.h>
@@ -155,18 +156,13 @@ HWND VDPSpritesHWnd = NULL; // modeless dialog
 std::vector<HWND> LuaScriptHWnds; // modeless dialogs
 HWND VolControlHWnd = NULL;
 
-char Str_Tmp[1024];
 char Comment[256];
-char Gens_Path[1024];
 char Language_Path[1024];
 char CGOffline_Path[1024];
 char Manual_Path[1024];
 //FILE *dbgfile=fopen("c:\\gensdbg.txt","r+b");
 char **language_name = NULL;
-struct Rom *Game = NULL;
 int Active = 0;
-int Paused = 0;
-int Net_Play = 0;
 int Full_Screen = -1;
 int Resolution = 1;
 int Fast_Blur = 0;
@@ -178,12 +174,7 @@ int Show_Message = 0;
 int Show_LED = 0;
 int FS_Minimised = 0;
 int Auto_Pause = 0;
-int Auto_Fix_CS = 0;
 int Language = 0;
-int Country = -1;
-int Country_Order[3];
-int Kaillera_Client_Running = 0;
-int Intro_Style = 0;
 
 bool Is_Text_Field(HWND h);	// G_dinput.cpp
 
@@ -196,12 +187,10 @@ static bool App_In_Foreground(void)
 	GetWindowThreadProcessId(fg, &pid);
 	return pid == GetCurrentProcessId();
 }
-int SegaCD_Accurate = 1;
 int Gens_Running = 0;
 int WinNT_Flag = 0;
 int Gens_Priority;
 int SS_Actived;
-int DialogsOpen = 0; //Modif
 int SlowDownMode = 0; //Modif
 int VideoLatencyCompensation = 0;
 int disableVideoLatencyCompensationCount = 0;
@@ -226,10 +215,8 @@ int FrameCounterFrames=0; //Modif N.
 int LagCounterEnabled=0; //Modif
 int LagCounterFrames=0; //Modif N.
 int ShowInputEnabled=0; //Modif
-int AutoBackupEnabled=0; //Modif
 int LeftRightEnabled=0; //Modif
 int FrameCounterPosition=16*336+32; //Modif
-int MustUpdateMenu=0; // Modif // menuNeedsBuilding buildMenuNeeded
 bool RamSearchClosed = false;
 bool RamWatchClosed = false;
 
@@ -246,12 +233,10 @@ char SpliceMovie[1024];
 
 bool frameadvSkipLagForceDisable = false;
 bool frameadvSkipLag = false;
-bool skipLagNow = false;
 bool lastFrameAdvancePaused = false;
 ALIGN16 static unsigned char frameadvSkipLag_Rewind_State_Buffer[2][MAX_STATE_FILE_LENGTH];
 long long frameadvSkipLag_Rewind_Input_Buffer[2] = {~0,~0};
 int frameadvSkipLag_Rewind_State_Buffer_Index = 0;
-bool frameadvSkipLag_Rewind_State_Buffer_Valid = false;
 extern void Update_Emulation_One_Before(HWND hWnd);
 extern void Update_Emulation_After_Fast(HWND hWnd);
 extern "C" int disableSound, disableSound2;
@@ -288,7 +273,6 @@ static int Browse_Folder(HWND owner, const char *title, char *path)
 	return ok;
 }
 
-int frameSearchFrames = -1;
 bool frameSearchInitialized = false;
 long long frameSearchInitialInput = ~0;
 long long frameSearchFinalInput = ~0;

@@ -33,7 +33,6 @@ pckOutRIFF - Pointer to be set with the RIFF info.
 */ 
 
 HANDLE GYM_File;
-int GYM_Dumping = 0;
 
 int WaveCreateFile(
 TCHAR *pszFileName, // (IN) 

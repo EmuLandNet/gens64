@@ -15,10 +15,7 @@
 #include "png.h"
 #include <set>
 #include <assert.h>
-int AVIRecording=0;
-int AVISound=1;
 int AVISplit=1953; // this should be a safe enough amount below 2048 since VFW tends to corrupt AVIs around 2GB
-int AVIWaitMovie=0;
 AVIWrite *AVIRecorder=NULL;
 int AVIFrame=0;
 char ScrShot_Dir[1024] = "\\";

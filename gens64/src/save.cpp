@@ -92,9 +92,7 @@ bool g_onlyCallSavestateCallbacks = false;
 
 	#define WARNINGBOX(message, title) \
 	do{	if(!g_disableStatestateWarnings) { MINIMIZE \
-		DialogsOpen++; \
-		MessageBox(HWnd, message, title, MB_OK | MB_ICONWARNING); \
-		DialogsOpen--; } } while(0)
+		Core_Message(title, message); } } while(0)
 #else
 	#define WARNINGBOX(message, title) \
 		if(!g_disableStatestateWarnings) fprintf(stderr, "%s: %s\n", title, message)
@@ -505,7 +503,7 @@ int Load_State(char *Name)
 	if(g_refreshScreenAfterLoad && !g_anyScriptsHighSpeed)
 	{
 		FakeVDPScreen = true;
-		Show_Genesis_Screen(HWnd);
+		Core_Show_Screen();
 	}
 
 	return 1;

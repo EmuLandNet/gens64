@@ -5,6 +5,9 @@
 #include "core_host.h"
 #include "hashlog.h"
 #include "G_ddraw.h"
+#include "G_dsound.h"
+#include "Rom.h"
+#include "save.h"
 
 // MessageBox for the interface: a plain MessageBoxA; in -batch the text goes to stderr and the
 // default button is returned, so batch playback never blocks on a modal dialog
@@ -58,6 +61,24 @@ extern "C" void Core_Frame_Timer_Reset(void)
 	Last_Time = GetTickCount();
 	New_Time = 0;
 	Used_Time = 0;
+}
+
+extern "C" void Core_Sound_Restart(void)
+{
+	End_Sound();
+	if (!Init_Sound(HWnd)) Sound_Enable = 0;
+	else Play_Sound();
+}
+
+extern "C" void Core_Show_Screen(void)
+{
+	Show_Genesis_Screen(HWnd);
+}
+
+extern "C" int Core_Choose_CD_Image(char *name)
+{
+	return Change_File_L(name, Rom_Dir, (char *) "Load SegaCD image file",
+		(char *) "SegaCD image file\0*.bin;*.cue;*.iso;*.raw\0All files\0*.*\0\0", (char *) "", HWnd);
 }
 
 extern "C" void Core_Exit(int code)

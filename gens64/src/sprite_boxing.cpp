@@ -10,7 +10,6 @@
 #include "vdp_io.h"
 #include "vdp_rend.h"
 
-int Sprite_Boxing = 0;
 
 static inline void Box_Pixel(int x, int y, unsigned int c32, unsigned short c16, int w, int h)
 {

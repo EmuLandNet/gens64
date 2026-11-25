@@ -29,12 +29,10 @@ int Last_Seg_L[882] = {0}, Last_Seg_R[882] = {0};
 int SBuffer_Length;
 int Sound_Segs = 8; // gens64: Seg_L/Seg_R, Seg_Length, Sound_Rate: sound_core.c
 int Bytes_Per_Unit;
-int Sound_Enable;
 int Sound_Stereo = 1;
 int Sound_Soften = 0; // Modif N.
 int Sound_Is_Playing = 0;
 int Sound_Initialised = 0;
-int WAV_Dumping = 0;
 int GYM_Playing = 0;
 int WP, RP;
 unsigned short MastVol = 128;

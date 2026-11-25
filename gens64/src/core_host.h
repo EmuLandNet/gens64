@@ -34,6 +34,13 @@ void Core_Set_Title(const char *title);
 void Core_Frame_Timer_Reset(void);
 /* a yes/no question; returns 1 for yes. def_yes: the default answer (Enter; -batch takes it) */
 int Core_Ask(const char *caption, const char *text, int def_yes);
+/* (re)start the sound output after a system is started; it calls Sound_Set_Tables (sound_core.h).
+   Called when Sound_Enable is set; the interface clears Sound_Enable if there is no sound output. */
+void Core_Sound_Restart(void);
+/* draw the current frame again (after a state is loaded while paused) */
+void Core_Show_Screen(void);
+/* the Sega CD tray was opened: ask for another disc image; name gets it, returns nonzero if chosen */
+int Core_Choose_CD_Image(char *name);
 /* end the program now, without the interface's shutdown (no configuration saved) */
 void Core_Exit(int code);
 

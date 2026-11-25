@@ -1,4 +1,5 @@
 #include <stdio.h>
+#include "core_state.h"
 #include <vector>
 #include <map>
 #include "resource.h"
@@ -1737,7 +1738,6 @@ static void SetCurrentInputCondensed(long long input)
 long long s_lastInputCondensed = ~0;
 long long s_nextInputCondensed = ~0;
 long long s_nextInputMask = ~0;
-bool s_nextInputCondensedSet = false;
 
 long long GetLastInputCondensed()
 {

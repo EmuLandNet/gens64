@@ -43,7 +43,6 @@ LPDIRECTDRAWCLIPPER lpDDC_Clipper;
 clock_t Last_Time = 0, New_Time = 0;
 clock_t Used_Time = 0;
 
-int Flag_Clr_Scr = 0;
 int Sleep_Time = 1;
 int FS_VSync;
 int W_VSync;
@@ -70,8 +69,6 @@ static unsigned int Info_Time = 0;
 
 void (*Blit_FS)(unsigned char *Dest, int pitch, int x, int y, int offset);
 void (*Blit_W)(unsigned char *Dest, int pitch, int x, int y, int offset);
-int (*Update_Frame)();
-int (*Update_Frame_Fast)();
 
 int Correct_256_Aspect_Ratio = 0;	// gens64: off by default
 #define ALT_X_RATIO_RES (Correct_256_Aspect_Ratio ? 320 : 256)

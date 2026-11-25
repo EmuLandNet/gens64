@@ -3,6 +3,7 @@
 #include "cd_aspi.h"		// this include cd_sys.h
 #include "cd_file.h"
 #include "cd_chd.h"
+#include "core_host.h"
 #include "gens.h"
 #include "G_dsound.h"
 #include "cdda_mp3.h"
@@ -886,8 +887,7 @@ int Close_Tray_CDD_cC(void)
 		// Modif N. -- made the action cancellable
 		//if(!IsMovieActive()) // TODO: enable this check since we don't support recording of disc switches
 		{
-			extern HWND HWnd;
-			if(Change_File_L(new_iso, Rom_Dir, "Load SegaCD image file", "SegaCD image file\0*.bin;*.cue;*.iso;*.raw\0All files\0*.*\0\0", "", HWnd))
+			if(Core_Choose_CD_Image(new_iso))
 			{
 				Reload_SegaCD(new_iso);
 

@@ -1,4 +1,5 @@
 #include "luascript.h"
+#include "core_state.h"
 #include "gens.h"
 #include "save.h"
 #include "g_main.h"
@@ -113,7 +114,6 @@ struct LuaContextInfo {
 std::map<int, LuaContextInfo*> luaContextInfo;
 std::map<lua_State*, int> luaStateToUIDMap;
 int g_numScriptsStarted = 0;
-bool g_anyScriptsHighSpeed = false;
 bool g_stopAllScriptsEnabled = true;
 
 #define USE_INFO_STACK
