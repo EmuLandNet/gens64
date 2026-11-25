@@ -114,3 +114,8 @@ add_executable(gens-movietest src/movietest/movietest_main.cpp src/movietest/mov
 gens64_linux_options(gens-movietest)
 set_target_properties(gens-movietest PROPERTIES RUNTIME_OUTPUT_DIRECTORY ${PROJECT_BINARY_DIR})
 target_link_libraries(gens-movietest PRIVATE gens_core gens_zlib Threads::Threads)
+# a program that runs on other distributions too (no shared libraries): -DGENS64_LINUX_STATIC=ON
+option(GENS64_LINUX_STATIC "gens-movietest: link statically" OFF)
+if(GENS64_LINUX_STATIC)
+  target_link_options(gens-movietest PRIVATE -static)
+endif()

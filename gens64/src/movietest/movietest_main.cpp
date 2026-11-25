@@ -46,6 +46,9 @@
 
 // ---- command line: the options of ParseCmdLine.cpp that -batch playback uses ----
 
+extern "C" unsigned int Movietest_Start_Ms;
+unsigned int Movietest_Start_Ms;
+
 static const char *arg_value(int argc, char **argv, const char *name)
 {
 	for (int i = 1; i + 1 < argc; i++)
@@ -139,6 +142,7 @@ int main(int argc, char **argv)
 		return 1;
 	}
 	BeginMoviePlayback();
+	Movietest_Start_Ms = Core_Time_Ms();
 
 	// Update_Emulation (G_ddraw.cpp) with -batch: Frame_Skip 0, every frame rendered (core_frame.cpp);
 	// Gens64_AfterFrame ends the program (Core_Exit) when the movie ends or at -stopframe

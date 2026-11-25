@@ -71,7 +71,17 @@ extern "C" int Core_Change_Sound(void)
 	return 1;
 }
 extern "C" int Core_Choose_CD_Image(char *name) { return 0; }
-extern "C" void Core_Exit(int code) { fflush(NULL); exit(code); }
+// gens64: a line at the end: frames played and the speed (stderr; the hash log is unchanged)
+extern "C" unsigned int Movietest_Start_Ms;
+extern "C" void Core_Exit(int code)
+{
+	extern unsigned int FrameCount;
+	unsigned int ms = Core_Time_Ms() - Movietest_Start_Ms;
+	fprintf(stderr, "gens-movietest: %u frames in %.1f s (%.0f frames/s)\n", FrameCount, ms / 1000.0,
+		ms ? FrameCount * 1000.0 / ms : 0.0);
+	fflush(NULL);
+	exit(code);
+}
 
 #ifdef _WIN32
 struct Core_Mutex { CRITICAL_SECTION cs; };
