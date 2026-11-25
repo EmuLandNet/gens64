@@ -18,11 +18,13 @@
 #define TRACK2_3 (TRACK2 | TRACK3)
 #define ALL_TRACKS (TRACK1 | TRACK2 | TRACK3)
 
-extern long unsigned int FrameCount;
-extern long unsigned int LagCount, LagCountPersistent;
-extern long unsigned int Track1_FrameCount;
-extern long unsigned int Track2_FrameCount;
-extern long unsigned int Track3_FrameCount;
+/* gens64: unsigned int, was long unsigned int (32 bits on Windows; 64 on Linux, where the savestates
+   read and write 4 bytes of them) */
+extern unsigned int FrameCount;
+extern unsigned int LagCount, LagCountPersistent;
+extern unsigned int Track1_FrameCount;
+extern unsigned int Track2_FrameCount;
+extern unsigned int Track3_FrameCount;
 extern char Recent_Movie[MAX_RECENT_MOVIES][1024];
 extern char Movie_Dir[1024]; 
 extern char track;

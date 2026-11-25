@@ -37,13 +37,13 @@ const char* PathWithoutPrefixDotOrSlash(const char* path)
 int LoadSubMovie(char* filename)
 {
 	// make the filename absolute before loading
-	if(filename[0] && filename[1] != ':')
+	if(filename[0] && !CORE_PATH_ABSOLUTE(filename))	// gens64: was filename[1] != ':'
 	{
 		char tempFile [1024], curDir [1024];
 		strncpy(tempFile, filename, 1024);
 		tempFile[1023] = 0;
 		const char* tempFilePtr = PathWithoutPrefixDotOrSlash(tempFile);
-		if(!*tempFilePtr || tempFilePtr[1] != ':')
+		if(!*tempFilePtr || !CORE_PATH_ABSOLUTE(tempFilePtr))
 			strcpy(curDir, Gens_Path); // note: this should definitely not use Movie_Dir, since it only happens when Movie_Dir fails to provide an absolute path or has been temporarily overridden
 		else
 			curDir[0] = 0;

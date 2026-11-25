@@ -27,7 +27,7 @@ extern unsigned int Palette32[0x8000];
 
 // from 0ahsbbbbggggrrrr into RGB555 if (Mode_555 & 1) else RGB565
 extern unsigned short Palette[0x8000];
-extern unsigned long TAB336[336];
+extern unsigned int TAB336[336];	/* gens64: was unsigned long (u32 in vdp_rend_asm.c; long is 64-bit on Linux) */
 extern unsigned char Bits32;
 
 extern struct

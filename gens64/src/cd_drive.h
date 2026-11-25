@@ -28,6 +28,7 @@ int ASPI_Close_Tray_CDD_cC_COMP(struct tagSRB32_ExecSCSICmd *s);
 int ASPI_Open_Tray_CDD_cD_COMP(struct tagSRB32_ExecSCSICmd *s);
 void ASPI_Flush_Cache_CDC(void);
 void ASPI_Read_One_LBA_CDC(void);
+void Wait_Read_Complete(void);
 
 #ifdef __cplusplus
 }

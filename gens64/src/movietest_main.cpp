@@ -9,12 +9,16 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#ifdef _WIN32
 #include <direct.h>
+#define getcwd _getcwd
+#define PATH_SEP "\\"
+#else
+#include <unistd.h>
+#define PATH_SEP "/"
+#endif
 
 #include "gens.h"
-#include "G_main.h"
-#include "G_ddraw.h"
-#include "G_dsound.h"
 #include "Rom.h"
 #include "save.h"
 #include "movie.h"
@@ -36,7 +40,6 @@
 #include "Cd_sys.h"
 #include "misc.h"
 #include "sound_core.h"
-#include "wave.h"
 #include "core_host.h"
 #include "core_state.h"
 
@@ -89,8 +92,8 @@ int main(int argc, char **argv)
 	frameSearchInitialized = false;
 
 	Identify_CPU();
-	_getcwd(Gens_Path, 1000);
-	strcat(Gens_Path, "\\");
+	if (!getcwd(Gens_Path, 1000)) strcpy(Gens_Path, ".");
+	strcat(Gens_Path, PATH_SEP);
 
 	MSH2_Init();
 	SSH2_Init();

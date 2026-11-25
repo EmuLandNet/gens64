@@ -7,12 +7,12 @@
 #include "core_host.h"	// gens64: no Windows API in the core (dialogs through Core_Message/Core_Ask)
 #include "core_state.h"	// gens64: instead of the interface headers
 
-long unsigned int FrameCount=0;
-long unsigned int LagCount=0;
-long unsigned int LagCountPersistent = 0; // same as LagCount but ignores manual resets
-long unsigned int Track1_FrameCount = 0;
-long unsigned int Track2_FrameCount = 0;
-long unsigned int Track3_FrameCount = 0;
+unsigned int FrameCount=0;
+unsigned int LagCount=0;
+unsigned int LagCountPersistent = 0; // same as LagCount but ignores manual resets
+unsigned int Track1_FrameCount = 0;
+unsigned int Track2_FrameCount = 0;
+unsigned int Track3_FrameCount = 0;
 unsigned int Temp_Controller_Type[4]; // upthadd - for saving the config's controller modes
 char Recent_Movie[MAX_RECENT_MOVIES][1024];
 char Movie_Dir[1024]="";

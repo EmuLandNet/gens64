@@ -1,3 +1,4 @@
+#include <string.h>
 #include <stdio.h>
 #include "misc.h"
 #include "lc89510.h"

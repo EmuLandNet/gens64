@@ -21,6 +21,7 @@ int _rmdir(const char *path);
 #define Core_Mkdir(path) _mkdir(path)
 #define Core_Rmdir(path) _rmdir(path)
 #define Core_File_Writable(name) (_access(name, 2) == 0)	/* exists and is not read-only */
+#define CORE_PATH_ABSOLUTE(p) ((p)[0] && (p)[1] == ':')	/* C:\... (as the old code tested) */
 #else
 #include <unistd.h>
 #include <sys/stat.h>
@@ -28,6 +29,7 @@ int _rmdir(const char *path);
 #define Core_Mkdir(path) mkdir(path, 0777)
 #define Core_Rmdir(path) rmdir(path)
 #define Core_File_Writable(name) (access(name, W_OK) == 0)
+#define CORE_PATH_ABSOLUTE(p) ((p)[0] == '/')
 #endif
 
 #include <stdio.h>

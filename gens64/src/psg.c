@@ -10,6 +10,7 @@
 /*                                                         */
 /***********************************************************/
 
+#include "core_host.h"	/* gens64: Core_GYM_Write */
 #include <stdio.h>
 #include <math.h>
 #include "psg.h"

@@ -1,7 +1,11 @@
 # Legacy Gens RR (r341) built as the 32-bit Windows reference exe, or as the same classic Win32 program
 # for 64-bit Windows (cmake/toolchain-x86_64-mingw-clang.cmake).
 # Must be compiled exactly like the official MSVC build behaves (flags below).
-if(NOT WIN32 OR NOT (CMAKE_SIZEOF_VOID_P EQUAL 4 OR CMAKE_SIZEOF_VOID_P EQUAL 8))
+if(NOT WIN32)
+  include(linux.cmake)	# Linux: the emulation core and gens-movietest only (docs/core-split.md)
+  return()
+endif()
+if(NOT (CMAKE_SIZEOF_VOID_P EQUAL 4 OR CMAKE_SIZEOF_VOID_P EQUAL 8))
   message(FATAL_ERROR "gens64 is the Windows build: use cmake/toolchain-i686-mingw-clang.cmake (32-bit) or cmake/toolchain-x86_64-mingw-clang.cmake (64-bit)")
 endif()
 if(CMAKE_SIZEOF_VOID_P EQUAL 8)

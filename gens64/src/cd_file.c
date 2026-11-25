@@ -1,3 +1,7 @@
+#ifndef _WIN32	/* gens64: the MSVC C runtime names (core_posix.c) */
+char *_strupr(char *s);
+int _stricmp(const char *a, const char *b);
+#endif
 #include <stdio.h>
 #include "core_host.h"	/* gens64: no Windows API in the core */
 #include "cd_sys.h"
@@ -108,7 +112,7 @@ void AddToMSF(_msf* MSF, int lba, int m, int s, int f)
 // Modif N. -- added helper function for making a filename in (or relative to) the same directory as some other filename we have
 void MakeFilename(char* filenameWithPath, int bufferSize, const char* otherFileInDirectory, const char* desiredFilename)
 {
-	if(*desiredFilename && desiredFilename[1] == ':')
+	if(*desiredFilename && CORE_PATH_ABSOLUTE(desiredFilename))	/* gens64: was [1] == ':' */
 		filenameWithPath[0] = 0; // don't fool around if the desired filename is absolute
 	else // truncate after last directory separator:
 	{

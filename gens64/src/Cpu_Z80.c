@@ -1,3 +1,4 @@
+#include <string.h>
 #include <stdio.h>
 #include "z80.h"
 #include "Cpu_Z80.h"

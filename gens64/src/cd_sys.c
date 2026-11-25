@@ -1,3 +1,7 @@
+#ifndef _WIN32	/* gens64: the MSVC C runtime names (core_posix.c) */
+int stricmp(const char *a, const char *b);
+#endif
+#include <string.h>
 #include <stdio.h>
 #include "cd_drive.h"
 #include "Cd_sys.h"

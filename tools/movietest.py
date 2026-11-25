@@ -42,8 +42,13 @@ def load_manifest():
     return tests
 
 
+NATIVE = False  # --exe is a native program (gens-movietest built for Linux): unix paths, no Wine
+
+
 def winpath(p):
     """Unix path -> Wine path on the Z: drive (no winepath call: it is slow and racy when run in parallel)."""
+    if NATIVE:
+        return os.path.abspath(p)
     return 'Z:' + os.path.abspath(p).replace('/', '\\')
 
 
@@ -132,15 +137,20 @@ def run_one_inner(t, args):
     rundir = os.path.join(os.path.abspath(args.workdir), t['name'])
     shutil.rmtree(rundir, ignore_errors=True)
     os.makedirs(rundir)
-    shutil.copy(args.exe, os.path.join(rundir, 'Gens.exe'))
-    make_cfg(os.path.join(rundir, 'Gens.cfg'), args, t)
-    cmd = ['wine', 'Gens.exe', '-rom', winpath(rom), '-play', winpath(movie), '-batch', '-hashlog', 'hash.txt']
+    if NATIVE:  # gens-movietest for Linux: gens.cfg in the current folder (names are case-sensitive)
+        shutil.copy(args.exe, os.path.join(rundir, 'gens-movietest'))
+        make_cfg(os.path.join(rundir, 'gens.cfg'), args, t)
+        cmd = ['./gens-movietest', '-rom', winpath(rom), '-play', winpath(movie), '-batch', '-hashlog', 'hash.txt']
+    else:
+        shutil.copy(args.exe, os.path.join(rundir, 'Gens.exe'))
+        make_cfg(os.path.join(rundir, 'Gens.cfg'), args, t)
+        cmd = ['wine', 'Gens.exe', '-rom', winpath(rom), '-play', winpath(movie), '-batch', '-hashlog', 'hash.txt']
     if t['state']:
         cmd += ['-moviestate', winpath(os.path.join(media, t['state']))]
     maxf = t['max'] or args.max_frames
     if maxf:
         cmd += ['-stopframe', str(maxf)]  # note: frame numbers of state movies start mid-way
-    if not os.environ.get('DISPLAY') and shutil.which('xvfb-run'):
+    if not NATIVE and not os.environ.get('DISPLAY') and shutil.which('xvfb-run'):
         cmd = ['xvfb-run', '-a'] + cmd
     env = dict(os.environ, WINEDEBUG='-all')
     nframes = movie_frames(movie)
@@ -192,6 +202,8 @@ def main():
     r.add_argument('--workdir', default=os.path.join(ROOT, 'build', 'movietest'))
     sub.add_parser('list')
     args = ap.parse_args()
+    global NATIVE
+    NATIVE = bool(args.exe) and not args.exe.lower().endswith('.exe')
 
     tests = load_manifest()
     if args.cmd == 'list':
