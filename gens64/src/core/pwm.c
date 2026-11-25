@@ -39,10 +39,12 @@ unsigned int PWM_Mode;
 unsigned int PWM_Enable;
 unsigned int PWM_Out_R;
 unsigned int PWM_Out_L;*/
-unsigned int PWM_Cycle_Tmp;
-unsigned int PWM_Int_Tmp;
-unsigned int PWM_FIFO_L_Tmp;
-unsigned int PWM_FIFO_R_Tmp;
+/* gens64: defined in pwm_asm.c (aliases into gens64_pwm, as the other PWM variables above); these
+   were tentative definitions that the linker merged with the aliases (and warned about the size) */
+extern unsigned int PWM_Cycle_Tmp;
+extern unsigned int PWM_Int_Tmp;
+extern unsigned int PWM_FIFO_L_Tmp;
+extern unsigned int PWM_FIFO_R_Tmp;
 unsigned short PWMVol;
 
 void FASTCALL PWM_Init(void)
