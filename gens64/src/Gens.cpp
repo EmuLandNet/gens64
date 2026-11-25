@@ -764,13 +764,13 @@ void Detect_Country_Genesis(void)
 
 	if (Game_Mode)
 	{
-		if (CPU_Mode) Put_Info("Europe system (50 FPS)");
-		else Put_Info("USA system (60 FPS)");
+		if (CPU_Mode) Core_Info("Europe system (50 FPS)");
+		else Core_Info("USA system (60 FPS)");
 	}
 	else
 	{
-		if (CPU_Mode) Put_Info("Japan system (50 FPS)");
-		else Put_Info("Japan system (60 FPS)");
+		if (CPU_Mode) Core_Info("Japan system (50 FPS)");
+		else Core_Info("Japan system (60 FPS)");
 	}
 
 	if (CPU_Mode)
@@ -1009,7 +1009,7 @@ int Init_Genesis(struct Rom *MD_Rom)
 	if (Sound_Enable) Core_Sound_Restart();
 
 	Load_Patch_File();
-	Build_Main_Menu();
+	Core_Menu_Changed();
 
 	Core_Frame_Timer_Reset();
 
@@ -1304,8 +1304,7 @@ int Do_Genesis_Frame(bool fast)
 	}
 	if(!disableSound && !disableSound2)
 	{
-		if (WAV_Dumping) Update_WAV_Dump();
-		if (AVISound!=0 && AVIRecording!=0 && (AVIWaitMovie==0 || MainMovie.Status == MOVIE_PLAYING || MainMovie.Status == MOVIE_FINISHED)) Update_WAV_Dump_AVI();
+		Core_Sound_Frame_Done();	// gens64: WAV and AVI dumps (interface)
 		if (GYM_Dumping) Update_GYM_Dump((unsigned char) 0, (unsigned char) 0, (unsigned char) 0);
 	}
 #ifdef RKABOXHACK
@@ -1319,7 +1318,7 @@ int Do_Genesis_Frame(bool fast)
 //		SRAM_Was_On = SRAM_ON;
 //		if (SRAM_ON) sprintf(Str_Tmp,"SRAM enabled");
 //		else		 sprintf(Str_Tmp,"SRAM disabled");;
-//		Put_Info(Str_Tmp);
+//		Core_Info(Str_Tmp);
 //	}
 	return(1);
 }
@@ -1607,7 +1606,7 @@ int Init_32X(struct Rom *MD_Rom)
 	if (Sound_Enable) Core_Sound_Restart();
 
 	Load_Patch_File();
-	Build_Main_Menu();
+	Core_Menu_Changed();
 
 	Core_Frame_Timer_Reset();
 
@@ -1981,8 +1980,7 @@ int Do_32X_Frame(bool fast)
 	}
 	if(!disableSound && !disableSound2)
 	{
-		if (WAV_Dumping) Update_WAV_Dump();
-		if (AVISound!=0 && AVIRecording!=0 && (AVIWaitMovie==0 || MainMovie.Status == MOVIE_PLAYING || MainMovie.Status == MOVIE_FINISHED)) Update_WAV_Dump_AVI();
+		Core_Sound_Frame_Done();	// gens64: WAV and AVI dumps (interface)
 		if (GYM_Dumping) Update_GYM_Dump((unsigned char) 0, (unsigned char) 0, (unsigned char) 0);
 	}
 
@@ -2147,7 +2145,7 @@ int Init_SegaCD(char *iso_name)
 
 	Load_BRAM();				// Initialise BRAM
 	Load_Patch_File();			// Only used to reset Patch structure
-	Build_Main_Menu();
+	Core_Menu_Changed();
 
 	Core_Frame_Timer_Reset();
 
@@ -2428,8 +2426,7 @@ int Do_SegaCD_Frame(bool fast)
 	}
 	if(!disableSound && !disableSound2)
 	{
-		if (WAV_Dumping) Update_WAV_Dump();
-		if (AVISound!=0 && AVIRecording!=0 && (AVIWaitMovie==0 || MainMovie.Status == MOVIE_PLAYING || MainMovie.Status == MOVIE_FINISHED)) Update_WAV_Dump_AVI();
+		Core_Sound_Frame_Done();	// gens64: WAV and AVI dumps (interface)
 		if (GYM_Dumping) Update_GYM_Dump((unsigned char) 0, (unsigned char) 0, (unsigned char) 0);
 	}
 
@@ -2732,8 +2729,7 @@ int Do_SegaCD_Frame_Cycle_Accurate(bool fast)
 	}
 	if(!disableSound && !disableSound2)
 	{
-		if (WAV_Dumping) Update_WAV_Dump();
-		if (AVISound!=0 && AVIRecording!=0 && (AVIWaitMovie==0 || MainMovie.Status == MOVIE_PLAYING || MainMovie.Status == MOVIE_FINISHED)) Update_WAV_Dump_AVI();
+		Core_Sound_Frame_Done();	// gens64: WAV and AVI dumps (interface)
 		if (GYM_Dumping) Update_GYM_Dump((unsigned char) 0, (unsigned char) 0, (unsigned char) 0);
 	}
 
@@ -2778,5 +2774,5 @@ void Gens64_Set_M68K_Settings(int pct, int ram2mb, bool quiet)
 		sprintf(message, "68000: %d%% (%.2f MHz), RAM %s", pct, M68K_MHz(pct), Ram_2MB_Setting ? "2 MB" : "64 KB");
 		Core_Info_L(message, message);
 	}
-	Build_Main_Menu();
+	Core_Menu_Changed();
 }

@@ -33,8 +33,6 @@ int fatal_mp3_error = 0;
 int allowContinueToNextTrack = 1;
 char preloaded_tracks [100] = {0};
 extern BOOL IsAsyncAllowed(void);
-extern void Put_Info(char *Message, int Duration);
-extern void Put_Info_NonImmediate(char *Message, int Duration);
 extern char Gens_Path[1024];
 extern char played_tracks_linear [105];
 #define PRELOADED_MP3_DIRECTORY "temp"
@@ -300,10 +298,10 @@ void Preload_MP3_Synchronous(FILE** filePtr, int track)
 
 #ifdef _WIN32
 			sprintf(msg, "Loading track %02d MP3", track+1);
-			Put_Info_NonImmediate(msg, 100);
+			Core_Info_Later(msg, 100);
 #else
 			sprintf(msg, "Preloading track %02d MP3", track+1);
-			Put_Info(msg, 100);
+			Core_Info_For(msg, 100);
 #endif
 
 			if(Preload_MP3_Synchronous_Cancel)
@@ -615,8 +613,7 @@ FILE* GetMP3TrackFile(int trackIndex, int* pDontLeaveFileOpen, int* pWhere_read)
 
 			if(!soundCleared && Core_Time_Ms() - tgtime >= 125) //eliminate stutter
 			{
-				int Clear_Sound_Buffer(void);
-				Clear_Sound_Buffer();
+				Core_Sound_Clear();
 				soundCleared = true;
 			}
 		}

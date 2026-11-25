@@ -228,8 +228,8 @@ void BeginMoviePlayback()
 	}
 	else
 		sprintf(Str_Tmp, "Resuming recording from savestate. Frame %d.",FrameCount);
-	Put_Info(Str_Tmp);
-	Build_Main_Menu();
+	Core_Info(Str_Tmp);
+	Core_Menu_Changed();
 	CallRegisteredLuaFunctions(LUACALL_ONSTART);
 }
 

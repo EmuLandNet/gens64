@@ -17,6 +17,7 @@
 #include "luascript.h"
 #include "ram_search.h"
 #include "core_frame.h"
+#include "core_host.h"
 #include "core_state.h"
 
 extern "C" int disableSound, disableSound2, disableRamSearchUpdate;
@@ -157,7 +158,7 @@ void UpdateInput()
 	if(MainMovie.Status==MOVIE_PLAYING)
 		MoviePlayingStuff();
 	else
-		Update_Controllers();
+		Core_Read_Controllers();
 
 	//// XXX - probably most people won't need to use this?
 	////Modif N - playback one player while recording another player

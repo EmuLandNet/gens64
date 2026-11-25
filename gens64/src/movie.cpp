@@ -26,7 +26,6 @@ char track = 1 | 2 | 4;
 extern int AVIRecording;
 typeMovie MainMovie;
 extern "C" char preloaded_tracks [100], played_tracks_linear [105]; // Modif N. -- added
-extern "C" int Clear_Sound_Buffer(void);
 
 void Update_Recent_Movie(const char *Path)
 {
@@ -86,7 +85,7 @@ void MoviePlayingStuff()
 
 	char PadData[3]; //Modif
 
-	Check_Misc_Key();
+	Core_Check_Hotkeys();
 	fseek(MainMovie.File,64+FrameCount*3,SEEK_SET);
 	fread(PadData,3,1,MainMovie.File);
 	Controller_1_Up=(PadData[0]&1);
@@ -142,13 +141,13 @@ void MoviePlayingStuff()
 		{
 			MainMovie.Status=MOVIE_FINISHED;
 			sprintf(Str_Tmp, "Movie finished");
-			Put_Info(Str_Tmp);
+			Core_Info(Str_Tmp);
 			MustUpdateMenu=1;
 			CloseMovieFile(&MainMovie);//UpthAdd - So controller settings are restored
 		}
 		else if ((MainMovie.Recorded || !MainMovie.ReadOnly) && !AVIRecording) //Upth-Add - Otherwise, though
 		{
-			Clear_Sound_Buffer(); //eliminate stutter
+			Core_Sound_Clear(); //eliminate stutter
 
 			int result = MainMovie.ReadOnly ? 0 : 1;
 			if (MainMovie.ReadOnly == 1)
@@ -156,17 +155,17 @@ void MoviePlayingStuff()
 			if (result)
 			{
 				Paused = 1; //Upth-Add - We should pause
-				Pause_Screen();
+				Core_Pause_Screen();
 				sprintf(Str_Tmp, "Movie end reached; Paused; Recording will resume."); //Upth-Add - Announce that the movie has paused and will switch to recording
 				MainMovie.Status = MOVIE_RECORDING;
-				Put_Info(Str_Tmp);
+				Core_Info(Str_Tmp);
 				tempflag = true; //Upth-Add - And set the flag which brings us back into recording mode
 			}
 			else 
 			{
 				MainMovie.Status=MOVIE_FINISHED;
 				sprintf(Str_Tmp, "Movie finished");
-				Put_Info(Str_Tmp);
+				Core_Info(Str_Tmp);
 				MustUpdateMenu=1;
 			}
 		}
@@ -174,7 +173,7 @@ void MoviePlayingStuff()
 		{
 			MainMovie.Status=MOVIE_FINISHED;
 			sprintf(Str_Tmp, "Movie finished");
-			Put_Info(Str_Tmp);
+			Core_Info(Str_Tmp);
 			MustUpdateMenu=1;
 		}
 	}
@@ -385,9 +384,9 @@ void MovieRecordingStuff()
 			MainMovie.LastFrame=max(max(Track1_FrameCount,Track2_FrameCount),Track3_FrameCount);
 		else
 			MainMovie.LastFrame=max(Track1_FrameCount,Track2_FrameCount);
-		Put_Info("Recording from current frame"); //Upth-Add - Notify that we've resumed recording
+		Core_Info("Recording from current frame"); //Upth-Add - Notify that we've resumed recording
 		tempflag = false; //Upth-Add - And we unset the flag so it doesn't increment rerecords everyframe
-		Build_Main_Menu();
+		Core_Menu_Changed();
 	}
 	char PadData[3]; //Modif
 /*	if (GetKeyState(VK_SCROLL))
@@ -836,7 +835,7 @@ int BackupMovieFile(typeMovie *aMovie)
 	if(aMovie->File==NULL)
 		return 0;
 
-	Put_Info(aMovie->FileName);
+	Core_Info(aMovie->FileName);
 
 	strncpy(aMovie->PhysicalFileName,aMovie->FileName,1024);
 	Backup=fopen(aMovie->PhysicalFileName,"wb");

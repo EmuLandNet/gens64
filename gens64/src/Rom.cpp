@@ -426,19 +426,19 @@ int Open_Rom(const char *NameTemp, int type_index)
 		default:
 		case 1:		// Genesis rom
 			if (Game) Genesis_Started = Init_Genesis(Game);
-			Build_Main_Menu();
+			Core_Menu_Changed();
 			return Genesis_Started ? 1 : -1;
 			break;
 
 		case 2:		// 32X rom
 			if (Game) _32X_Started = Init_32X(Game);
-			Build_Main_Menu();
+			Core_Menu_Changed();
 			return _32X_Started ? 1 : -1;
 			break;
 
 		case 3:		// Sega CD image
 			SegaCD_Started = Init_SegaCD(PhysicalName);
-			Build_Main_Menu();
+			Core_Menu_Changed();
 			return SegaCD_Started ? 1 : -1;
 			break;
 
@@ -650,14 +650,13 @@ void Free_Rom(Rom *Rom_MD)
 	StopAllLuaScripts();
 
 #ifdef CC_SUPPORT
-	CC_Close();
+	Core_CC_Close();
 #endif
 
 	if (SegaCD_Started) Save_BRAM();
 	Save_SRAM();
 	Save_Patch_File();
-	if (WAV_Dumping) Stop_WAV_Dump();
-	if (GYM_Dumping) Stop_GYM_Dump();
+	Core_Dumps_Stop();	// gens64: WAV and GYM dumps (interface)
 	if (SegaCD_Started) Stop_CD();
 	YX5200_Close(); // gens64: closes the MP3 track
 	Flash_CFI_Init(0); // gens64: flash save

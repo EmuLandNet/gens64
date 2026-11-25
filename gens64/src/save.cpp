@@ -88,7 +88,7 @@ bool g_onlyCallSavestateCallbacks = false;
 
 #ifdef _WIN32
 	#define MINIMIZE								\
-{Clear_Sound_Buffer();}	// gens64: dialogs open over the borderless full screen
+{Core_Sound_Clear();}	// gens64: dialogs open over the borderless full screen
 
 	#define WARNINGBOX(message, title) \
 	do{	if(!g_disableStatestateWarnings) { MINIMIZE \
@@ -146,7 +146,7 @@ int Load_State_From_Buffer(unsigned char *buf)
 {
 	if (Debugger_Stopped) // gens64: the CPU is stopped mid-instruction at a debugger breakpoint
 	{
-		Put_Info("Not while stopped at a breakpoint");
+		Core_Info("Not while stopped at a breakpoint");
 		return 0;
 	}
 	if (!Game)
@@ -239,7 +239,7 @@ int Load_State(char *Name)
 {
 	if (Debugger_Stopped) // gens64: the CPU is stopped mid-instruction at a debugger breakpoint
 	{
-		Put_Info("Not while stopped at a breakpoint");
+		Core_Info("Not while stopped at a breakpoint");
 		return 0;
 	}
 	int stateNumber = s_lastStateNumberGotten;
@@ -392,7 +392,7 @@ int Load_State(char *Name)
 		else if(switched == 3)
 			sprintf(Str_Tmp, "STATE %d LOADED : RECORDING RESUMED", Current_State);
 
-		Put_Info(Str_Tmp);
+		Core_Info(Str_Tmp);
 	}
 
 	//Modif N - bulletproof re-recording (loading)
@@ -513,7 +513,7 @@ int Save_State_To_Buffer (unsigned char *buf)
 {
 	if (Debugger_Stopped) // gens64: the CPU is stopped mid-instruction at a debugger breakpoint
 	{
-		Put_Info("Not while stopped at a breakpoint");
+		Core_Info("Not while stopped at a breakpoint");
 		return 0;
 	}
 	assert((((int)buf)&15) == 0); // want this for alignment performance reasons
@@ -588,7 +588,7 @@ int Save_State (char *Name)
 {
 	if (Debugger_Stopped) // gens64: the CPU is stopped mid-instruction at a debugger breakpoint
 	{
-		Put_Info("Not while stopped at a breakpoint");
+		Core_Info("Not while stopped at a breakpoint");
 		return 0;
 	}
 	int stateNumber = s_lastStateNumberGotten;
@@ -658,7 +658,7 @@ int Save_State (char *Name)
 	fclose(f);
 
 	sprintf(Str_Tmp, "STATE %d SAVED", Current_State);
-	Put_Info(Str_Tmp);
+	Core_Info(Str_Tmp);
 
 	return 1;
 }
@@ -2412,7 +2412,7 @@ int Load_SRAM(void)
 
 	strcpy(Str_Tmp, "SRAM loaded from ");
 	strcat(Str_Tmp, Name);
-	Put_Info(Str_Tmp);
+	Core_Info(Str_Tmp);
 
 	return 1;
 }
@@ -2420,7 +2420,7 @@ int Load_SRAMFromBuf(char *buf)
 {
 	strcpy((char *)SRAM,buf);
 //	strcpy(Str_Tmp, "SRAM loaded from embedded movie data.");
-	Put_Info(Str_Tmp);
+	Core_Info(Str_Tmp);
 
 	return 1;
 }
@@ -2457,7 +2457,7 @@ int Save_SRAM(void)
 
 	strcpy(Str_Tmp, "SRAM saved in ");
 	strcat(Str_Tmp, Name);
-	Put_Info(Str_Tmp);
+	Core_Info(Str_Tmp);
 
 	return 1;
 }
@@ -2533,7 +2533,7 @@ int Load_BRAM(void)
 
 	strcpy(Str_Tmp, "BRAM loaded from ");
 	strcat(Str_Tmp, Name);
-	Put_Info(Str_Tmp);
+	Core_Info(Str_Tmp);
 
 	return 1;
 }
@@ -2563,7 +2563,7 @@ int Save_BRAM(void)
 
 	strcpy(Str_Tmp, "BRAM saved in ");
 	strcat(Str_Tmp, Name);
-	Put_Info(Str_Tmp);
+	Core_Info(Str_Tmp);
 
 	return 1;
 }

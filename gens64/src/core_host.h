@@ -28,6 +28,26 @@ extern "C" {
 /* Provided by the interface (win32_host.cpp for Gens.exe): */
 /* a warning for the user (MessageBox with OK in Gens.exe; printed in -batch) */
 void Core_Message(const char *caption, const char *text);
+/* messages on the screen (Put_Info): for 4 s; for ms; shown with the next frame, not now */
+void Core_Info(const char *text);
+void Core_Info_For(const char *text, int ms);
+void Core_Info_Later(const char *text, int ms);
+/* the movie paused the emulation: show the paused screen (Pause_Screen) */
+void Core_Pause_Screen(void);
+/* the hotkeys while a movie plays and the emulation is paused at its end (Check_Misc_Key) */
+void Core_Check_Hotkeys(void);
+/* the state shown in the menu changed (system, movie, settings): rebuild it (Build_Main_Menu) */
+void Core_Menu_Changed(void);
+/* the input of the next frame from the controllers, when no movie plays (Update_Controllers) */
+void Core_Read_Controllers(void);
+/* silence the sound output (Clear_Sound_Buffer): a pause, a dialog, a CD seek */
+void Core_Sound_Clear(void);
+/* the sound of the frame is in Seg_L/Seg_R (sound_core.h): the WAV and AVI dumps take it */
+void Core_Sound_Frame_Done(void);
+/* the game is closed: stop the WAV and GYM dumps */
+void Core_Dumps_Stop(void);
+/* the game is closed: close a Console Classix online game (CC_Close) */
+void Core_CC_Close(void);
 /* a short message on the screen, in the user's language: key in language.dat, def if missing */
 void Core_Info_L(const char *key, const char *def);
 /* the window title (the game's name, "Idle") */

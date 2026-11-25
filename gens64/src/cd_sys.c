@@ -858,7 +858,7 @@ int	Fast_Rewind_CDD_c9(void)
 
 int Close_Tray_CDD_cC(void)
 {
-	Clear_Sound_Buffer();
+	Core_Sound_Clear();
 
 	SCD.Status_CDC &= ~1;			// Stop CDC read
 
@@ -919,7 +919,7 @@ int Open_Tray_CDD_cD(void)
 
 	if (CD_Load_System == CDROM_)
 	{
-		Clear_Sound_Buffer();
+		Core_Sound_Clear();
 
 		ASPI_Lock(0);
 		ASPI_Star_Stop_Unit(OPEN_TRAY, 0, 0, ASPI_Open_Tray_CDD_cD_COMP);

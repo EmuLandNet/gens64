@@ -7,6 +7,11 @@
 #include "G_ddraw.h"
 #include "G_dsound.h"
 #include "G_main.h"
+#include "G_Input.h"
+#include "wave.h"
+#include "CCnet.h"
+#include "scrshot.h"
+#include "movie.h"
 #include "Rom.h"
 #include "save.h"
 
@@ -62,6 +67,28 @@ extern "C" void Core_Info_L(const char *key, const char *def)
 	// as MESSAGE_L did: the text goes through Str_Tmp
 	GetPrivateProfileString(language_name[Language], key, def, Str_Tmp, 1024, Language_Path);
 	Put_Info(Str_Tmp);
+}
+
+extern "C" void Core_Info(const char *text) { Put_Info((char *) text); }
+extern "C" void Core_Info_For(const char *text, int ms) { Put_Info((char *) text, ms); }
+extern "C" void Core_Info_Later(const char *text, int ms) { Put_Info_NonImmediate((char *) text, ms); }
+extern "C" void Core_Pause_Screen(void) { Pause_Screen(); }
+extern "C" void Core_Check_Hotkeys(void) { Check_Misc_Key(); }
+extern "C" void Core_Menu_Changed(void) { Build_Main_Menu(); }
+extern "C" void Core_Read_Controllers(void) { Update_Controllers(); }
+extern "C" void Core_Sound_Clear(void) { Clear_Sound_Buffer(); }
+extern "C" void Core_CC_Close(void) { CC_Close(); }
+
+extern "C" void Core_Sound_Frame_Done(void)
+{
+	if (WAV_Dumping) Update_WAV_Dump();
+	if (AVISound!=0 && AVIRecording!=0 && (AVIWaitMovie==0 || MainMovie.Status == MOVIE_PLAYING || MainMovie.Status == MOVIE_FINISHED)) Update_WAV_Dump_AVI();
+}
+
+extern "C" void Core_Dumps_Stop(void)
+{
+	if (WAV_Dumping) Stop_WAV_Dump();
+	if (GYM_Dumping) Stop_GYM_Dump();
 }
 
 extern "C" void Core_Set_Title(const char *title)

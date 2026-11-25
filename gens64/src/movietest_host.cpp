@@ -127,25 +127,22 @@ extern "C" int Core_Thread_Start_Low(void (*fn)(void *), void *arg)
 extern "C" void Core_Sleep(unsigned int ms) { Sleep(ms); }
 extern "C" unsigned int Core_Time_Ms(void) { return GetTickCount(); }
 
-// ---- interface functions the core still calls ----
+// screen, menu, keys, sound output and dumps: nothing to show or play
+extern "C" void Core_Info(const char *text) {}
+extern "C" void Core_Info_For(const char *text, int ms) {}
+extern "C" void Core_Info_Later(const char *text, int ms) {}
+extern "C" void Core_Pause_Screen(void) {}
+extern "C" void Core_Check_Hotkeys(void) {}
+extern "C" void Core_Menu_Changed(void) {}
+extern "C" void Core_Read_Controllers(void) {}	// no controllers: only the movie's input
+extern "C" void Core_Sound_Clear(void) {}
+extern "C" void Core_Sound_Frame_Done(void) {}
+extern "C" void Core_Dumps_Stop(void) {}
+extern "C" void Core_CC_Close(void) {}
 
-// screen, menu, keys
-void Put_Info(char *Message, int Duration) {}
-void Put_Info_NonImmediate(char *Message, int Duration) {}
-int Pause_Screen(void) { return 0; }
-void Check_Misc_Key() {}
-void Update_Controllers(void) {}	// no controllers: only the movie's input
-HMENU Build_Main_Menu(void) { return NULL; }
+// ---- interface functions the core still calls (tools and the GYM dump) ----
 
-// sound output and dumps (WAV_Dumping, GYM_Dumping and AVIRecording stay 0)
-int Clear_Sound_Buffer(void) { return 1; }
-int Update_WAV_Dump(void) { return 1; }
-int Stop_WAV_Dump(void) { return 1; }
-int Stop_GYM_Dump(void) { return 1; }
-int Update_WAV_Dump_AVI(void) { return 1; }
-int Update_GYM_Dump(int v0, int v1, unsigned char v2) { return 1; }
-
-int CC_Close(void) { return 0; }	// Game Genie online
+int Update_GYM_Dump(int v0, int v1, unsigned char v2) { return 1; }	// GYM_Dumping stays 0
 
 // Lua, RAM search, sprite boxes, tracer
 void CallRegisteredLuaFunctions(LuaCallID calltype) {}
