@@ -35,7 +35,6 @@ set(GENS_C_CXX_SOURCES
   src/cblit.cpp
   src/CCnet.c
   src/cd_aspi.cpp
-  src/cdda_mp3.cpp
   src/Debug.cpp
   src/drawutil.cpp
   src/G_ddraw.cpp
@@ -50,7 +49,6 @@ set(GENS_C_CXX_SOURCES
   src/blit_asm.c
   src/luascript.cpp
   src/luascript_window.cpp
-  src/movie.cpp
   src/net.cpp
   src/OpenArchive.cpp
   src/ParseCmdLine.cpp
@@ -70,12 +68,6 @@ set(GENS_C_CXX_SOURCES
   src/tracer_cd.cpp
   src/unzip.c
   src/wave.c
-  dependencies/mp3_dec/common.c
-  dependencies/mp3_dec/dct64_i386.c
-  dependencies/mp3_dec/decode_i386.c
-  dependencies/mp3_dec/interface.c
-  dependencies/mp3_dec/layer3.c
-  dependencies/mp3_dec/tabinit.c
   src/EccoBoxHack.cpp
   src/HacksCommon.cpp
   src/RKABoxHack.cpp
@@ -239,6 +231,14 @@ set(GENS_ASM_MODULES)   # all of the hand-written asm is ported to C (Starscream
 # interface (the rest above) links it. Moved here from GENS_C_CXX_SOURCES file by file as the core and
 # the WinAPI interface are separated (docs/core-split.md).
 set(GENS_CORE_SOURCES
+  dependencies/mp3_dec/common.c
+  dependencies/mp3_dec/dct64_i386.c
+  dependencies/mp3_dec/decode_i386.c
+  dependencies/mp3_dec/interface.c
+  dependencies/mp3_dec/layer3.c
+  dependencies/mp3_dec/tabinit.c
+  src/cdda_mp3.cpp
+  src/movie.cpp
   src/sound_core.c
   src/ggenie.cpp
   src/yx5200.c

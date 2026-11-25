@@ -21,8 +21,22 @@ extern "C" {
 /* Provided by the interface (win32_host.cpp for Gens.exe): */
 /* a warning for the user (MessageBox with OK in Gens.exe; printed in -batch) */
 void Core_Message(const char *caption, const char *text);
+/* a yes/no question; returns 1 for yes. def_yes: the default answer (Enter; -batch takes it) */
+int Core_Ask(const char *caption, const char *text, int def_yes);
 /* end the program now, without the interface's shutdown (no configuration saved) */
 void Core_Exit(int code);
+
+/* threads and time (cdda_mp3.cpp: MP3 tracks are decoded ahead in a background thread) */
+typedef struct Core_Mutex Core_Mutex;
+Core_Mutex *Core_Mutex_Create(void);
+void Core_Mutex_Destroy(Core_Mutex *m);
+void Core_Mutex_Lock(Core_Mutex *m);
+void Core_Mutex_Unlock(Core_Mutex *m);
+/* starts fn(arg) in a thread of the lowest priority; returns nonzero if started */
+int Core_Thread_Start_Low(void (*fn)(void *), void *arg);
+void Core_Sleep(unsigned int ms);
+/* milliseconds, wrapping (timeGetTime) */
+unsigned int Core_Time_Ms(void);
 
 #ifdef __cplusplus
 }

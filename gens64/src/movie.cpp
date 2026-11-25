@@ -8,6 +8,7 @@
 #include "mem_M68K.h"
 #include "luascript.h"
 #include "OpenArchive.h"
+#include "core_host.h"	// gens64: no Windows API in the core (dialogs through Core_Message/Core_Ask)
 
 long unsigned int FrameCount=0;
 long unsigned int LagCount=0;
@@ -78,9 +79,7 @@ void MoviePlayingStuff()
 
 	if(!MainMovie.File) // can't continue if MainMovie.File is NULL (we would crash)
 	{                   // this should never happen, but better safe than sorry
-		DialogsOpen++;
-		MessageBox(HWnd,"Movie is not playing.","Warning",MB_ICONWARNING);
-		DialogsOpen--;
+		Core_Message("Warning", "Movie is not playing.");
 		MainMovie.Status = 0;
 		return; 
 	}
@@ -151,14 +150,10 @@ void MoviePlayingStuff()
 		{
 			Clear_Sound_Buffer(); //eliminate stutter
 
-			int result = MainMovie.ReadOnly ? IDNO : IDYES;
+			int result = MainMovie.ReadOnly ? 0 : 1;
 			if (MainMovie.ReadOnly == 1)
-			{
-				DialogsOpen++;
-				result = MessageBox(HWnd,"Movie end reached. Resume recording?","Notice",MB_YESNO|MB_DEFBUTTON2|MB_ICONQUESTION);
-				DialogsOpen--;
-			}
-			if (result == IDYES)
+				result = Core_Ask("Notice", "Movie end reached. Resume recording?", 0);
+			if (result)
 			{
 				Paused = 1; //Upth-Add - We should pause
 				Pause_Screen();
@@ -371,9 +366,7 @@ void MovieRecordingStuff()
 {
 	if(!MainMovie.File) // can't continue if MainMovie.File is NULL (we would crash)
 	{                   // this should never happen... but sometimes it happens anyway
-		DialogsOpen++;
-		MessageBox(HWnd,"Movie is not recording.","Warning",MB_ICONWARNING);
-		DialogsOpen--;
+		Core_Message("Warning", "Movie is not recording.");
 		MainMovie.Status = 0;
 		return;
 	}

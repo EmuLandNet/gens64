@@ -29,12 +29,74 @@ extern "C" int WINAPI Gens64_MessageBox(HWND hWnd, LPCSTR text, LPCSTR caption, 
 	}
 }
 
+extern int DialogsOpen;	// G_main.cpp: a dialog is open (no emulation, no hotkeys)
+extern HWND HWnd;
+
 extern "C" void Core_Message(const char *caption, const char *text)
 {
+	DialogsOpen++;
 	Gens64_MessageBox(GetActiveWindow(), text, caption, MB_OK | MB_ICONWARNING);
+	DialogsOpen--;
+}
+
+extern "C" int Core_Ask(const char *caption, const char *text, int def_yes)
+{
+	DialogsOpen++;
+	int r = Gens64_MessageBox(HWnd, text, caption, MB_YESNO | MB_ICONQUESTION | (def_yes ? 0 : MB_DEFBUTTON2));
+	DialogsOpen--;
+	return r == IDYES;
 }
 
 extern "C" void Core_Exit(int code)
 {
 	ExitProcess(code); // skips WM_CLOSE handling, so the configuration is not saved
 }
+
+// threads and time for the core (cdda_mp3.cpp)
+struct Core_Mutex { CRITICAL_SECTION cs; };
+
+extern "C" Core_Mutex *Core_Mutex_Create(void)
+{
+	Core_Mutex *m = new Core_Mutex;
+	InitializeCriticalSection(&m->cs);
+	return m;
+}
+
+extern "C" void Core_Mutex_Destroy(Core_Mutex *m)
+{
+	DeleteCriticalSection(&m->cs);
+	delete m;
+}
+
+extern "C" void Core_Mutex_Lock(Core_Mutex *m) { EnterCriticalSection(&m->cs); }
+extern "C" void Core_Mutex_Unlock(Core_Mutex *m) { LeaveCriticalSection(&m->cs); }
+
+struct Core_Thread_Arg { void (*fn)(void *); void *arg; };
+
+static DWORD WINAPI Core_Thread_Main(LPVOID p)
+{
+	Core_Thread_Arg a = *(Core_Thread_Arg *) p;
+	delete (Core_Thread_Arg *) p;
+	a.fn(a.arg);
+	return 0;
+}
+
+extern "C" int Core_Thread_Start_Low(void (*fn)(void *), void *arg)
+{
+	Core_Thread_Arg *a = new Core_Thread_Arg;
+	a->fn = fn;
+	a->arg = arg;
+	HANDLE h = CreateThread(NULL, 0, Core_Thread_Main, a, CREATE_SUSPENDED, NULL);
+	if (!h)
+	{
+		delete a;
+		return 0;
+	}
+	SetThreadPriority(h, THREAD_PRIORITY_LOWEST);
+	ResumeThread(h);
+	CloseHandle(h);	// the thread runs on; the core never waits for it
+	return 1;
+}
+
+extern "C" void Core_Sleep(unsigned int ms) { Sleep(ms); }
+extern "C" unsigned int Core_Time_Ms(void) { return timeGetTime(); }

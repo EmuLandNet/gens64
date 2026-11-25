@@ -1,5 +1,6 @@
 #include <windows.h>
 #include <direct.h>
+#include "core_host.h"	// gens64: no Windows API in the core (thread, lock, time through the host)
 
 extern "C" {
 
@@ -262,7 +263,7 @@ int MP3_Update_OUT(void)
 void Delete_Preloaded_MP3(int track)
 {
 	char str [128];
-	SetCurrentDirectory(Gens_Path);
+	Core_Chdir(Gens_Path);
 	_mkdir(PRELOADED_MP3_DIRECTORY);
 	sprintf(str, PRELOADED_MP3_DIRECTORY PRELOADED_MP3_FILENAME, track+1);
 	_unlink(str);
@@ -292,7 +293,7 @@ void Preload_MP3_Synchronous(FILE** filePtr, int track)
 			int prevTrack = Track_Played;
 			FILE* file = NULL;
 
-			SetCurrentDirectory(Gens_Path);
+			Core_Chdir(Gens_Path);
 			_mkdir(PRELOADED_MP3_DIRECTORY);
 
 			sprintf(str, PRELOADED_MP3_DIRECTORY PRELOADED_MP3_FILENAME, track+1);
@@ -357,9 +358,9 @@ void Preload_MP3_Synchronous(FILE** filePtr, int track)
 					// so voluntarily give up control of the thread by sleeping every few decoding iterations
 					if(!Waiting_For_Preload_MP3_Synchronous)
 						if(iter % 16 == 0)
-							Sleep(10);
+							Core_Sleep(10);
 						else
-							Sleep(0);
+							Core_Sleep(0);
 #endif
 				}
 
@@ -394,19 +395,19 @@ extern "C" {
 
 class CriticalSection
 {
-	CRITICAL_SECTION m_cs;
+	Core_Mutex *m_cs;
 public:
 	CriticalSection() {
-		::InitializeCriticalSection(&m_cs);
+		m_cs = Core_Mutex_Create();
 	}
 	~CriticalSection() {
-		::DeleteCriticalSection(&m_cs);
+		Core_Mutex_Destroy(m_cs);
 	}
 	void Lock() {
-		::EnterCriticalSection(&m_cs);
+		Core_Mutex_Lock(m_cs);
 	}
 	void Unlock() {
-		::LeaveCriticalSection(&m_cs);
+		Core_Mutex_Unlock(m_cs);
 	}
 };
 
@@ -439,17 +440,17 @@ struct PreloadMP3ThreadArg
 std::vector<PreloadMP3ThreadArg> preloadMP3ThreadArgs;
 PreloadMP3ThreadArg curThreadArgs;
 
-static HANDLE s_preloadingMP3Thread = NULL;
-DWORD Preload_MP3_Thread(LPVOID lpThreadParameter)
+static int s_preloadingMP3Thread = 0;
+static void Preload_MP3_Thread(void *lpThreadParameter)
 {
 	for(;;)
 	{
 		ENTER_CRIT_SECT
 		if(preloadMP3ThreadArgs.empty())
 		{
-			s_preloadingMP3Thread = NULL;
+			s_preloadingMP3Thread = 0;
 			noTracksQueued = 1;
-			return 0;
+			return;
 		}
 		curThreadArgs = preloadMP3ThreadArgs.back();
 		preloadMP3ThreadArgs.pop_back();
@@ -495,9 +496,7 @@ void Preload_MP3(FILE** filePtr, int track)
 
 	if(!s_preloadingMP3Thread)
 	{
-		s_preloadingMP3Thread = ::CreateThread(NULL, 0, (LPTHREAD_START_ROUTINE) Preload_MP3_Thread, (LPVOID) NULL, CREATE_SUSPENDED, NULL);
-		::SetThreadPriority(s_preloadingMP3Thread, THREAD_PRIORITY_LOWEST);
-		::ResumeThread(s_preloadingMP3Thread);
+		s_preloadingMP3Thread = Core_Thread_Start_Low(Preload_MP3_Thread, NULL);
 	}
 }
 
@@ -559,7 +558,7 @@ void MP3_CancelAllPreloading(void)
 		ENTER_CRIT_SECT
 		preloadMP3ThreadArgs.clear();
 		EXIT_CRIT_SECT
-		Sleep(10);
+		Core_Sleep(10);
 #endif
 	}
 }
@@ -586,7 +585,7 @@ FILE* GetMP3TrackFile(int trackIndex, int* pDontLeaveFileOpen, int* pWhere_read)
 		Waiting_For_Preload_MP3_Synchronous = true;
 		Preload_MP3(&Tracks[trackIndex].F_decoded, trackIndex);
 
-		DWORD tgtime = timeGetTime(); //Modif N - give frame advance sound:
+		DWORD tgtime = Core_Time_Ms(); //Modif N - give frame advance sound:
 		bool soundCleared = false;
 
 		sprintf(str, "%s/" PRELOADED_MP3_DIRECTORY PRELOADED_MP3_FILENAME, Gens_Path, trackIndex+1);
@@ -611,10 +610,10 @@ FILE* GetMP3TrackFile(int trackIndex, int* pDontLeaveFileOpen, int* pWhere_read)
 			}
 #ifdef _WIN32
 			if(!usePartiallyDecodedFile)
-				Sleep(5);
+				Core_Sleep(5);
 #endif // win32
 
-			if(!soundCleared && timeGetTime() - tgtime >= 125) //eliminate stutter
+			if(!soundCleared && Core_Time_Ms() - tgtime >= 125) //eliminate stutter
 			{
 				int Clear_Sound_Buffer(void);
 				Clear_Sound_Buffer();
