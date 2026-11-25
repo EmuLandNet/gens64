@@ -1,0 +1,27 @@
+/* gens64: the sound of one frame as the core produces it (docs/core-split.md). The sound chips
+   (ym2612.c, psg.c, pcm.c, pwm.c, cdda) add their samples into Seg_L/Seg_R, one segment (frame) of
+   Seg_Length samples at Sound_Rate; the interface takes them out (G_dsound.cpp: DirectSound, WAV/AVI). */
+#ifndef GENS64_SOUND_CORE_H
+#define GENS64_SOUND_CORE_H
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+extern int Sound_Rate;			/* 11025, 22050 or 44100 */
+extern int Seg_L[882], Seg_R[882];	/* the samples of the frame (left, right) */
+extern int Seg_Length;			/* samples in a frame: Sound_Rate / 60 or / 50 */
+
+/* scan line -> place in the segment, and back */
+extern unsigned int Sound_Interpol[882];
+extern unsigned int Sound_Extrapol[312][2];
+
+/* Seg_Length and the scan line tables for Sound_Rate and CPU_Mode (PAL/NTSC); clears the
+   segment. Init_Sound (G_dsound.cpp) calls it, as before, when the sound output starts. */
+void Sound_Set_Tables(void);
+
+#ifdef __cplusplus
+}
+#endif
+
+#endif

@@ -12,7 +12,7 @@ extern "C" {
 
 #include <dsound.h>
 
-extern int Sound_Rate;
+#include "sound_core.h"	/* gens64: Sound_Rate, Seg_L/Seg_R, Seg_Length, Sound_Interpol/Extrapol */
 extern int Sound_Segs;
 extern int Sound_Enable;
 extern int Sound_Stereo;
@@ -21,12 +21,7 @@ extern int Sound_Is_Playing;
 extern int Sound_Initialised;
 extern int WAV_Dumping;
 extern int GYM_Playing;
-extern int Seg_L[882], Seg_R[882];
-extern int Seg_Length;
 extern int WP, RP;
-
-extern unsigned int Sound_Interpol[882];
-extern unsigned int Sound_Extrapol[312][2];
 
 extern char Dump_Dir[1024];
 extern char Dump_GYM_Dir[1024];

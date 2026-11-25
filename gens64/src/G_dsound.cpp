@@ -25,10 +25,9 @@ MMIOINFO MMIOInfoOut;
 
 void End_Sound(void);
 
-int Seg_L[882] = {0}, Seg_R[882] = {0};
 int Last_Seg_L[882] = {0}, Last_Seg_R[882] = {0};
-int Seg_Length, SBuffer_Length;
-int Sound_Rate = 44100, Sound_Segs = 8; //Sound defaults to 44100, instead of 22050, nitsuja did this, I agree
+int SBuffer_Length;
+int Sound_Segs = 8; // gens64: Seg_L/Seg_R, Seg_Length, Sound_Rate: sound_core.c
 int Bytes_Per_Unit;
 int Sound_Enable;
 int Sound_Stereo = 1;
@@ -42,8 +41,6 @@ unsigned short MastVol = 128;
 extern unsigned long FrameCount;
 unsigned long FrameCountAtLastAudioOutput = -1;
 
-unsigned int Sound_Interpol[882];
-unsigned int Sound_Extrapol[312][2];
 
 char Dump_Dir[1024] = "";
 char Dump_GYM_Dir[1024] = "";
@@ -58,55 +55,7 @@ int Init_Sound(HWND hWnd)
 	if (Sound_Initialised) return 0;
 	End_Sound();
 	
-	switch (Sound_Rate)
-	{
-		case 11025:
-			if (CPU_Mode)
-				Seg_Length = 220;
-			else
-				Seg_Length = 184;
-			break;
-			
-		case 22050:
-			if (CPU_Mode)
-				Seg_Length = 441;
-			else
-				Seg_Length = 368;
-			break;
-			
-		case 44100:
-			if (CPU_Mode)
-				Seg_Length = 882;
-			else
-				Seg_Length = 735;
-			break;
-	}
-
-	if (CPU_Mode)
-	{
-		for(i = 0; i < 312; i++)
-		{
-			Sound_Extrapol[i][0] = ((Seg_Length * i) / 312);
-			Sound_Extrapol[i][1] = (((Seg_Length * (i + 1)) / 312) - Sound_Extrapol[i][0]);
-		}
-
-		for(i = 0; i < Seg_Length; i++)
-			Sound_Interpol[i] = ((312 * i) / Seg_Length);
-	}
-	else
-	{
-		for(i = 0; i < 262; i++)
-		{
-			Sound_Extrapol[i][0] = ((Seg_Length * i) / 262);
-			Sound_Extrapol[i][1] = (((Seg_Length * (i + 1)) / 262) - Sound_Extrapol[i][0]);
-		}
-
-		for(i = 0; i < Seg_Length; i++)
-			Sound_Interpol[i] = ((262 * i) / Seg_Length);
-	}
-
-	memset(Seg_L, 0, Seg_Length << 2);
-	memset(Seg_R, 0, Seg_Length << 2);
+	Sound_Set_Tables();	// gens64: sound_core.c (Seg_Length, scan line tables, clears the segment)
 
 	WP = 0;
 	RP = 0;
