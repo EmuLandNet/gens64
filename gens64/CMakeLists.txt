@@ -258,7 +258,10 @@ target_link_libraries(gens_core PRIVATE gens_chd)
 
 # gens64: gens-movietest - movie playback with the emulation core only, no interface (stage 2 of
 # docs/core-split.md): the same command line and hash log as "Gens.exe -batch" (tools/movietest.py).
-add_executable(gens-movietest src/movietest/movietest_main.cpp src/movietest/movietest_host.cpp)
+# src/hostlib: what the programs other than Gens.exe share (threads and time, files without archives,
+# no CD drive)
+set(GENS_HOSTLIB_SOURCES src/hostlib/host_threads.cpp src/hostlib/host_plain_files.cpp src/hostlib/host_no_cd_drive.cpp)
+add_executable(gens-movietest src/movietest/movietest_main.cpp src/movietest/movietest_host.cpp ${GENS_HOSTLIB_SOURCES})
 gens64_compile_options(gens-movietest)
 set_target_properties(gens-movietest PROPERTIES RUNTIME_OUTPUT_DIRECTORY ${PROJECT_BINARY_DIR})
 target_link_libraries(gens-movietest PRIVATE gens_core ${GENS_IMAGE_LIBS} winmm)
