@@ -266,3 +266,6 @@ gens64_compile_options(gens-movietest)
 set_target_properties(gens-movietest PROPERTIES RUNTIME_OUTPUT_DIRECTORY ${PROJECT_BINARY_DIR})
 target_link_libraries(gens-movietest PRIVATE gens_core ${GENS_IMAGE_LIBS} winmm)
 target_link_options(gens-movietest PRIVATE -static -static-libgcc -static-libstdc++ -Wl,--stack,8388608)
+
+# gens-fltk: the FLTK interface (fltk.cmake; on by default for the 64-bit build)
+include(fltk.cmake)

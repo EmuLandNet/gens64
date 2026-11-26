@@ -1,0 +1,56 @@
+# gens64: gens-fltk - the interface on FLTK (src/fltk) over the emulation core gens_core, for Linux and
+# Windows (docs/architecture.md). Included at the end of CMakeLists.txt (Windows) and linux.cmake.
+# FLTK 1.4.4 comes with the sources (third_party/fltk-1.4.4) and is linked statically.
+if(WIN32 AND NOT GENS_WIN64)
+  set(gens_fltk_default OFF)	# the 32-bit reference build: Gens.exe only
+else()
+  set(gens_fltk_default ON)
+endif()
+option(GENS64_FLTK "Build gens-fltk, the FLTK interface (src/fltk)" ${gens_fltk_default})
+if(NOT GENS64_FLTK)
+  return()
+endif()
+
+# FLTK: the library only (no fluid, tests, shared libraries); X11 without Wayland on Linux
+set(FLTK_DIR_SRC ${PROJECT_SOURCE_DIR}/third_party/fltk-1.4.4)
+foreach(o FLTK_BUILD_TEST FLTK_BUILD_EXAMPLES FLTK_BUILD_FLUID FLTK_BUILD_FLTK_OPTIONS FLTK_BUILD_SHARED_LIBS
+          FLTK_BUILD_FORMS FLTK_BUILD_GL FLTK_BACKEND_WAYLAND FLTK_GRAPHICS_CAIRO FLTK_USE_PANGO
+          FLTK_USE_SYSTEM_LIBJPEG FLTK_USE_SYSTEM_LIBPNG FLTK_USE_SYSTEM_ZLIB FLTK_BUILD_HTML_DOCS
+          FLTK_BUILD_PDF_DOCS FLTK_INSTALL_HTML_DOCS FLTK_INSTALL_PDF_DOCS)
+  set(${o} OFF CACHE BOOL "gens64: fltk.cmake" FORCE)
+endforeach()
+set(FLTK_BACKEND_X11 ON CACHE BOOL "gens64: fltk.cmake" FORCE)
+add_subdirectory(${FLTK_DIR_SRC} ${CMAKE_BINARY_DIR}/fltk EXCLUDE_FROM_ALL)
+
+# the dark theme: the boxes of the Gleam, GTK+, Plastic and Oxy schemes with a variable shine colour,
+# generated from FLTK's own sources (tools/fltk/gen_dark_boxes.py)
+set(GENS_DARK_BOXES ${GEN}/fltk_dark_boxes.cpp)
+add_custom_command(OUTPUT ${GENS_DARK_BOXES}
+  COMMAND ${Python3_EXECUTABLE} ${PROJECT_SOURCE_DIR}/tools/fltk/gen_dark_boxes.py ${FLTK_DIR_SRC}/src ${GENS_DARK_BOXES}
+  DEPENDS ${PROJECT_SOURCE_DIR}/tools/fltk/gen_dark_boxes.py ${FLTK_DIR_SRC}/src/fl_gleam.cxx ${FLTK_DIR_SRC}/src/fl_gtk.cxx
+          ${FLTK_DIR_SRC}/src/fl_plastic.cxx ${FLTK_DIR_SRC}/src/fl_oxy.cxx
+  COMMENT "FLTK boxes of the dark theme" VERBATIM)
+
+set(GENS_FLTK_SOURCES src/fltk/fltk_main.cpp src/fltk/fltk_window.cpp src/fltk/fltk_host.cpp
+  src/fltk/fltk_theme.cpp src/fltk/fltk_config.cpp ${GENS_DARK_BOXES} ${GENS_HOSTLIB_SOURCES})
+if(WIN32)
+  add_executable(gens-fltk WIN32 ${GENS_FLTK_SOURCES})
+  gens64_compile_options(gens-fltk)
+  # the old code's folders only for the "quoted" includes: its io.h (the controllers) would hide the
+  # C runtime's <io.h>, which FLTK's headers include (through <dirent.h>)
+  get_target_property(dirs gens-fltk INCLUDE_DIRECTORIES)
+  set_property(TARGET gens-fltk PROPERTY INCLUDE_DIRECTORIES "")
+  foreach(d ${dirs})
+    target_compile_options(gens-fltk PRIVATE "SHELL:-iquote ${d}")
+  endforeach()
+  target_link_libraries(gens-fltk PRIVATE gens_core ${GENS_IMAGE_LIBS} fltk::fltk winmm dwmapi)
+  target_link_options(gens-fltk PRIVATE -static -static-libgcc -static-libstdc++ -Wl,--stack,8388608)
+else()
+  add_executable(gens-fltk ${GENS_FLTK_SOURCES})
+  gens64_linux_options(gens-fltk)
+  target_link_libraries(gens-fltk PRIVATE gens_core gens_zlib fltk::fltk Threads::Threads)
+endif()
+target_include_directories(gens-fltk PRIVATE ${R}/src/fltk ${R}/src/hostlib)
+set_target_properties(gens-fltk PROPERTIES RUNTIME_OUTPUT_DIRECTORY ${PROJECT_BINARY_DIR})
+# FLTK's sources: C++ of today, without the force-included compatibility header of the old code
+set_source_files_properties(${GENS_DARK_BOXES} src/fltk/fltk_theme.cpp PROPERTIES COMPILE_OPTIONS "-std=gnu++17")

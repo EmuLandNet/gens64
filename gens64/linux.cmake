@@ -122,3 +122,6 @@ option(GENS64_LINUX_STATIC "gens-movietest: link statically" OFF)
 if(GENS64_LINUX_STATIC)
   target_link_options(gens-movietest PRIVATE -static)
 endif()
+
+# gens-fltk: the FLTK interface (fltk.cmake)
+include(fltk.cmake)

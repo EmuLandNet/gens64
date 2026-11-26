@@ -1,0 +1,147 @@
+// gens64: what gens-fltk gives the emulation core through core_host.h. Stage 1 of the interface
+// (docs/architecture.md): messages, questions and the window title; the picture; the keyboard. No sound
+// output yet: the sound chips run as with the output (as in gens-movietest), so the emulation and the
+// movies are the same. The tools of Gens.exe (Lua, RAM search, dumps, tracer) are not here yet.
+// Threads and time, files without archives and the missing CD drive: src/hostlib.
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+#include <FL/Fl.H>
+#include <FL/fl_ask.H>
+#include <FL/Fl_Native_File_Chooser.H>
+
+#include "fltk_gui.h"
+#include "core_host.h"
+#include "sound_core.h"
+#include "gens.h"
+#include "core_state.h"
+#include "vdp_rend.h"
+#include "Rom.h"
+#include "Mem_M68k.h"
+#include "ym2612.h"
+#include "psg.h"
+#include "pcm.h"
+#include "pwm.h"
+#include "Cd_sys.h"
+
+int LeftRightEnabled = 0;	// Gens.exe: "Allow Left+Right" of the input settings (off by default)
+
+// ---- messages and questions ----
+
+extern "C" void Core_Message(const char *caption, const char *text)
+{
+	fl_message_title(caption ? caption : "Gens");
+	fl_alert("%s", text ? text : "");
+}
+
+extern "C" int Core_Ask(const char *caption, const char *text, int def_yes)
+{
+	fl_message_title(caption ? caption : "Gens");
+	// fl_choice: the second button is the default (Enter), the first one is Escape
+	if (def_yes)
+		return fl_choice("%s", "No", "Yes", NULL, text) == 1;
+	return fl_choice("%s", "Yes", "No", NULL, text) == 0;
+}
+
+extern "C" void Core_Info(const char *text) { Gui_Info(text, 4000, true); }
+extern "C" void Core_Info_For(const char *text, int ms) { Gui_Info(text, 4000, true); }	// as Put_Info: 4 s
+extern "C" void Core_Info_Later(const char *text, int ms) { Gui_Info(text, ms, false); }
+
+// as MESSAGE_L: the text goes through Str_Tmp; no language file yet (language.dat): the default text
+extern "C" void Core_Info_L(const char *key, const char *def)
+{
+	extern char Str_Tmp[1024];
+	strncpy(Str_Tmp, def, 1023);
+	Str_Tmp[1023] = 0;
+	Gui_Info(Str_Tmp, 4000, true);
+}
+
+extern "C" void Core_Set_Title(const char *title) { Gui_Set_Title(title); }
+extern "C" void Core_Menu_Changed(void) { Gui_Update_Menu(); }
+extern "C" void Core_Show_Screen(void) { Gui_Redraw_Screen(); }
+
+// Pause_Screen of Gens.exe (G_ddraw.cpp), the 32-bit part: the picture in gray and blue while paused
+extern "C" void Core_Pause_Screen(void)
+{
+	for (int offset = 0; offset < 336 * 240; offset++)
+	{
+		int r = (MD_Screen32[offset] & 0xFF0000) >> 16;
+		int v = (MD_Screen32[offset] & 0x00FF00) >> 8;
+		int b = (MD_Screen32[offset] & 0x0000FF);
+		int nr, nv, nb;
+		nr = nv = nb = (r + v + b) / 3;
+		if ((nb <<= 1) > 255)
+			nb = 255;
+		nr &= 0xFE;
+		nv &= 0xFE;
+		nb &= 0xFE;
+		MD_Screen32[offset] = (nr << 16) + (nv << 8) + nb;
+	}
+	Gui_Redraw_Screen();
+}
+
+// the hotkeys are the shortcuts of the menu: FLTK delivers them in its event loop
+extern "C" void Core_Check_Hotkeys(void) {}
+extern "C" void Core_Read_Controllers(void) { Gui_Read_Keyboard(); }
+
+// the FPS counter of the status: none yet
+extern "C" void Core_Frame_Timer_Reset(void) {}
+
+extern "C" int Core_Choose_CD_Image(char *name)
+{
+	Fl_Native_File_Chooser fc;
+	fc.title("Load SegaCD image file");
+	fc.type(Fl_Native_File_Chooser::BROWSE_FILE);
+	fc.filter("SegaCD image file\t*.{bin,cue,iso,raw,chd}\nAll files\t*");
+	if (fc.show() != 0)
+		return 0;
+	strncpy(name, fc.filename(), 1023);
+	name[1023] = 0;
+	return 1;
+}
+
+// the configuration is not saved (as ExitProcess in Gens.exe)
+extern "C" void Core_Exit(int code)
+{
+	fflush(NULL);
+	exit(code);
+}
+
+// ---- sound: no output yet; the chips run as when it is on (Change_Sound of G_main.cpp) ----
+
+extern "C" void Core_Sound_Restart(void) { Sound_Set_Tables(); }	// Init_Sound without the output
+extern "C" int Core_Change_Sound(void)
+{
+	if (Sound_Enable)
+	{
+		Sound_Enable = 0;
+		YM2612_Enable = PSG_Enable = DAC_Enable = PWM_Enable = CDDA_Enable = 0;	// not PCM_Enable
+	}
+	else
+	{
+		Sound_Set_Tables();	// Init_Sound
+		Sound_Enable = 1;
+		Z80_State |= 1;		// Change_Z80
+		YM2612_Enable = PSG_Enable = DAC_Enable = PCM_Enable = PWM_Enable = CDDA_Enable = 1;
+	}
+	return 1;
+}
+extern "C" void Core_Sound_Clear(void) {}
+extern "C" void Core_Sound_Frame_Done(void) {}
+
+// ---- not yet: dumps, netplay, the tools ----
+extern "C" void Core_Dumps_Stop(void) {}
+extern "C" void Core_CC_Close(void) {}
+extern "C" void Core_Lua_Event(int calltype) {}
+extern "C" void Core_Lua_Stop_All(void) {}
+extern "C" void Core_Lua_Restart_All(void) {}
+extern "C" void Core_Lua_Enable_Stop(int enable) {}
+extern "C" void Core_Lua_Save_State(int stateNumber, const char *Name) {}
+extern "C" void Core_Lua_Load_State(int stateNumber, const char *Name) {}
+extern "C" void Core_Ram_Search_Update(void) {}
+extern "C" void Core_Ram_Search_Reset(void) {}
+extern "C" void Core_Draw_Sprite_Boxes(void) {}
+extern "C" void Core_GYM_Write(char v0, char v1, char v2) {}
+extern "C" void Core_Trace_Access(int what) {}
+extern "C" void Core_Trace_Exec(int cd) {}

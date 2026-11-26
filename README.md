@@ -54,7 +54,18 @@ cmake -S . -B build/ref -G Ninja --toolchain cmake/toolchain-i686-mingw-clang.cm
 ninja -C build/ref
 ```
 
-The program is `Gens.exe` in the build folder.
+The program is `Gens.exe` in the build folder. The 64-bit build also makes `gens-fltk.exe`, the new
+interface on FLTK (work in progress, see `docs/architecture.md`).
+
+Linux (the emulation core, `gens-movietest` and `gens-fltk`; needs the X11, Xft, Xinerama, Xfixes, Xcursor
+and fontconfig development packages):
+
+```
+CC=clang CXX=clang++ cmake -S . -B build/linux -G Ninja
+ninja -C build/linux gens-fltk
+```
+
+`-DGENS64_FLTK=OFF` leaves `gens-fltk` out (the core and `gens-movietest` only, no X11 packages needed).
 
 The netplay client, `kailleraclient.dll`, builds on its own, once for each architecture; put it next to
 `Gens.exe` of the same architecture:
@@ -70,7 +81,7 @@ ninja -C build/kc32
 
 - `gens64/` — the emulator source (the Gens Re-Recording source tree);
 - `libkaillera/` — the Kaillera netplay client (LGPL 2.1 or later);
-- `third_party/` — libraries used by the build (libchdr, zlib, libpng, minimp3);
+- `third_party/` — libraries used by the build (libchdr, zlib, libpng, minimp3, FLTK);
 - `cmake/` — toolchain files;
 - `tools/` — the 68000 core generator and test scripts;
 - `tests/` — the movie regression suite (frame hashes; the ROMs and movies are not included).
