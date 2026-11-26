@@ -1,0 +1,7 @@
+FLTK 1.4.4 (release-1.4.4, 9c70ea95a176933ffd575022d145c284d1fc9ef7), https://www.fltk.org
+LGPL 2 with the FLTK exceptions (COPYING). Used by gens-fltk (gens64/src/fltk, gens64/fltk.cmake).
+
+Taken as it is, without the folders a build of the library does not need:
+fluid, fltk-options, test, examples, documentation, and libdecor (the Wayland window decorations:
+gens-fltk is built with the X11 backend only, FLTK_BACKEND_WAYLAND=OFF; on Wayland it runs through
+XWayland).
