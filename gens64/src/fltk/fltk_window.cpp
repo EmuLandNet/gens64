@@ -20,6 +20,7 @@
 #include "io.h"
 #include "Rom.h"
 #include "movie.h"
+#include "sound_core.h"
 
 extern unsigned int FrameCount;
 
@@ -112,8 +113,6 @@ private:
 
 static Gens_Screen *screen;
 static Fl_Double_Window *main_win;
-static Fl_Menu_Bar *menubar;
-static int window_scale = 2;
 
 static void info_expired(void *)
 {
@@ -170,8 +169,8 @@ extern int LeftRightEnabled;	// fltk_host.cpp (Gens.exe: an option of the input 
 // 1: released (the controller variables are active low, as in Update_Controllers)
 static unsigned int key_up(int key)
 {
-	if (!main_win || !main_win->shown() || Fl::focus() == NULL)
-		return 1;	// another program has the keyboard
+	if (!Gui_Window_Active())
+		return 1;	// another window has the keyboard
 	return Fl::event_key(key) ? 0 : 1;
 }
 
@@ -219,14 +218,16 @@ void Gui_Read_Keyboard(void)
 }
 
 // ---------------------------------------------------------------------------------------------------
-// the menu (the items of Gens.exe come stage by stage)
+// the menu (the items of Gens.exe come stage by stage). It is built again by Gui_Update_Menu, with the
+// ROM history, the checked items and the shortcuts of the hotkeys (labels only: the hotkeys run them).
 
-static void cb_open_rom(Fl_Widget *, void *) { Gui_Open_Rom(NULL); }
-static void cb_close_rom(Fl_Widget *, void *) { Gui_Close_Rom(); }
-static void cb_quit(Fl_Widget *, void *) { Gui_Quit(); }
-static void cb_size(Fl_Widget *, void *v) { Gui_Set_Scale((int) (intptr_t) v); }
-static void cb_reset(Fl_Widget *, void *) { Gui_Hard_Reset(); }
-static void cb_pause(Fl_Widget *, void *) { Gui_Toggle_Pause(); }
+static void cb_cmd(Fl_Widget *, void *v) { Gui_Command((int) (intptr_t) v); }
+static void cb_recent(Fl_Widget *, void *v) { Gui_Open_Recent_Rom((int) (intptr_t) v); }
+static void cb_slot(Fl_Widget *, void *v) { Gui_Set_State_Slot((int) (intptr_t) v, false); }
+static void cb_save(Fl_Widget *, void *) { Gui_Save_State(-1); }
+static void cb_load(Fl_Widget *, void *) { Gui_Load_State(-1); }
+static void cb_size(Fl_Widget *, void *v) { Gui_Set_Scale((int) (intptr_t) v); Gui_Update_Menu(); }
+static void cb_rate(Fl_Widget *, void *v) { Gui_Set_Sound_Rate((int) (intptr_t) v); }
 static void cb_theme(Fl_Widget *, void *v) { Theme_Set_Dark(v != NULL); Gui_Update_Menu(); }
 static void cb_scheme(Fl_Widget *, void *v) { Theme_Set_Scheme((const char *) v); Gui_Update_Menu(); }
 
@@ -257,74 +258,115 @@ static void cb_about(Fl_Widget *, void *)
 		"(Oxy (c) 2011 Dmitrij K. \"kdiman\", Gleam (c) Michael Sweet, Colin Jones)");
 }
 
-static Fl_Menu_Item menu_items[] =
-{
-	{ "&File", 0, 0, 0, FL_SUBMENU },
-		{ "&Open ROM...", FL_CTRL + 'o', cb_open_rom },
-		{ "&Close ROM", FL_CTRL + 'c', cb_close_rom, 0, FL_MENU_DIVIDER },
-		{ "&Quit", FL_ALT + FL_F + 4, cb_quit },
-		{ 0 },
-	{ "&Graphics", 0, 0, 0, FL_SUBMENU },
-		{ "Window &Size", 0, 0, 0, FL_SUBMENU },
-			{ "&1x", 0, cb_size, (void *) 1, FL_MENU_RADIO },
-			{ "&2x", 0, cb_size, (void *) 2, FL_MENU_RADIO | FL_MENU_VALUE },
-			{ "&3x", 0, cb_size, (void *) 3, FL_MENU_RADIO },
-			{ "&4x", 0, cb_size, (void *) 4, FL_MENU_RADIO },
-			{ 0 },
-		{ 0 },
-	{ "&CPU", 0, 0, 0, FL_SUBMENU },
-		{ "&Hard Reset", FL_CTRL + FL_SHIFT + 'r', cb_reset },
-		{ "&Pause", FL_Escape, cb_pause, 0, FL_MENU_TOGGLE },
-		{ 0 },
-	{ "&Options", 0, 0, 0, FL_SUBMENU },
-		{ "&Theme", 0, 0, 0, FL_SUBMENU },
-			{ "&Light", 0, cb_theme, (void *) 0, FL_MENU_RADIO },
-			{ "&Dark", 0, cb_theme, (void *) 1, FL_MENU_RADIO | FL_MENU_VALUE },
-			{ 0 },
-		{ "Interface &Style", 0, 0, 0, FL_SUBMENU },
-			{ "Gleam", 0, cb_scheme, (void *) "gleam", FL_MENU_RADIO | FL_MENU_VALUE },
-			{ "GTK+", 0, cb_scheme, (void *) "gtk+", FL_MENU_RADIO },
-			{ "Plastic", 0, cb_scheme, (void *) "plastic", FL_MENU_RADIO },
-			{ "Oxy", 0, cb_scheme, (void *) "oxy", FL_MENU_RADIO },
-			{ "Classic FLTK", 0, cb_scheme, (void *) "none", FL_MENU_RADIO },
-			{ 0 },
-		{ 0 },
-	{ "&Help", 0, 0, 0, FL_SUBMENU },
-		{ "&About", 0, cb_about },
-		{ 0 },
-	{ 0 }
-};
+static Fl_Menu_Bar *menubar;
+static int window_scale = 2;
 
-static void set_item(const char *path, bool active, int checked = -1)
+// one item: label, hotkey name (or NULL), callback, data, flags
+static int item(const char *label, const char *hotkey, Fl_Callback *cb, intptr_t data, int flags = 0)
 {
-	Fl_Menu_Item *it = (Fl_Menu_Item *) menubar->find_item(path);
-	if (!it)
-		return;
-	if (active)
-		it->activate();
+	return menubar->add(label, hotkey ? Hotkeys_Shortcut(hotkey) : 0, cb, (void *) data, flags);
+}
+
+// a label for Fl_Menu_::add: '/', '\\' and a leading '_' are escaped with '\\'; '&' (the underlined
+// key of a label) is doubled
+static void menu_label(char *dst, const char *path, const char *text)
+{
+	strcpy(dst, path);
+	char *d = dst + strlen(dst);
+	for (; *text && d < dst + 900; text++)
+	{
+		if (*text == '/' || *text == '\\' || *text == '_')
+			*d++ = '\\';
+		else if (*text == '&')
+			*d++ = '&';
+		*d++ = *text;
+	}
+	*d = 0;
+}
+
+static void build_menu(void)
+{
+	char label[1024];
+	const int R = FL_MENU_RADIO, T = FL_MENU_TOGGLE, D = FL_MENU_DIVIDER, I = FL_MENU_INACTIVE;
+	int game = Game ? 0 : I;
+	menubar->clear();
+
+	item("&File/&Open ROM...", "OpenROMKey", cb_cmd, GUI_OPEN_ROM);
+	// the ROM history: the file names (as Gens.exe); archives ("file.zip|name") cannot be opened yet
+	int n = 0, last = -1;
+	for (int i = 0; i < MAX_RECENT_ROMS; i++)
+	{
+		if (!Recent_Rom[i][0])
+			continue;
+		const char *name = Recent_Rom[i];
+		const char *base = name;
+		for (const char *p = name; *p; p++)
+			if (*p == '/' || *p == '\\')
+				base = p + 1;
+		menu_label(label, "&File/ROM &History/", base);
+		last = item(label, i == 0 ? "OpenMostRecentROM" : NULL, cb_recent, i, strchr(name, '|') ? I : 0);
+		n++;
+	}
+	if (n)
+	{
+		menubar->mode(last, menubar->mode(last) | D);
+		item("&File/ROM &History/&Clear History", NULL, cb_cmd, GUI_CLEAR_ROM_HISTORY);
+	}
 	else
-		it->deactivate();
-	if (checked == 1)
-		it->set();
-	else if (checked == 0)
-		it->clear();
+		item("&File/ROM &History", NULL, NULL, 0, I);
+	item("&File/&Close ROM", "CloseROMKey", cb_cmd, GUI_CLOSE_ROM, game | D);
+	item("&File/&Save State", "LoadCurrentKey", cb_save, 0, game);
+	item("&File/&Load State", "SaveCurrentKey", cb_load, 0, game);
+	item("&File/Save State &As...", "SaveAsKey", cb_cmd, GUI_SAVE_STATE_AS, game);
+	item("&File/Load State &From...", "LoadFromKey", cb_cmd, GUI_LOAD_STATE_AS, game);
+	for (int i = 0; i < 10; i++)
+	{
+		char key[16];
+		sprintf(label, "&File/Change S&tate/&%d", i);
+		sprintf(key, "Set%dKey", i);
+		item(label, key, cb_slot, i, R | (Current_State == i ? FL_MENU_VALUE : 0) | (i == 9 ? D : 0));
+	}
+	item("&File/Change S&tate/&Previous", "SetPrevKey", cb_cmd, GUI_PREVIOUS_SLOT);
+	item("&File/Change S&tate/&Next", "SetNextKey", cb_cmd, GUI_NEXT_SLOT, D);
+	item("&File/&Quit", NULL, cb_cmd, GUI_QUIT);
+
+	for (int i = 1; i <= 4; i++)
+	{
+		sprintf(label, "&Graphics/Window &Size/&%dx", i);
+		item(label, NULL, cb_size, i, R | (window_scale == i ? FL_MENU_VALUE : 0));
+	}
+
+	item("&CPU/&Hard Reset", "ResetKey", cb_cmd, GUI_HARD_RESET, game);
+	item("&CPU/&Pause", "PauseKey0", cb_cmd, GUI_PAUSE, game | T | (Gui_Paused() ? FL_MENU_VALUE : 0));
+
+	item("&Sound/&Enable", NULL, cb_cmd, GUI_SOUND_ENABLE, T | (Sound_Enable ? FL_MENU_VALUE : 0) | D);
+	static const int rates[] = { 11025, 22050, 44100 };
+	for (int r : rates)
+	{
+		sprintf(label, "&Sound/&Rate/%d", r);
+		item(label, NULL, cb_rate, r, R | (Sound_Rate == r ? FL_MENU_VALUE : 0));
+	}
+	item("&Sound/&Stereo", NULL, cb_cmd, GUI_SOUND_STEREO, T | (Sound_Stereo ? FL_MENU_VALUE : 0));
+	item("&Sound/S&often Filter", NULL, cb_cmd, GUI_SOUND_SOFTEN, T | (Sound_Soften ? FL_MENU_VALUE : 0));
+
+	item("&Options/&Theme/&Light", NULL, cb_theme, 0, R | (!Theme_Dark() ? FL_MENU_VALUE : 0));
+	item("&Options/&Theme/&Dark", NULL, cb_theme, 1, R | (Theme_Dark() ? FL_MENU_VALUE : 0));
+	static const char *schemes[][2] = { { "Gleam", "gleam" }, { "GTK+", "gtk+" }, { "Plastic", "plastic" },
+		{ "Oxy", "oxy" }, { "Classic FLTK", "none" } };
+	for (auto &sc : schemes)
+	{
+		sprintf(label, "&Options/Interface &Style/%s", sc[0]);
+		menubar->add(label, 0, cb_scheme, (void *) sc[1], R | (!strcmp(sc[1], Theme_Scheme()) ? FL_MENU_VALUE : 0));
+	}
+
+	item("&Help/&About", NULL, cb_about, 0);
 }
 
 void Gui_Update_Menu(void)
 {
 	if (!menubar)
 		return;
-	set_item("&File/&Close ROM", Game != NULL);
-	set_item("&CPU/&Hard Reset", Game != NULL);
-	set_item("&CPU/&Pause", Game != NULL, Gui_Paused() ? 1 : 0);
-	static const char *sizes[] = { "&Graphics/Window &Size/&1x", "&Graphics/Window &Size/&2x",
-		"&Graphics/Window &Size/&3x", "&Graphics/Window &Size/&4x" };
-	for (int i = 0; i < 4; i++)
-		set_item(sizes[i], true, window_scale == i + 1);
-	set_item("&Options/&Theme/&Light", true, !Theme_Dark());
-	set_item("&Options/&Theme/&Dark", true, Theme_Dark());
-	for (const Fl_Menu_Item *it = menubar->find_item("&Options/Interface &Style") + 1; it->label(); it++)
-		((Fl_Menu_Item *) it)->flags = (it->flags & ~FL_MENU_VALUE) | (!strcmp((const char *) it->user_data(), Theme_Scheme()) ? FL_MENU_VALUE : 0);
+	build_menu();
 	menubar->redraw();
 }
 
@@ -343,7 +385,7 @@ public:
 		if (e == FL_FOCUS || e == FL_UNFOCUS)
 			return 1;
 		if (e == FL_KEYDOWN || e == FL_KEYUP)
-			return 0;
+			return Hotkeys_Handle(e);	// the rest goes on to the menu as shortcuts
 		int used = Fl_Double_Window::handle(e);
 		if (e == FL_SHORTCUT && !used && Fl::event_key() == FL_Escape)
 			return 1;	// FLTK closes a window on Escape: here it is a key of the emulator
@@ -351,7 +393,7 @@ public:
 	}
 };
 
-static void window_close(Fl_Widget *, void *) { Gui_Quit(); }
+static void window_close(Fl_Widget *, void *) { Gui_Command(GUI_QUIT); }
 
 void Gui_Create_Window(int scale)
 {
@@ -360,13 +402,12 @@ void Gui_Create_Window(int scale)
 	main_win = new Gens_Window(W, H + MENU_H, GENS_NAME " - Idle");
 	main_win->callback(window_close);
 	menubar = new Fl_Menu_Bar(0, 0, W, MENU_H);
-	menubar->menu(menu_items);
 	menubar->box(FL_FLAT_BOX);
 	screen = new Gens_Screen(0, MENU_H, W, H);
 	main_win->resizable(screen);
 	main_win->size_range(SCREEN_W / 2, SCREEN_H / 2 + MENU_H);
 	main_win->end();
-	Gui_Update_Menu();
+	Gui_Update_Menu();	// builds the menu
 }
 
 void Gui_Show_Window(int argc, char **argv)
@@ -377,6 +418,12 @@ void Gui_Show_Window(int argc, char **argv)
 }
 
 bool Gui_Window_Shown(void) { return main_win && main_win->shown(); }
+
+bool Gui_Window_Active(void)
+{
+	Fl_Widget *f = Fl::focus();
+	return main_win && main_win->shown() && f && (f == main_win || f->top_window() == main_win);
+}
 
 void Gui_Set_Scale(int scale)
 {

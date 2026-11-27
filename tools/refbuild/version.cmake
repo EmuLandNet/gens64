@@ -21,6 +21,8 @@ endif()
 # revision is in Help > About (GENS64_REV) and in GENS64_TAG
 if(ARCH STREQUAL "x64")
   set(title_arch "x86-64")
+elseif(ARCH STREQUAL "linux")	# linux.cmake: the 64-bit Linux build
+  set(title_arch "x86-64 Linux")
 else()
   set(title_arch "x86")
 endif()

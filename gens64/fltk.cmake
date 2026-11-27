@@ -2,7 +2,7 @@
 # Windows (docs/architecture.md). Included at the end of CMakeLists.txt (Windows) and linux.cmake.
 # FLTK 1.4.4 comes with the sources (third_party/fltk-1.4.4) and is linked statically.
 if(WIN32 AND NOT GENS_WIN64)
-  set(gens_fltk_default OFF)	# the 32-bit reference build: Gens.exe only
+  set(gens_fltk_default OFF)	# the 32-bit reference build: Gens.exe only (-DGENS64_FLTK=ON for gens-fltk)
 else()
   set(gens_fltk_default ON)
 endif()
@@ -22,6 +22,17 @@ endforeach()
 set(FLTK_BACKEND_X11 ON CACHE BOOL "gens64: fltk.cmake" FORCE)
 add_subdirectory(${FLTK_DIR_SRC} ${CMAKE_BINARY_DIR}/fltk EXCLUDE_FROM_ALL)
 
+# SDL3: the sound output, the gamepads and the timers (no window: FLTK has them), static
+set(SDL_DIR_SRC ${PROJECT_SOURCE_DIR}/third_party/SDL-3.4.20)
+foreach(o SDL_SHARED SDL_TEST_LIBRARY SDL_TESTS SDL_EXAMPLES SDL_INSTALL SDL_UNINSTALL SDL_VIDEO SDL_GPU
+          SDL_RENDER SDL_CAMERA SDL_DIALOG SDL_TRAY SDL_POWER SDL_DISKAUDIO SDL_LIBURING SDL_IBUS)
+  set(${o} OFF CACHE BOOL "gens64: fltk.cmake" FORCE)
+endforeach()
+foreach(o SDL_STATIC SDL_AUDIO SDL_JOYSTICK SDL_HAPTIC SDL_HIDAPI SDL_SENSOR SDL_UNIX_CONSOLE_BUILD)
+  set(${o} ON CACHE BOOL "gens64: fltk.cmake" FORCE)
+endforeach()
+add_subdirectory(${SDL_DIR_SRC} ${CMAKE_BINARY_DIR}/sdl3 EXCLUDE_FROM_ALL)
+
 # the dark theme: the boxes of the Gleam, GTK+, Plastic and Oxy schemes with a variable shine colour,
 # generated from FLTK's own sources (tools/fltk/gen_dark_boxes.py)
 set(GENS_DARK_BOXES ${GEN}/fltk_dark_boxes.cpp)
@@ -32,7 +43,8 @@ add_custom_command(OUTPUT ${GENS_DARK_BOXES}
   COMMENT "FLTK boxes of the dark theme" VERBATIM)
 
 set(GENS_FLTK_SOURCES src/fltk/fltk_main.cpp src/fltk/fltk_window.cpp src/fltk/fltk_host.cpp
-  src/fltk/fltk_theme.cpp src/fltk/fltk_config.cpp ${GENS_DARK_BOXES} ${GENS_HOSTLIB_SOURCES})
+  src/fltk/fltk_theme.cpp src/fltk/fltk_config.cpp src/fltk/fltk_sound.cpp src/fltk/fltk_hotkeys.cpp
+  ${GENS_DARK_BOXES} ${GENS_HOSTLIB_SOURCES})
 if(WIN32)
   add_executable(gens-fltk WIN32 ${GENS_FLTK_SOURCES})
   gens64_compile_options(gens-fltk)
@@ -43,14 +55,14 @@ if(WIN32)
   foreach(d ${dirs})
     target_compile_options(gens-fltk PRIVATE "SHELL:-iquote ${d}")
   endforeach()
-  target_link_libraries(gens-fltk PRIVATE gens_core ${GENS_IMAGE_LIBS} fltk::fltk winmm dwmapi)
+  target_link_libraries(gens-fltk PRIVATE gens_core ${GENS_IMAGE_LIBS} fltk::fltk SDL3::SDL3-static winmm dwmapi)
   target_link_options(gens-fltk PRIVATE -static -static-libgcc -static-libstdc++ -Wl,--stack,8388608)
 else()
   add_executable(gens-fltk ${GENS_FLTK_SOURCES})
   gens64_linux_options(gens-fltk)
-  target_link_libraries(gens-fltk PRIVATE gens_core gens_zlib fltk::fltk Threads::Threads)
+  target_link_libraries(gens-fltk PRIVATE gens_core gens_zlib fltk::fltk SDL3::SDL3-static Threads::Threads)
 endif()
 target_include_directories(gens-fltk PRIVATE ${R}/src/fltk ${R}/src/hostlib)
 set_target_properties(gens-fltk PROPERTIES RUNTIME_OUTPUT_DIRECTORY ${PROJECT_BINARY_DIR})
 # FLTK's sources: C++ of today, without the force-included compatibility header of the old code
-set_source_files_properties(${GENS_DARK_BOXES} src/fltk/fltk_theme.cpp PROPERTIES COMPILE_OPTIONS "-std=gnu++17")
+set_source_files_properties(${GENS_DARK_BOXES} src/fltk/fltk_theme.cpp src/fltk/fltk_sound.cpp PROPERTIES COMPILE_OPTIONS "-std=gnu++17")

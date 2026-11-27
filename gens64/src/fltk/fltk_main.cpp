@@ -4,14 +4,16 @@
 //
 //   gens-fltk [rom]
 //
-// The emulation runs in the main thread, as in Gens.exe: the events of FLTK, one frame, the picture,
-// the wait for the time of the next frame. Stage 1: no sound output (the frames are timed by the clock),
-// the settings of the emulation are read from gens.cfg in the current folder and not saved yet.
+// The emulation runs in the main thread, as in Gens.exe: the events of FLTK, one frame, the picture and
+// the sound, the wait for the next frame: until the sound queue (fltk_sound.cpp) is short enough, or by
+// the clock when the sound is off. gens.cfg is in the current folder (as Gens.exe); gens-fltk writes
+// only its own keys into it when it quits (fltk_config.cpp).
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #ifdef _WIN32
 #include <windows.h>
+#include <mmsystem.h>
 #include <direct.h>
 #define getcwd _getcwd
 #define PATH_SEP "\\"
@@ -49,6 +51,7 @@
 #include "sound_core.h"
 #include "core_host.h"
 #include "core_state.h"
+#include "core_config.h"
 
 
 static bool running = true;
@@ -93,6 +96,8 @@ int Gui_Open_Rom(const char *name)
 // ID_FILES_CLOSEROM (G_main.cpp)
 void Gui_Close_Rom(void)
 {
+	if (!Game)
+		return;
 	if (MainMovie.File)
 		CloseMovieFile(&MainMovie);
 	Debug = 0;
@@ -100,6 +105,7 @@ void Gui_Close_Rom(void)
 	Core_Release_Temp_Files("rom", NULL);
 	Core_Release_Temp_Files("bios", NULL);
 	Paused = 0;
+	Sound_Out_Clear();
 	Gui_Update_Menu();
 	Gui_Redraw_Screen();
 }
@@ -136,33 +142,207 @@ void Gui_Hard_Reset(void)
 	Core_Lua_Event(0);	// LUACALL_ONSTART: no Lua yet
 }
 
-void Gui_Toggle_Pause(void)
+// ID_EMULATION_PAUSED (G_main.cpp)
+static void toggle_pause(void)
 {
 	if (!Game)
 		return;
-	Paused = !Paused;
 	if (Paused)
+	{
+		Paused = 0;
+		Core_Info_L("Emulation resumed", "Emulation resumed");
+	}
+	else
+	{
+		Paused = 1;
+		Core_Info_L("Emulation paused", "Emulation paused");
 		Core_Pause_Screen();
+		Sound_Out_Clear();
+	}
 	Gui_Update_Menu();
 }
 
 bool Gui_Paused(void) { return Paused != 0; }
 
-void Gui_Quit(void) { running = false; }
+static bool fast_forward_toggle;	// Shift+Tab (TurboToggle)
+bool Gui_Fast_Forward_Toggled(void) { return fast_forward_toggle; }
+
+// ---- savestates (G_main.cpp: Set_Current_State, ID_FILES_SAVESTATE / LOADSTATE ...) ----
+
+void Gui_Set_State_Slot(int slot, bool message)
+{
+	Current_State = slot;
+	if (message)
+	{
+		char text[64];
+		FILE *f = Get_State_File();
+		if (f)
+		{
+			fclose(f);
+			sprintf(text, "SLOT %d [OCCUPIED]", Current_State);
+		}
+		else
+			sprintf(text, "SLOT %d [EMPTY]", Current_State);
+		Core_Info(text);
+	}
+	Gui_Update_Menu();
+}
+
+void Gui_Save_State(int slot)
+{
+	if (!Game)
+		return;
+	if (slot >= 0)
+		Current_State = slot;	// Set_Current_State(.., false, false)
+	char name[1024] = { 0 };
+	Get_State_File_Name(name);
+	Save_State(name);
+	Gui_Update_Menu();
+}
+
+void Gui_Load_State(int slot)
+{
+	if (!Game)
+		return;
+	if (slot >= 0)
+		Current_State = slot;
+	char name[1024] = { 0 };
+	Get_State_File_Name(name);
+	Load_State(name);
+	Gui_Update_Menu();
+	Gui_Redraw_Screen();
+}
+
+static void state_as(bool save)
+{
+	if (!Game)
+		return;
+	Fl_Native_File_Chooser fc;
+	fc.title(save ? "Save state" : "Load state");
+	fc.type(save ? Fl_Native_File_Chooser::BROWSE_SAVE_FILE : Fl_Native_File_Chooser::BROWSE_FILE);
+	fc.filter("State Files\t*.{gs0,gs1,gs2,gs3,gs4,gs5,gs6,gs7,gs8,gs9,gst}\nAll Files\t*");
+	if (save)
+		fc.options(Fl_Native_File_Chooser::SAVEAS_CONFIRM);
+	if (State_Dir[0])
+		fc.directory(State_Dir);
+	Sound_Out_Clear();
+	if (fc.show() != 0)
+		return;
+	char name[1024];
+	strncpy(name, fc.filename(), sizeof(name) - 1);
+	name[sizeof(name) - 1] = 0;
+	if (save)
+		Save_State(name);
+	else
+	{
+		Load_State(name);
+		Gui_Redraw_Screen();
+	}
+}
+
+// ---- sound (G_main.cpp: Change_Sample_Rate, Change_Sound_Stereo, Change_Sound_Soften) ----
+
+void Gui_Set_Sound_Rate(int rate)
+{
+	Sound_Rate = rate;
+	char text[64];
+	sprintf(text, "Sound rate set to %d", rate);
+	Core_Info(text);
+	if (Sound_Enable)
+	{
+		unsigned char Reg_1[0x200];
+		PSG_Save_State();
+		YM2612_Save(Reg_1);
+		Sound_Out_Close();
+		Sound_Enable = 0;
+		YM2612_Init((CPU_Mode ? CLOCK_PAL : CLOCK_NTSC) / 7, Sound_Rate, YM2612_Improv);
+		PSG_Init((CPU_Mode ? CLOCK_PAL : CLOCK_NTSC) / 15, Sound_Rate);
+		if (SegaCD_Started)
+			Set_Rate_PCM(Sound_Rate);
+		YM2612_Restore(Reg_1);
+		PSG_Restore_State();
+		Sound_Set_Tables();	// Init_Sound
+		if (!Sound_Out_Open())
+			fprintf(stderr, "gens-fltk: no sound output: %s\n", Sound_Out_Error());
+		Sound_Enable = 1;
+	}
+	Gui_Update_Menu();
+}
+
+static void sound_stereo(void)
+{
+	Sound_Stereo = !Sound_Stereo;
+	Core_Info_L(Sound_Stereo ? "Stereo sound" : "Mono sound", Sound_Stereo ? "Stereo sound" : "Mono sound");
+	if (Sound_Enable && Sound_Out_Active())
+		Sound_Out_Open();	// the output with the new number of channels (the chips do not change)
+	Gui_Update_Menu();
+}
+
+static void sound_soften(void)
+{
+	Sound_Soften = !Sound_Soften;
+	Core_Info(Sound_Soften ? "Sound Softening Filter Enabled" : "Sound Softening Filter Disabled");
+	Gui_Update_Menu();
+}
+
+// ---- ROM history ----
+
+void Gui_Open_Recent_Rom(int n)
+{
+	if (n < 0 || n >= MAX_RECENT_ROMS || !Recent_Rom[n][0])
+		return;
+	char name[1024];
+	strcpy(name, Recent_Rom[n]);	// Pre_Load_Rom reorders the list
+	Gui_Open_Rom(name);
+}
+
+void Gui_Command(int command)
+{
+	switch (command)
+	{
+	case GUI_OPEN_ROM: Gui_Open_Rom(NULL); break;
+	case GUI_CLOSE_ROM: Gui_Close_Rom(); break;
+	case GUI_OPEN_RECENT_ROM: Gui_Open_Recent_Rom(0); break;
+	case GUI_CLEAR_ROM_HISTORY:
+		for (int i = 0; i < MAX_RECENT_ROMS; i++)
+			Recent_Rom[i][0] = 0;
+		Gui_Update_Menu();
+		break;
+	case GUI_QUIT: running = false; break;
+	case GUI_HARD_RESET: Gui_Hard_Reset(); break;
+	case GUI_PAUSE: toggle_pause(); break;
+	case GUI_TOGGLE_FAST_FORWARD: fast_forward_toggle = !fast_forward_toggle; break;
+	case GUI_SAVE_STATE_AS: state_as(true); break;
+	case GUI_LOAD_STATE_AS: state_as(false); break;
+	case GUI_NEXT_SLOT: Gui_Set_State_Slot((Current_State + 1) % 10, true); break;
+	case GUI_PREVIOUS_SLOT: Gui_Set_State_Slot((Current_State + 9) % 10, true); break;
+	case GUI_SOUND_ENABLE: Core_Change_Sound(); Gui_Update_Menu(); break;
+	case GUI_SOUND_STEREO: sound_stereo(); break;
+	case GUI_SOUND_SOFTEN: sound_soften(); break;
+	}
+}
 
 // ---------------------------------------------------------------------------------------------------
 // starting
 
 // the paths of gens.cfg are written for Windows (".\\", "C:\\..."): on other systems the backslashes
-// become slashes, so the files land where Gens.exe would put them
-static void unix_path(char *p)
+// become slashes, so the files land where Gens.exe would put them; a path on a drive of Windows ("G:\\...",
+// a gens.cfg brought from Windows) becomes the default: the current folder for a folder, none for a file
+static void unix_path(char *p, bool dir)
 {
 #ifndef _WIN32
+	if (((p[0] >= 'A' && p[0] <= 'Z') || (p[0] >= 'a' && p[0] <= 'z')) && p[1] == ':')
+	{
+		strcpy(p, dir ? "./" : "");
+		return;
+	}
 	for (; *p; p++)
 		if (*p == '\\')
 			*p = '/';
 #endif
 }
+
+static char cfg_name[1100];
 
 static void init_core(void)
 {
@@ -207,14 +387,19 @@ static void init_core(void)
 	PSG_Init(CLOCK_NTSC / 15, Sound_Rate);
 	PWM_Init();
 
-	char cfgname[1100];
-	sprintf(cfgname, "%sgens.cfg", Gens_Path);
-	Load_Config_Core(cfgname);
-	char *paths[] = { Rom_Dir, State_Dir, SRAM_Dir, BRAM_Dir, Movie_Dir, Genesis_Bios, US_CD_Bios, EU_CD_Bios,
-		JA_CD_Bios, _32X_Genesis_Bios, _32X_Master_Bios, _32X_Slave_Bios };
-	for (char *p : paths)
-		unix_path(p);
-	Load_Config_Gui(cfgname);	// the colours of the picture, the look of the interface
+	sprintf(cfg_name, "%sgens.cfg", Gens_Path);
+	// the sound output first: Load_Config_Core turns the sound on (Core_Change_Sound) with them
+	Ini_Load(cfg_name);
+	Sound_Stereo = Ini_Get_Int("Sound", "Stereo", 1);
+	Load_Config_Core(cfg_name);
+	char *dirs[] = { Rom_Dir, State_Dir, SRAM_Dir, BRAM_Dir, Movie_Dir };
+	char *files[] = { Genesis_Bios, US_CD_Bios, EU_CD_Bios, JA_CD_Bios, _32X_Genesis_Bios, _32X_Master_Bios,
+		_32X_Slave_Bios };
+	for (char *p : dirs)
+		unix_path(p, true);
+	for (char *p : files)
+		unix_path(p, false);
+	Load_Config_Gui(cfg_name);	// the colours of the picture, sound output, slot, ROM history, hotkeys, look
 
 	Init_CD_Driver();
 	Init_Tab();
@@ -241,30 +426,116 @@ static double now_s(void)
 #endif
 }
 
+// the frame advance key (Check_Skip_Key of G_dinput.cpp): a press, then held: again after 0.3 s, then
+// every Frame Advance Delay Factor * 5 ms. The first press while running only pauses.
+static bool frame_advance_due(void)
+{
+	static bool pressed;
+	static double first, last;
+	bool held = Game && Gui_Window_Active() && Hotkeys_Held(HOTKEY_FRAME_ADVANCE);
+	if (!held)
+	{
+		pressed = false;
+		return false;
+	}
+	double t = now_s();
+	if (!pressed)
+	{
+		pressed = true;
+		first = last = t;
+		return true;
+	}
+	if (t - first >= 0.3 && t - last >= Frame_Advance_Delay * 0.005)
+	{
+		last = t;
+		return true;
+	}
+	return false;
+}
+
 int main(int argc, char **argv)
 {
+#ifdef _WIN32
+	timeBeginPeriod(1);	// the waits of 1 ms below (Fl::wait): the timer of Windows ticks every 15.6 ms otherwise
+#endif
 	init_core();
 	Gui_Create_Window(Gui_Window_Scale);
 	Gui_Show_Window(1, argv);	// FLTK's own options (-display, -geometry, ...) are not taken
+	if (Sound_Enable && !Sound_Out_Active())
+		Gui_Info("No sound output", 4000, true);
 	if (argc > 1)
 		Gui_Open_Rom(argv[1]);
 
 	double next = now_s();
+	int skipped = 0;	// fast forward: frames since the last one drawn
 	while (running && Gui_Window_Shown())
 	{
-		if (!Game || Paused)
+		if (!Game)
 		{
 			Fl::wait();	// nothing to emulate: sleep until an event
-			next = now_s();
 			continue;
 		}
 		Fl::check();	// the events (menu, keys) before the frame
-		if (!running || !Game || Paused)
+		if (!running || !Game)
 			continue;
-		Core_Emulate_Frame(1);
-		Gui_Redraw_Screen();
 
-		// the time of the next frame: 60 Hz NTSC, 50 Hz PAL (CPU_Mode); events are handled while waiting
+		if (frame_advance_due())
+		{
+			if (Paused)
+			{
+				// Update_Emulation_One: one frame, drawn, with its sound
+				Core_Emulate_Frame(1);
+				Sound_Out_Frame(Sound_Out_Active());
+				Gui_Redraw_Screen();
+			}
+			else
+			{
+				Paused = 1;
+				Sound_Out_Clear();
+				Gui_Update_Menu();
+			}
+		}
+		if (Paused)
+		{
+			Fl::wait(0.005);	// polls the frame advance key while it is held
+			next = now_s();
+			continue;
+		}
+
+		bool fast = fast_forward_toggle || (Gui_Window_Active() && Hotkeys_Held(HOTKEY_FAST_FORWARD));
+		if (fast)
+		{
+			// TurboMode of Gens.exe: no waiting, one frame of 9 drawn, no sound
+			bool draw = ++skipped > 8;
+			if (draw)
+				skipped = 0;
+			Core_Emulate_Frame(draw ? 1 : 0);
+			Sound_Out_Frame(false);
+			Sound_Out_Clear();
+			if (draw)
+				Gui_Redraw_Screen();
+			next = now_s();
+			continue;
+		}
+
+		if (Sound_Out_Active())
+		{
+			// the sound card sets the speed: emulate when less than 3 frames of sound wait in the queue
+			while (running && !Paused && Sound_Out_Queued_Frames() > 3.0)
+				Fl::wait(0.001);
+			if (!running || Paused || !Game)
+				continue;
+			Core_Emulate_Frame(1);
+			Sound_Out_Frame(true);
+			Gui_Redraw_Screen();
+			next = now_s();
+			continue;
+		}
+
+		Core_Emulate_Frame(1);
+		Sound_Out_Frame(false);
+		Gui_Redraw_Screen();
+		// no sound output: the clock (60 Hz NTSC, 50 Hz PAL); events are handled while waiting
 		next += CPU_Mode ? 1.0 / 50 : 1.0 / 60;
 		double t = now_s();
 		if (t - next > 0.1)
@@ -273,7 +544,12 @@ int main(int argc, char **argv)
 			Fl::wait(next - t);
 	}
 
+	Save_Config_Gui(cfg_name);
 	if (Game)
 		Free_Rom(Game);	// writes the SRAM / BRAM of the game, as when closing it
+	Sound_Out_Close();
+#ifdef _WIN32
+	timeEndPeriod(1);
+#endif
 	return 0;
 }

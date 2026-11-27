@@ -1,7 +1,6 @@
-// gens64: what gens-fltk gives the emulation core through core_host.h. Stage 1 of the interface
-// (docs/architecture.md): messages, questions and the window title; the picture; the keyboard. No sound
-// output yet: the sound chips run as with the output (as in gens-movietest), so the emulation and the
-// movies are the same. The tools of Gens.exe (Lua, RAM search, dumps, tracer) are not here yet.
+// gens64: what gens-fltk gives the emulation core through core_host.h (docs/architecture.md): messages,
+// questions and the window title; the picture; the keyboard; the sound output (fltk_sound.cpp). The tools
+// of Gens.exe (Lua, RAM search, dumps, tracer) are not here yet.
 // Threads and time, files without archives and the missing CD drive: src/hostlib.
 #include <stdio.h>
 #include <stdlib.h>
@@ -64,6 +63,8 @@ extern "C" void Core_Show_Screen(void) { Gui_Redraw_Screen(); }
 // Pause_Screen of Gens.exe (G_ddraw.cpp), the 32-bit part: the picture in gray and blue while paused
 extern "C" void Core_Pause_Screen(void)
 {
+	if (Disable_Blue_Screen)	// [Options] Disable Blue Screen (on by default)
+		return;
 	for (int offset = 0; offset < 336 * 240; offset++)
 	{
 		int r = (MD_Screen32[offset] & 0xFF0000) >> 16;
@@ -108,27 +109,42 @@ extern "C" void Core_Exit(int code)
 	exit(code);
 }
 
-// ---- sound: no output yet; the chips run as when it is on (Change_Sound of G_main.cpp) ----
+// ---- sound (fltk_sound.cpp) ----
 
-extern "C" void Core_Sound_Restart(void) { Sound_Set_Tables(); }	// Init_Sound without the output
+// End_Sound / Init_Sound / Play_Sound when a system starts (Gens.cpp)
+extern "C" void Core_Sound_Restart(void)
+{
+	Sound_Set_Tables();	// Init_Sound: Seg_Length and the tables for Sound_Rate and CPU_Mode
+	if (Sound_Enable && !Sound_Out_Open())
+		fprintf(stderr, "gens-fltk: no sound output: %s\n", Sound_Out_Error());
+}
+
+// Change_Sound (G_main.cpp). One difference: without a sound device the chips stay on (silent, as
+// gens-movietest) instead of off, so the emulation is the same with and without a sound card.
 extern "C" int Core_Change_Sound(void)
 {
 	if (Sound_Enable)
 	{
+		Sound_Out_Close();
 		Sound_Enable = 0;
-		YM2612_Enable = PSG_Enable = DAC_Enable = PWM_Enable = CDDA_Enable = 0;	// not PCM_Enable
+		YM2612_Enable = PSG_Enable = DAC_Enable = PWM_Enable = CDDA_Enable = 0;	// not PCM_Enable (as Gens.exe)
+		Core_Info_L("Sound Disabled", "Sound Disabled");
 	}
 	else
 	{
 		Sound_Set_Tables();	// Init_Sound
+		if (!Sound_Out_Open())
+			fprintf(stderr, "gens-fltk: no sound output: %s\n", Sound_Out_Error());
 		Sound_Enable = 1;
 		Z80_State |= 1;		// Change_Z80
 		YM2612_Enable = PSG_Enable = DAC_Enable = PCM_Enable = PWM_Enable = CDDA_Enable = 1;
+		Core_Info_L("Sound Enabled", "Sound Enabled");
 	}
+	Gui_Update_Menu();
 	return 1;
 }
-extern "C" void Core_Sound_Clear(void) {}
-extern "C" void Core_Sound_Frame_Done(void) {}
+extern "C" void Core_Sound_Clear(void) { Sound_Out_Clear(); }
+extern "C" void Core_Sound_Frame_Done(void) {}	// the WAV / AVI dumps: not yet
 
 // ---- not yet: dumps, netplay, the tools ----
 extern "C" void Core_Dumps_Stop(void) {}
