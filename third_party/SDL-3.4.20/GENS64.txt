@@ -1,0 +1,9 @@
+SDL 3.4.20 (release-3.4.20, f00dc919ca35b9756316e86c4777392de442f9b2), https://libsdl.org
+zlib license (LICENSE.txt). Used by gens-fltk (gens64/fltk.cmake) for the sound output, the gamepads and
+the timers only: built as a static library without the video, render, GPU, camera, dialog and tray
+subsystems. The Linux sound backends (ALSA, PulseAudio, PipeWire, JACK, sndio) are loaded at run time;
+building them needs their headers (libasound2-dev, libpulse-dev, libpipewire-0.3-dev, ...).
+
+Taken as it is, without the folders a build of the library does not need: test, examples, docs,
+android-project, VisualC, VisualC-GDK, Xcode, .github, and the notes for AI coding tools (AGENTS.md,
+CLAUDE.md).
