@@ -42,7 +42,7 @@ def load_manifest():
     return tests
 
 
-NATIVE = False  # --exe is a native program (gens-movietest built for Linux): unix paths, no Wine
+NATIVE = False  # --exe is a native program (gens-movietest or gens-fltk built for Linux): unix paths, no Wine
 
 
 def winpath(p):
@@ -137,10 +137,11 @@ def run_one_inner(t, args):
     rundir = os.path.join(os.path.abspath(args.workdir), t['name'])
     shutil.rmtree(rundir, ignore_errors=True)
     os.makedirs(rundir)
-    if NATIVE:  # gens-movietest for Linux: gens.cfg in the current folder (names are case-sensitive)
-        shutil.copy(args.exe, os.path.join(rundir, 'gens-movietest'))
+    if NATIVE:  # gens-movietest or gens-fltk for Linux: gens.cfg in the current folder (names are case-sensitive)
+        exe = os.path.basename(args.exe)
+        shutil.copy(args.exe, os.path.join(rundir, exe))
         make_cfg(os.path.join(rundir, 'gens.cfg'), args, t)
-        cmd = ['./gens-movietest', '-rom', winpath(rom), '-play', winpath(movie), '-batch', '-hashlog', 'hash.txt']
+        cmd = ['./' + exe, '-rom', winpath(rom), '-play', winpath(movie), '-batch', '-hashlog', 'hash.txt']
     else:
         shutil.copy(args.exe, os.path.join(rundir, 'Gens.exe'))
         make_cfg(os.path.join(rundir, 'Gens.cfg'), args, t)
@@ -150,7 +151,8 @@ def run_one_inner(t, args):
     maxf = t['max'] or args.max_frames
     if maxf:
         cmd += ['-stopframe', str(maxf)]  # note: frame numbers of state movies start mid-way
-    if not NATIVE and not os.environ.get('DISPLAY') and shutil.which('xvfb-run'):
+    needs_x = not NATIVE or 'fltk' in os.path.basename(args.exe)  # Gens.exe under Wine, gens-fltk: a window
+    if needs_x and not os.environ.get('DISPLAY') and shutil.which('xvfb-run'):
         cmd = ['xvfb-run', '-a'] + cmd
     env = dict(os.environ, WINEDEBUG='-all')
     nframes = movie_frames(movie)

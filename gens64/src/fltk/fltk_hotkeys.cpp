@@ -1,6 +1,6 @@
 // gens64: the hotkeys of gens-fltk: the commands of Gens.exe with its default keys (s_inputButtons of
 // G_dinput.cpp) and its names in gens.cfg ([Input], "<joypad>,<modifiers>,<virtual key>": the keys set in
-// Gens.exe work here too). Stage 2 of the interface: the commands of the emulation and the savestates;
+// Gens.exe work here too). The commands of the emulation, the savestates and the movies;
 // the key settings dialog comes with the settings (stage 5). Keys of joypads (the first number) later.
 #include <stdio.h>
 #include <stdlib.h>
@@ -64,6 +64,26 @@ static Hotkey hotkeys[] =
 	{ "QuickSaveKey", HK_NONE, 0, slot_save, -1 },
 	{ "LoadFromKey", HK_SHIFT, 0x77, cmd, GUI_LOAD_STATE_AS },	// Shift+F8
 	{ "SaveAsKey", HK_SHIFT, 0x74, cmd, GUI_SAVE_STATE_AS },	// Shift+F5
+	// the movies
+	{ "OpenMostRecentMovie", HK_NONE, 0, cmd, GUI_OPEN_RECENT_MOVIE },
+	{ "PlayMovieKey", HK_NONE, 0, cmd, GUI_PLAY_MOVIE },
+	{ "RecordMovieKey", HK_NONE, 0, cmd, GUI_RECORD_MOVIE },
+	{ "WatchFromBeginningKey", HK_NONE, 0, cmd, GUI_WATCH_FROM_BEGINNING },
+	{ "Resume RecordMovieKey", HK_NONE, 0, cmd, GUI_RESUME_RECORD },
+	{ "StopMovieKey", HK_NONE, 0, cmd, GUI_STOP_MOVIE },
+	{ "ToggleReadOnlyKey", HK_CTRL, 'T', cmd, GUI_TOGGLE_READ_ONLY },
+	{ "LagResetKey", HK_CTRL, 'R', cmd, GUI_LAG_RESET },
+	{ "ShowInputKey", HK_NONE, 0xBC, cmd, GUI_SHOW_INPUT },			// VK_OEM_COMMA
+	{ "ShowFrameAndLagCounterKey", HK_NONE, 0xBE, cmd, GUI_SHOW_FRAME_LAG_COUNTER },	// VK_OEM_PERIOD
+	{ "ToggleCounterTimeUnitKey", HK_NONE, 0, cmd, GUI_TOGGLE_TIME_UNIT },
+	{ "ShowFrameCounterKey", HK_NONE, 0, cmd, GUI_SHOW_FRAME_COUNTER },
+	{ "ShowLagCounterKey", HK_NONE, 0, cmd, GUI_SHOW_LAG_COUNTER },
+	{ "AllTracksKey", HK_CTRL | HK_SHIFT, '0', cmd, GUI_TRACK_ALL },
+	{ "Track1Key", HK_CTRL | HK_SHIFT, '1', cmd, GUI_TRACK_1 },
+	{ "Track2Key", HK_CTRL | HK_SHIFT, '2', cmd, GUI_TRACK_2 },
+	{ "Track3Key", HK_CTRL | HK_SHIFT, '3', cmd, GUI_TRACK_3 },
+	{ "PrevTrackKey", HK_SHIFT, 0xBC, cmd, GUI_PREV_TRACK },		// Shift+,
+	{ "NextTrackKey", HK_SHIFT, 0xBE, cmd, GUI_NEXT_TRACK },		// Shift+.
 };
 static const int NUM_HOTKEYS = sizeof(hotkeys) / sizeof(hotkeys[0]);
 

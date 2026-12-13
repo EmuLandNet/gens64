@@ -15,6 +15,13 @@ enum Gui_Commands
 	GUI_HARD_RESET, GUI_PAUSE, GUI_TOGGLE_FAST_FORWARD,
 	GUI_SAVE_STATE_AS, GUI_LOAD_STATE_AS, GUI_NEXT_SLOT, GUI_PREVIOUS_SLOT,
 	GUI_SOUND_ENABLE, GUI_SOUND_STEREO, GUI_SOUND_SOFTEN,
+	// the movies (fltk_movie.cpp: Gui_Movie_Command)
+	GUI_MOVIE_FIRST = 100,
+	GUI_PLAY_MOVIE = GUI_MOVIE_FIRST, GUI_RECORD_MOVIE, GUI_RESUME_RECORD, GUI_STOP_MOVIE,
+	GUI_WATCH_FROM_BEGINNING, GUI_TOGGLE_READ_ONLY, GUI_LAG_RESET, GUI_TRACK_ALL, GUI_TRACK_1, GUI_TRACK_2,
+	GUI_TRACK_3, GUI_PREV_TRACK, GUI_NEXT_TRACK, GUI_SHOW_FRAME_LAG_COUNTER, GUI_TOGGLE_TIME_UNIT,
+	GUI_SHOW_FRAME_COUNTER, GUI_SHOW_LAG_COUNTER, GUI_SHOW_INPUT, GUI_OPEN_RECENT_MOVIE,
+	GUI_MOVIE_LAST = GUI_OPEN_RECENT_MOVIE,
 };
 void Gui_Command(int command);
 extern int Current_State;		// the savestate slot (save.cpp)
@@ -26,6 +33,18 @@ void Gui_Set_State_Slot(int slot, bool message);
 void Gui_Set_Sound_Rate(int rate);	// 11025, 22050, 44100 (Change_Sample_Rate)
 bool Gui_Paused(void);
 bool Gui_Fast_Forward_Toggled(void);
+
+// ---- fltk_movie.cpp ----
+#define FRAME_COUNTER_TOP_LEFT 5392	// places in MD_Screen (G_main.h of Gens.exe)
+#define FRAME_COUNTER_TOP_RIGHT 5650
+#define FRAME_COUNTER_BOTTOM_LEFT 67216
+#define FRAME_COUNTER_BOTTOM_RIGHT 67470
+extern int FrameCounterEnabled, FrameCounterFrames, FrameCounterPosition;	// [Options] of gens.cfg
+extern int LagCounterEnabled, LagCounterFrames, ShowInputEnabled;
+void Gui_Movie_Command(int command);
+const char *Gui_Play_Movie(const char *filename, bool silent);	// NULL file: the dialog; NULL result: playing
+void Gui_Open_Recent_Movie(int n);	// Recent_Movie[n]
+void Gui_Draw_Movie_Overlay(int X, int Y, int W, int H, double k);	// counters, input, recording mark
 
 // ---- fltk_window.cpp ----
 void Gui_Create_Window(int scale);
@@ -45,6 +64,7 @@ void Gui_Read_Keyboard(void);
 extern int Gui_Window_Scale;		// Graphics > Window Size
 extern int Disable_Blue_Screen;		// [Options] (Pause_Screen)
 extern int Frame_Advance_Delay;		// [General] Frame Advance Delay Factor
+extern bool Gui_Batch;			// -batch: no sound output, no waiting, no dialogs
 void Load_Config_Gui(const char *Conf_File);	// after Load_Config_Core
 void Save_Config_Gui(const char *Conf_File);
 

@@ -22,6 +22,8 @@
 #include "movie.h"
 #include "sound_core.h"
 
+extern char track;	// movie.cpp: the players being recorded
+
 extern unsigned int FrameCount;
 
 static const int MENU_H = 25;
@@ -78,6 +80,7 @@ public:
 			fl_font(FL_HELVETICA_BOLD, (int) (28 * k));
 			fl_draw(GENS_NAME, x(), y(), w(), h(), FL_ALIGN_CENTER);
 		}
+		Gui_Draw_Movie_Overlay(dst_x, dst_y, dst_w, dst_h, k);
 		draw_info(dst_x, dst_y, dst_w, dst_h, k);
 		fl_pop_clip();
 	}
@@ -223,6 +226,8 @@ void Gui_Read_Keyboard(void)
 
 static void cb_cmd(Fl_Widget *, void *v) { Gui_Command((int) (intptr_t) v); }
 static void cb_recent(Fl_Widget *, void *v) { Gui_Open_Recent_Rom((int) (intptr_t) v); }
+static void cb_recent_movie(Fl_Widget *, void *v) { Gui_Open_Recent_Movie((int) (intptr_t) v); }
+static void cb_counter_pos(Fl_Widget *, void *v) { FrameCounterPosition = (int) (intptr_t) v; Gui_Update_Menu(); Gui_Redraw_Screen(); }
 static void cb_slot(Fl_Widget *, void *v) { Gui_Set_State_Slot((int) (intptr_t) v, false); }
 static void cb_save(Fl_Widget *, void *) { Gui_Save_State(-1); }
 static void cb_load(Fl_Widget *, void *) { Gui_Load_State(-1); }
@@ -348,6 +353,53 @@ static void build_menu(void)
 	}
 	item("&Sound/&Stereo", NULL, cb_cmd, GUI_SOUND_STEREO, T | (Sound_Stereo ? FL_MENU_VALUE : 0));
 	item("&Sound/S&often Filter", NULL, cb_cmd, GUI_SOUND_SOFTEN, T | (Sound_Soften ? FL_MENU_VALUE : 0));
+
+	// Tools > Movie (Tools_Movies of Gens.exe) and the counters over the picture
+	const int M = FL_MENU_INACTIVE;
+	int movie = MainMovie.Status ? 0 : M, file = MainMovie.File ? 0 : M;
+	n = 0;
+	last = -1;
+	for (int i = 0; i < MAX_RECENT_MOVIES; i++)
+	{
+		if (!Recent_Movie[i][0])
+			break;
+		const char *base = Recent_Movie[i];
+		for (const char *p = Recent_Movie[i]; *p; p++)
+			if (*p == '/' || *p == '\\')
+				base = p + 1;
+		menu_label(label, "&Tools/&Movie/&Movie History/", base);
+		last = item(label, i == 0 ? "OpenMostRecentMovie" : NULL, cb_recent_movie, i);
+		n++;
+	}
+	if (!n)
+		item("&Tools/&Movie/&Movie History", NULL, NULL, 0, I);
+	menubar->mode(menubar->find_index("&Tools/&Movie/&Movie History"),
+		menubar->mode(menubar->find_index("&Tools/&Movie/&Movie History")) | D);
+	item("&Tools/&Movie/&Play Movie...", "PlayMovieKey", cb_cmd, GUI_PLAY_MOVIE, T | (MainMovie.Status == MOVIE_PLAYING ? FL_MENU_VALUE : 0));
+	item("&Tools/&Movie/&Watch From Beginning", "WatchFromBeginningKey", cb_cmd, GUI_WATCH_FROM_BEGINNING, movie | D);
+	item("&Tools/&Movie/Record &New Movie...", "RecordMovieKey", cb_cmd, GUI_RECORD_MOVIE, T | (MainMovie.Status == MOVIE_RECORDING ? FL_MENU_VALUE : 0));
+	item("&Tools/&Movie/&Resume Record from Now", "Resume RecordMovieKey", cb_cmd, GUI_RESUME_RECORD, movie | D);
+	item("&Tools/&Movie/Read-&Only", "ToggleReadOnlyKey", cb_cmd, GUI_TOGGLE_READ_ONLY, file | T | (MainMovie.File && MainMovie.ReadOnly ? FL_MENU_VALUE : 0));
+	item("&Tools/&Movie/&Tracks/&All Players", "AllTracksKey", cb_cmd, GUI_TRACK_ALL);
+	item("&Tools/&Movie/&Tracks/Player &1", "Track1Key", cb_cmd, GUI_TRACK_1, T | ((track & 1) ? FL_MENU_VALUE : 0));
+	item("&Tools/&Movie/&Tracks/Player &2", "Track2Key", cb_cmd, GUI_TRACK_2, T | ((track & 2) ? FL_MENU_VALUE : 0));
+	item("&Tools/&Movie/&Tracks/Player &3", "Track3Key", cb_cmd, GUI_TRACK_3,
+		T | ((track & 4) ? FL_MENU_VALUE : 0) | (MainMovie.TriplePlayerHack ? 0 : M));
+	menubar->mode(menubar->find_index("&Tools/&Movie/&Tracks"), FL_SUBMENU | movie | D);
+	item("&Tools/&Movie/&Stop Movie", "StopMovieKey", cb_cmd, GUI_STOP_MOVIE, file);
+	item("&Tools/&Frame Counter", "ShowFrameCounterKey", cb_cmd, GUI_SHOW_FRAME_COUNTER, T | (FrameCounterEnabled ? FL_MENU_VALUE : 0));
+	item("&Tools/&Lag Counter", "ShowLagCounterKey", cb_cmd, GUI_SHOW_LAG_COUNTER, T | (LagCounterEnabled ? FL_MENU_VALUE : 0));
+	item("&Tools/Counters in &Frames", "ToggleCounterTimeUnitKey", cb_cmd, GUI_TOGGLE_TIME_UNIT, T | (FrameCounterFrames ? FL_MENU_VALUE : 0));
+	static const struct { const char *name; int pos; } places[] = { { "Top &Left", FRAME_COUNTER_TOP_LEFT },
+		{ "Top &Right", FRAME_COUNTER_TOP_RIGHT }, { "&Bottom Left", FRAME_COUNTER_BOTTOM_LEFT },
+		{ "Bottom R&ight", FRAME_COUNTER_BOTTOM_RIGHT } };
+	for (auto &pl : places)
+	{
+		sprintf(label, "&Tools/Counter &Position/%s", pl.name);
+		item(label, NULL, cb_counter_pos, pl.pos, R | (FrameCounterPosition == pl.pos ? FL_MENU_VALUE : 0));
+	}
+	item("&Tools/Show &Input", "ShowInputKey", cb_cmd, GUI_SHOW_INPUT, T | (ShowInputEnabled ? FL_MENU_VALUE : 0));
+	item("&Tools/&Reset Lag Counter", "LagResetKey", cb_cmd, GUI_LAG_RESET, game);
 
 	item("&Options/&Theme/&Light", NULL, cb_theme, 0, R | (!Theme_Dark() ? FL_MENU_VALUE : 0));
 	item("&Options/&Theme/&Dark", NULL, cb_theme, 1, R | (Theme_Dark() ? FL_MENU_VALUE : 0));

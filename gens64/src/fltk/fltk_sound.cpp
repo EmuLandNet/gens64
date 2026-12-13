@@ -31,6 +31,8 @@ static int lowpass(const int *buf, int i, int len)
 bool Sound_Out_Open(void)
 {
 	Sound_Out_Close();
+	if (Gui_Batch)
+		return false;	// -batch: the chips run, nothing is played
 	if (!sdl_audio)
 	{
 		SDL_SetAppMetadata("Gens64", NULL, "net.emu-land.gens64");

@@ -35,6 +35,7 @@
 #include "movie_play.h"
 #include "core_frame.h"
 #include "core_config.h"
+#include "hashlog.h"
 #include "io.h"
 #include "vdp_io.h"
 #include "vdp_rend.h"
@@ -263,7 +264,7 @@ void Gui_Set_Sound_Rate(int rate)
 		PSG_Restore_State();
 		Sound_Set_Tables();	// Init_Sound
 		if (!Sound_Out_Open())
-			fprintf(stderr, "gens-fltk: no sound output: %s\n", Sound_Out_Error());
+			if (!Gui_Batch) fprintf(stderr, "gens-fltk: no sound output: %s\n", Sound_Out_Error());
 		Sound_Enable = 1;
 	}
 	Gui_Update_Menu();
@@ -298,6 +299,16 @@ void Gui_Open_Recent_Rom(int n)
 
 void Gui_Command(int command)
 {
+	if (command == GUI_OPEN_RECENT_MOVIE)
+	{
+		Gui_Open_Recent_Movie(0);
+		return;
+	}
+	if (command >= GUI_MOVIE_FIRST && command <= GUI_MOVIE_LAST)
+	{
+		Gui_Movie_Command(command);
+		return;
+	}
 	switch (command)
 	{
 	case GUI_OPEN_ROM: Gui_Open_Rom(NULL); break;
@@ -453,23 +464,88 @@ static bool frame_advance_due(void)
 	return false;
 }
 
+bool Gui_Batch = false;
+
+// the command line of Gens.exe (ParseCmdLine.cpp): -rom, -play, -readwrite, -loadstate, -pause, and for
+// the sync tests (tools/movietest.py) -hashlog, -moviestate, -stopframe, -batch; a lone name is a ROM
+static const char *arg_value(int argc, char **argv, const char *name)
+{
+	for (int i = 1; i + 1 < argc; i++)
+		if (!strcmp(argv[i], name))
+			return argv[i + 1];
+	return NULL;
+}
+
+static bool arg_flag(int argc, char **argv, const char *name)
+{
+	for (int i = 1; i < argc; i++)
+		if (!strcmp(argv[i], name))
+			return true;
+	return false;
+}
+
 int main(int argc, char **argv)
 {
 #ifdef _WIN32
 	timeBeginPeriod(1);	// the waits of 1 ms below (Fl::wait): the timer of Windows ticks every 15.6 ms otherwise
 #endif
+	const char *rom = arg_value(argc, argv, "-rom"), *movie = arg_value(argc, argv, "-play");
+	const char *hashlog = arg_value(argc, argv, "-hashlog"), *movie_state = arg_value(argc, argv, "-moviestate");
+	const char *stop = arg_value(argc, argv, "-stopframe"), *state = arg_value(argc, argv, "-loadstate");
+	if (!rom && argc == 2 && argv[1][0] != '-')
+		rom = argv[1];
+	Gui_Batch = arg_flag(argc, argv, "-batch");
+
 	init_core();
 	Gui_Create_Window(Gui_Window_Scale);
 	Gui_Show_Window(1, argv);	// FLTK's own options (-display, -geometry, ...) are not taken
-	if (Sound_Enable && !Sound_Out_Active())
+	if (Sound_Enable && !Sound_Out_Active() && !Gui_Batch)
 		Gui_Info("No sound output", 4000, true);
-	if (argc > 1)
-		Gui_Open_Rom(argv[1]);
+
+	// as ParseCmdLine: the hash log first, so that it covers every emulated frame
+	if (hashlog && !HashLog_Open(hashlog))
+		fprintf(stderr, "failed to open hash log \"%s\"\n", hashlog);
+	if (movie_state)
+		Gens64_SetMovieState(movie_state);
+	if (stop)
+		Gens64_SetStopFrame(atol(stop));
+	if (Gui_Batch)
+		Gens64_SetBatch(1);
+	if (rom)
+		Gui_Open_Rom(rom);
+	if (movie)
+	{
+		const char *error = Gui_Play_Movie(movie, true);
+		if (error)
+			fprintf(stderr, "gens-fltk: the movie \"%s\": %s\n", movie, error);
+	}
+	if (arg_flag(argc, argv, "-readwrite") && MainMovie.ReadOnly != 2)
+		MainMovie.ReadOnly = 0;
+	if (state)
+		Load_State((char *) state);
+	if (arg_flag(argc, argv, "-pause"))
+		Paused = 1;
+	Gui_Update_Menu();
 
 	double next = now_s();
 	int skipped = 0;	// fast forward: frames since the last one drawn
 	while (running && Gui_Window_Shown())
 	{
+		if (MustUpdateMenu)	// the core changed something the menu shows (a movie ended, ...)
+		{
+			MustUpdateMenu = 0;
+			Gui_Update_Menu();
+		}
+		if (Gui_Batch && Game && !Paused)
+		{
+			// -batch: every frame drawn, no waiting, no sound output; the core ends the program at the
+			// end of the movie or at -stopframe (hashlog.cpp)
+			Fl::check();
+			Core_Emulate_Frame(1);
+			Sound_Out_Frame(false);
+			Gui_Redraw_Screen();
+			continue;
+		}
 		if (!Game)
 		{
 			Fl::wait();	// nothing to emulate: sleep until an event
@@ -544,7 +620,8 @@ int main(int argc, char **argv)
 			Fl::wait(next - t);
 	}
 
-	Save_Config_Gui(cfg_name);
+	if (!Gui_Batch)
+		Save_Config_Gui(cfg_name);
 	if (Game)
 		Free_Rom(Game);	// writes the SRAM / BRAM of the game, as when closing it
 	Sound_Out_Close();

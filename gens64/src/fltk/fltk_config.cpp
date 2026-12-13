@@ -1,5 +1,6 @@
 // gens64: the settings of gens-fltk in gens.cfg that are not the emulation's (core_config.cpp reads
-// those): the colours of the picture, the sound output, the savestate slot, the ROM history (as
+// those): the colours of the picture, the sound output, the savestate slot, the ROM and movie histories,
+// the frame / lag counters and the input display (as
 // Load_Config / Save_Config of win32_config.cpp, the same keys) and, in the section [FLTK], the look of
 // the interface. gens.cfg may be shared with Gens.exe: Save_Config_Gui writes only these keys and keeps
 // the rest of the file as it is (as WritePrivateProfileString), the keys of [Input] included.
@@ -55,6 +56,25 @@ void Load_Config_Gui(const char *Conf_File)
 		sprintf(key, "Rom %d", i + 1);
 		Ini_Get_String("General", key, "", Recent_Rom[i], 1024);
 	}
+
+	// the movies (Load_Config of win32_config.cpp)
+	for (int i = 0; i < MAX_RECENT_MOVIES; i++)
+	{
+		char key[16];
+		sprintf(key, "Movie %d", i + 1);
+		Ini_Get_String("General", key, "", Recent_Movie[i], 1024);
+	}
+	Def_Read_Only = Ini_Get_Int("General", "Movie Default Read Only", 1) > 0;
+	AutoCloseMovie = Ini_Get_Int("General", "Movie Auto Close", 0) > 0;
+	FrameCounterEnabled = Ini_Get_Int("Options", "FrameCounterEnabled", 0);
+	FrameCounterFrames = Ini_Get_Int("Options", "FrameCounterFrames", 1);
+	FrameCounterPosition = Ini_Get_Int("Options", "FrameCounterPosition", FRAME_COUNTER_TOP_LEFT);
+	if (FrameCounterPosition != FRAME_COUNTER_TOP_LEFT && FrameCounterPosition != FRAME_COUNTER_TOP_RIGHT
+		&& FrameCounterPosition != FRAME_COUNTER_BOTTOM_LEFT && FrameCounterPosition != FRAME_COUNTER_BOTTOM_RIGHT)
+		FrameCounterPosition = FRAME_COUNTER_TOP_LEFT;
+	LagCounterEnabled = Ini_Get_Int("Options", "LagCounterEnabled", 0);
+	LagCounterFrames = Ini_Get_Int("Options", "LagCounterFrames", 1);
+	ShowInputEnabled = Ini_Get_Int("Options", "ShowInputEnabled", 0);
 
 	char scheme[16];
 	Ini_Get_String("FLTK", "Scheme", "gleam", scheme, sizeof(scheme));
@@ -195,6 +215,18 @@ void Save_Config_Gui(const char *Conf_File)
 		ini.set("General", key, Recent_Rom[i]);
 	}
 	ini.set("General", "State Number", Current_State);
+	for (int i = 0; i < MAX_RECENT_MOVIES; i++)
+	{
+		char key[16];
+		sprintf(key, "Movie %d", i + 1);
+		ini.set("General", key, Recent_Movie[i]);
+	}
+	ini.set("Options", "FrameCounterEnabled", FrameCounterEnabled);
+	ini.set("Options", "FrameCounterFrames", FrameCounterFrames);
+	ini.set("Options", "FrameCounterPosition", FrameCounterPosition);
+	ini.set("Options", "LagCounterEnabled", LagCounterEnabled);
+	ini.set("Options", "LagCounterFrames", LagCounterFrames);
+	ini.set("Options", "ShowInputEnabled", ShowInputEnabled);
 
 	ini.set("Sound", "State", Sound_Enable);
 	ini.set("Sound", "Rate", Sound_Rate);

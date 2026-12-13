@@ -12,6 +12,7 @@
 
 #include "fltk_gui.h"
 #include "core_host.h"
+#include "hashlog.h"
 #include "sound_core.h"
 #include "gens.h"
 #include "core_state.h"
@@ -28,14 +29,31 @@ int LeftRightEnabled = 0;	// Gens.exe: "Allow Left+Right" of the input settings 
 
 // ---- messages and questions ----
 
+// -batch: the text goes to stderr and to the hash log, the default answer is taken (Gens64_MessageBox of
+// win32_host.cpp), so a test run never waits for a dialog
+static bool batch_message(const char *caption, const char *text)
+{
+	if (!Gens64_Batch())
+		return false;
+	fprintf(stderr, "[batch] %s: %s\n", caption ? caption : "", text ? text : "");
+	char note[300];
+	snprintf(note, sizeof(note), "dialog: %s", caption ? caption : "");
+	HashLog_Note(note);
+	return true;
+}
+
 extern "C" void Core_Message(const char *caption, const char *text)
 {
+	if (batch_message(caption, text))
+		return;
 	fl_message_title(caption ? caption : "Gens");
 	fl_alert("%s", text ? text : "");
 }
 
 extern "C" int Core_Ask(const char *caption, const char *text, int def_yes)
 {
+	if (batch_message(caption, text))
+		return def_yes != 0;
 	fl_message_title(caption ? caption : "Gens");
 	// fl_choice: the second button is the default (Enter), the first one is Escape
 	if (def_yes)
@@ -116,7 +134,7 @@ extern "C" void Core_Sound_Restart(void)
 {
 	Sound_Set_Tables();	// Init_Sound: Seg_Length and the tables for Sound_Rate and CPU_Mode
 	if (Sound_Enable && !Sound_Out_Open())
-		fprintf(stderr, "gens-fltk: no sound output: %s\n", Sound_Out_Error());
+		if (!Gui_Batch) fprintf(stderr, "gens-fltk: no sound output: %s\n", Sound_Out_Error());
 }
 
 // Change_Sound (G_main.cpp). One difference: without a sound device the chips stay on (silent, as
@@ -134,7 +152,7 @@ extern "C" int Core_Change_Sound(void)
 	{
 		Sound_Set_Tables();	// Init_Sound
 		if (!Sound_Out_Open())
-			fprintf(stderr, "gens-fltk: no sound output: %s\n", Sound_Out_Error());
+			if (!Gui_Batch) fprintf(stderr, "gens-fltk: no sound output: %s\n", Sound_Out_Error());
 		Sound_Enable = 1;
 		Z80_State |= 1;		// Change_Z80
 		YM2612_Enable = PSG_Enable = DAC_Enable = PCM_Enable = PWM_Enable = CDDA_Enable = 1;
