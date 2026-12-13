@@ -17,7 +17,7 @@ endif()
 if(ARCH)
   set(tagged "${tagged}, ${ARCH}")
 endif()
-# window title: "Gens64 v2.21 x86-64" / "Gens64 v2.21 x86" (the architecture is seen at once); the
+# window title: "Gens64 v2.30 WIP x86-64" / "Gens64 v2.30 WIP x86" (the architecture is seen at once); the
 # revision is in Help > About (GENS64_REV) and in GENS64_TAG
 if(ARCH STREQUAL "x64")
   set(title_arch "x86-64")
@@ -26,7 +26,7 @@ elseif(ARCH STREQUAL "linux")	# linux.cmake: the 64-bit Linux build
 else()
   set(title_arch "x86")
 endif()
-set(text "#define GENS64_REV \"${rev}\"\n#define GENS64_PORTED \"${ported}\"\n#define GENS64_TAG \" gens64-${rev} [${tagged}]\"\n#define GENS64_TITLE \"Gens64 v2.21 ${title_arch}\"\n")
+set(text "#define GENS64_REV \"${rev}\"\n#define GENS64_PORTED \"${ported}\"\n#define GENS64_TAG \" gens64-${rev} [${tagged}]\"\n#define GENS64_TITLE \"Gens64 v2.30 WIP ${title_arch}\"\n")
 if(EXISTS ${OUT})
   file(READ ${OUT} old)
 endif()
