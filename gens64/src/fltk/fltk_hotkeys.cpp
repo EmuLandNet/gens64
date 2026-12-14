@@ -87,6 +87,29 @@ static Hotkey hotkeys[] =
 	{ "Track3Key", "Toggle Player Track 3", HK_CTRL | HK_SHIFT, '3', cmd, GUI_TRACK_3 },
 	{ "PrevTrackKey", "Previous Player Track", HK_SHIFT, 0xBC, cmd, GUI_PREV_TRACK },		// Shift+,
 	{ "NextTrackKey", "Next Player Track", HK_SHIFT, 0xBE, cmd, GUI_NEXT_TRACK },		// Shift+.
+	// Graphics
+	{ "FullscreenKey", "Fullscreen Mode On/Off", HK_NONE, 0x7A, cmd, GUI_FULL_SCREEN },		// F11
+	{ "FullscreenKey2", "Fullscreen Mode On/Off (key 2)", HK_ALT, 0x0D, cmd, GUI_FULL_SCREEN },	// Alt+Enter
+	{ "StretchKey", "Integer Scaling On/Off", HK_SHIFT, 0x71, cmd, GUI_INTEGER_SCALE },		// Shift+F2
+	{ "VSyncKey", "VSync On/Off", HK_SHIFT, 0x72, cmd, GUI_VSYNC },				// Shift+F3
+	{ "MotionBlurKey", "Fast Blur On/Off", HK_SHIFT, 0x78, cmd, GUI_FAST_BLUR },			// Shift+F9
+	{ "ShowFPSKey", "Show Framerate On/Off", HK_SHIFT, 0x79, cmd, GUI_SHOW_FPS },			// Shift+F10
+	{ "AutoFrameskipKey", "Set Auto Frameskip", HK_NONE, 0x71, cmd, GUI_FRAMESKIP_AUTO },		// F2
+	{ "PrevFrameskipKey", "Decrease Frameskip", HK_NONE, 0x72, cmd, GUI_FRAMESKIP_DEC },		// F3
+	{ "NextFrameskipKey", "Increase Frameskip", HK_NONE, 0x73, cmd, GUI_FRAMESKIP_INC },		// F4
+	{ "ScreenshotFileKey", "Screenshot To File", HK_NONE, 0x7B, cmd, GUI_SCREENSHOT },		// F12
+	{ "ScreenshotClipboardKey", "Screenshot To Clipboard", HK_SHIFT, 0x7B, cmd, GUI_SCREENSHOT_CLIPBOARD },	// Shift+F12
+	{ "ScrollAKey", "Toggle Scroll A", HK_CTRL, 0x70, cmd, GUI_LAYER_FIRST + 3 },			// Ctrl+F1
+	{ "ScrollBKey", "Toggle Scroll B", HK_CTRL, 0x71, cmd, GUI_LAYER_FIRST + 7 },			// Ctrl+F2
+	{ "SpritesKey", "Toggle Sprites", HK_CTRL, 0x72, cmd, GUI_LAYER_FIRST + 11 },			// Ctrl+F3
+	{ "PinkBGKey", "Toggle Pink BG", HK_CTRL, 0x73, cmd, GUI_PINK_BG },				// Ctrl+F4
+	{ "SpritesOnTopKey", "Sprites On Top On/Off", HK_NONE, 0, cmd, GUI_LAYER_FIRST + 12 },
+	{ "LockPaletteKey", "Lock/Unlock Palette", HK_NONE, 0, cmd, GUI_LAYER_FIRST + 17 },
+	{ "LatencyComp0", "Latency Compensation 0", HK_NONE, 0, cmd, GUI_LATENCY_FIRST + 0 },
+	{ "LatencyComp1", "Latency Compensation 1", HK_NONE, 0, cmd, GUI_LATENCY_FIRST + 1 },
+	{ "LatencyComp2", "Latency Compensation 2", HK_NONE, 0, cmd, GUI_LATENCY_FIRST + 2 },
+	{ "LatencyComp3", "Latency Compensation 3", HK_NONE, 0, cmd, GUI_LATENCY_FIRST + 3 },
+	{ "LatencyComp4", "Latency Compensation 4", HK_NONE, 0, cmd, GUI_LATENCY_FIRST + 4 },
 };
 static const int NUM_HOTKEYS = sizeof(hotkeys) / sizeof(hotkeys[0]);
 

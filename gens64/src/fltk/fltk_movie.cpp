@@ -30,6 +30,7 @@
 #include "Rom.h"
 #include "io.h"
 #include "vdp_io.h"
+#include "vdp_rend.h"
 #include "Cd_sys.h"
 #include "pcm.h"
 #include "Mem_M68k.h"
@@ -526,6 +527,16 @@ static void record_movie(void)
 			int a = fl_choice("%s", "Cancel", "Yes, reset", "No, record with them", text);
 			if (a == 0) { MainMovie.Status = 0; return; }
 			if (a == 1) Gens64_Set_M68K_Settings(100, 0, false);
+		}
+		// gens64: the sprite limit off changes the emulation (VDP status bit 6, sprite overflow, is never
+		// set) and the movie does not store it
+		if (!Sprite_Over)
+		{
+			int a = fl_choice("The \"Sprite Limit\" option is off!\nIt changes the VDP status that games can read, "
+				"and the movie does not store it: this could cause desyncs.\nWould you like to turn it on now?",
+				"Cancel", "Yes", "No");
+			if (a == 0) { MainMovie.Status = 0; return; }
+			if (a == 1) { Sprite_Over = 1; Gui_Update_Menu(); }
 		}
 		if (MainMovie.StateRequired)
 		{

@@ -79,7 +79,9 @@ void Load_Config_Gui(const char *Conf_File)
 	char scheme[16];
 	Ini_Get_String("FLTK", "Scheme", "gleam", scheme, sizeof(scheme));
 	Theme_Set_Scheme(scheme);
-	Theme_Set_Dark(Ini_Get_Int("FLTK", "Dark", 1) != 0);
+	// Theme: 0 light, 1 dark, 2 the system's ("Dark" of the older versions: 0/1)
+	int theme = Ini_Get_Int("FLTK", "Theme", Ini_Get_Int("FLTK", "Dark", 1) != 0 ? THEME_DARK : THEME_LIGHT);
+	Theme_Set_Mode(theme >= THEME_LIGHT && theme <= THEME_SYSTEM ? theme : THEME_DARK);
 	Gui_Window_Scale = Ini_Get_Int("FLTK", "Window Scale", 2);
 	if (Gui_Window_Scale < 1 || Gui_Window_Scale > 4)
 		Gui_Window_Scale = 2;
@@ -87,6 +89,7 @@ void Load_Config_Gui(const char *Conf_File)
 	Hotkeys_Load();
 	Input_Load_Config();
 	Options_Load_Config();
+	Graphics_Load_Config();
 }
 
 // ---------------------------------------------------------------------------------------------------
@@ -214,6 +217,7 @@ void Save_Config_Gui(const char *Conf_File)
 	ini_now = &ini;
 	Options_Save_Config(ini_set);
 	Cpu_Sound_Save_Config(ini_set);
+	Graphics_Save_Config(ini_set);
 	Hotkeys_Save(ini_set);
 
 	ini.set("General", "Rom path", Rom_Dir);
@@ -243,7 +247,7 @@ void Save_Config_Gui(const char *Conf_File)
 	ini.set("Sound", "SoundSoftenFilter", Sound_Soften);
 
 	ini.set("FLTK", "Scheme", Theme_Scheme());
-	ini.set("FLTK", "Dark", Theme_Dark() ? 1 : 0);
+	ini.set("FLTK", "Theme", Theme_Mode());
 	ini.set("FLTK", "Window Scale", Gui_Window_Scale);
 
 	if (!ini.save(Conf_File))

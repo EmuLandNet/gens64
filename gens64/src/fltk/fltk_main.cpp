@@ -309,6 +309,26 @@ void Gui_Command(int command)
 		Gui_Movie_Command(command);
 		return;
 	}
+	if (command >= GUI_FULL_SCREEN && command <= GUI_GRAPHICS_LAST)
+	{
+		Gui_Graphics_Command(command);
+		return;
+	}
+	if (command >= GUI_PINK_BG && command <= GUI_RIPPING_RESET)
+	{
+		Gui_Ripping_Command(command);
+		return;
+	}
+	if (command >= GUI_LAYER_FIRST && command < GUI_LAYER_FIRST + 50)
+	{
+		Gui_Layer_Toggle(command - GUI_LAYER_FIRST);
+		return;
+	}
+	if (command >= GUI_LATENCY_FIRST && command < GUI_LATENCY_FIRST + 5)
+	{
+		Gui_Set_Latency(command - GUI_LATENCY_FIRST);
+		return;
+	}
 	switch (command)
 	{
 	case GUI_OPEN_ROM: Gui_Open_Rom(NULL); break;
@@ -651,16 +671,21 @@ int main(int argc, char **argv)
 				Fl::wait(0.001);
 			if (!running || Paused || !Game)
 				continue;
-			Core_Emulate_Frame(1);
+			// Frame Skip: fixed, or auto: frames not drawn while the sound runs short (behind)
+			bool draw = Gui_Frame_Render(Sound_Out_Queued_Frames() < 1.0);
+			Core_Emulate_Frame(draw ? 1 : 0);
 			Sound_Out_Frame(true);
-			Gui_Redraw_Screen();
+			if (draw)
+				Gui_Redraw_Screen();
 			next = now_s();
 			continue;
 		}
 
-		Core_Emulate_Frame(1);
+		bool draw = Gui_Frame_Render(now_s() - next > (CPU_Mode ? 1.0 / 50 : 1.0 / 60));
+		Core_Emulate_Frame(draw ? 1 : 0);
 		Sound_Out_Frame(false);
-		Gui_Redraw_Screen();
+		if (draw)
+			Gui_Redraw_Screen();
 		// no sound output: the clock (60 Hz NTSC, 50 Hz PAL); events are handled while waiting
 		next += CPU_Mode ? 1.0 / 50 : 1.0 / 60;
 		double t = now_s();

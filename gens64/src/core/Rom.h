@@ -40,7 +40,10 @@ extern struct Rom *Game;
 extern char Recent_Rom[MAX_RECENT_ROMS][1024];
 extern char IPS_Dir[1024];
 extern char Rom_Dir[1024];
+#include <stddef.h>
 extern char Rom_Name[512];
+extern char Rom_Name_Old[512];
+void Rom_File_Name(char *out, size_t size, const char *dir, const char *ext);
 extern char US_CD_Bios[1024];
 extern char EU_CD_Bios[1024];
 extern char JA_CD_Bios[1024];

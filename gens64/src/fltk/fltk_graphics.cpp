@@ -1,0 +1,368 @@
+// gens64: the Graphics menu of gens-fltk (stage 4), as in Gens.exe (G_main.cpp) where it applies: Full
+// Screen, VSync, Integer Scaling, Proper Aspect Ratio, Color Adjust (the palettes of the core:
+// Recalculate_Palettes), Sprite Limit, Frame Skip, Latency Compensation, screenshots (PNG to the Screen
+// Shot path, or the clipboard) and the Debug / Ripping submenu (the layers, Sprites Boxing, Lock Palette,
+// Pink Background). Not here: Render (the slang shaders replace the filters), DirectDraw Output.
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <vector>
+
+#include <FL/Fl.H>
+#include <FL/Fl_Double_Window.H>
+#include <FL/Fl_Box.H>
+#include <FL/Fl_Button.H>
+#include <FL/Fl_Return_Button.H>
+#include <FL/Fl_Check_Button.H>
+#include <FL/Fl_Value_Slider.H>
+#include <FL/Fl_Copy_Surface.H>
+#include <FL/Fl_PNG_Image.H>
+#include <FL/fl_draw.H>
+
+#include "fltk_gui.h"
+#include "gens.h"
+#include "core_state.h"
+#include "core_host.h"
+#include "core_config.h"
+#include "vdp_rend.h"
+#include "vdp_io.h"
+#include "Rom.h"
+#include "movie.h"
+
+extern char ScrShot_Dir[1024];	// fltk_options.cpp
+int Never_Skip_Frame = 1;	// [Graphics] Never Skip Frame (auto frame skip draws every frame anyway)
+
+static void message_on(const char *what, bool on)
+{
+	char text[128];
+	snprintf(text, sizeof(text), "%s %sabled", what, on ? "en" : "dis");
+	Core_Info(text);
+}
+
+// ---------------------------------------------------------------------------------------------------
+// the switches of the menu
+
+void Gui_Graphics_Command(int command)
+{
+	switch (command)
+	{
+	case GUI_FULL_SCREEN: Gui_Toggle_Full_Screen(); return;
+	case GUI_VSYNC: W_VSync = !W_VSync; message_on("VSync", W_VSync); break;
+	case GUI_INTEGER_SCALE: Integer_Scale = !Integer_Scale; message_on("Integer scaling", Integer_Scale); break;
+	case GUI_ASPECT: Correct_256_Aspect_Ratio = !Correct_256_Aspect_Ratio; message_on("Proper aspect ratio", Correct_256_Aspect_Ratio); break;
+	case GUI_SPRITE_LIMIT: Sprite_Over = !Sprite_Over; message_on("Sprite limit", Sprite_Over); break;
+	case GUI_FAST_BLUR: Fast_Blur = !Fast_Blur; message_on("Fast blur", Fast_Blur); break;
+	case GUI_SHOW_FPS: Show_FPS = !Show_FPS; break;
+	case GUI_FRAMESKIP_AUTO: Frame_Skip = -1; Core_Info("Frame skip set to Auto"); break;
+	case GUI_FRAMESKIP_DEC:
+	case GUI_FRAMESKIP_INC:
+	{
+		int f = Frame_Skip;
+		if (command == GUI_FRAMESKIP_INC)
+			f = f < 0 ? 1 : (f < 8 ? f + 1 : 8);
+		else
+			f = f <= 0 ? -1 : f - 1;
+		Frame_Skip = f;
+		char text[64];
+		if (f < 0)
+			strcpy(text, "Frame skip set to Auto");
+		else
+			snprintf(text, sizeof(text), "Frame skip set to %d", f);
+		Core_Info(text);
+		break;
+	}
+	case GUI_SCREENSHOT: Gui_Screenshot(false); return;
+	case GUI_SCREENSHOT_CLIPBOARD: Gui_Screenshot(true); return;
+	}
+	Gui_Update_Menu();
+	Gui_Redraw_Screen();
+}
+
+void Gui_Set_Frame_Skip(int f)
+{
+	Frame_Skip = f;
+	Gui_Update_Menu();
+}
+
+void Gui_Set_Latency(int n)
+{
+	VideoLatencyCompensation = n;
+	char text[64];
+	snprintf(text, sizeof(text), "Latency compensation: %d frame%s", n, n == 1 ? "" : "s");
+	Core_Info(text);
+	Gui_Update_Menu();
+}
+
+// the frame of the main loop: draw it or skip its rendering (Frame_Skip: -1 auto, 0-8)
+bool Gui_Frame_Render(bool behind)
+{
+	static int skipped = 0;
+	if (Frame_Skip < 0)
+	{
+		if (!behind || Never_Skip_Frame)
+		{
+			skipped = 0;
+			return true;
+		}
+		if (++skipped > 8)	// at least one frame of 9 drawn
+		{
+			skipped = 0;
+			return true;
+		}
+		return false;
+	}
+	if (++skipped > Frame_Skip)
+	{
+		skipped = 0;
+		return true;
+	}
+	return false;
+}
+
+// ---------------------------------------------------------------------------------------------------
+// Debug / Ripping: switches of the renderer that change the picture only
+
+struct Layer { char *flag; char normal; const char *name; };
+
+static Layer layers[] = {
+	{ &VScrollAl, 1, "Scroll A Low" }, { &VScrollAh, 1, "Scroll A High" }, { &Swap_Scroll_PriorityA, 0, "Scroll A Swap Priority" },
+	{ &ScrollAOn, 1, "Scroll A" },
+	{ &VScrollBl, 1, "Scroll B Low" }, { &VScrollBh, 1, "Scroll B High" }, { &Swap_Scroll_PriorityB, 0, "Scroll B Swap Priority" },
+	{ &ScrollBOn, 1, "Scroll B" },
+	{ &VSpritel, 1, "Sprites Low" }, { &VSpriteh, 1, "Sprites High" }, { &Swap_Sprite_Priority, 0, "Sprites Swap Priority" },
+	{ &SpriteOn, 1, "Sprites" }, { &Sprite_Always_Top, 0, "Sprites Always On Top" },
+	{ &_32X_Plane_Low_On, 1, "32X Plane Low" }, { &_32X_Plane_High_On, 1, "32X Plane High" },
+	{ &Swap_32X_Plane_Priority, 0, "32X Swap Priority" }, { &_32X_Plane_On, 1, "32X Plane" },
+	{ &PalLock, 0, "Lock Palette" },
+};
+static const int NUM_LAYERS = sizeof(layers) / sizeof(*layers);
+
+int Gui_Layer_Count(void) { return NUM_LAYERS; }
+bool Gui_Layer_Value(int i) { return *layers[i].flag != 0; }
+
+void Gui_Layer_Toggle(int i)
+{
+	*layers[i].flag = !*layers[i].flag;
+	message_on(layers[i].name, *layers[i].flag != 0);
+	CRam_Flag = 1;	// Lock Palette off: the palette of the game again
+	if (Game && Paused)
+		Do_VDP_Refresh();	// the paused picture with the change
+	Gui_Update_Menu();
+	Gui_Redraw_Screen();
+}
+
+static void pink_bg(bool on)
+{
+	PinkBG = on;
+	Recalculate_Palettes();
+	CRam_Flag = 1;	// the palette of the renderer again (update_palette)
+}
+
+void Gui_Ripping_Command(int command)
+{
+	switch (command)
+	{
+	case GUI_PINK_BG:
+		pink_bg(!PinkBG);
+		message_on("Pink background", PinkBG);
+		break;
+	case GUI_SPRITE_BOXING:
+		Sprite_Boxing = !Sprite_Boxing;
+		message_on("Sprites Boxing", Sprite_Boxing != 0);
+		break;
+	case GUI_RIPPING_RESET:
+		for (Layer &l : layers)
+			*l.flag = l.normal;
+		Sprite_Boxing = 0;
+		pink_bg(false);
+		CRam_Flag = 1;
+		Core_Info("Layers reset");
+		break;
+	}
+	if (Game && Paused)
+		Do_VDP_Refresh();
+	Gui_Update_Menu();
+	Gui_Redraw_Screen();
+}
+
+// something of the submenu is not as normal: the menu marks it
+bool Gui_Ripping_Changed(void)
+{
+	for (const Layer &l : layers)
+		if ((*l.flag != 0) != (l.normal != 0))
+			return true;
+	return PinkBG || Sprite_Boxing;
+}
+
+// ---------------------------------------------------------------------------------------------------
+// Color Adjust: the palettes of the core (Recalculate_Palettes), as the Color dialog of Gens.exe; the
+// sliders change the picture at once, Cancel puts it back. Not modal, as the Volume window: the
+// emulation goes on and the next frame has the new colours (a redraw while running would render lines
+// out of the frame and can raise the sprite bits of VDP_Status: only when paused, as in Gens.exe)
+
+struct Color_Dialog { Fl_Window *win; Fl_Value_Slider *contrast, *brightness; Fl_Check_Button *grey, *invert; int before[4]; };
+static Color_Dialog color_dlg;
+
+static void color_set(int contrast, int brightness, int grey, int invert)
+{
+	Contrast_Level = contrast;
+	Brightness_Level = brightness;
+	Greyscale = grey;
+	Invert_Color = invert;
+	Recalculate_Palettes();
+	CRam_Flag = 1;
+	if (Game && Paused)
+		Do_VDP_Refresh();
+	Gui_Redraw_Screen();
+}
+
+static void color_apply(Fl_Widget *, void *)
+{
+	Color_Dialog *d = &color_dlg;
+	color_set((int) d->contrast->value(), (int) d->brightness->value(), d->grey->value(), d->invert->value());
+}
+
+static void color_defaults(Fl_Widget *, void *)
+{
+	Color_Dialog *d = &color_dlg;
+	d->contrast->value(100);
+	d->brightness->value(100);
+	d->grey->value(0);
+	d->invert->value(0);
+	color_apply(NULL, NULL);
+}
+
+static void color_close(Fl_Widget *w, void *)
+{
+	Color_Dialog *d = &color_dlg;
+	if (!(w && w->label() && !strcmp(w->label(), "OK")))
+		color_set(d->before[0], d->before[1], d->before[2], d->before[3]);
+	d->win->hide();
+}
+
+void Gui_Color_Adjust(void)
+{
+	Color_Dialog *d = &color_dlg;
+	if (!d->win)
+	{
+		d->win = new Fl_Double_Window(380, 200, "Color Adjust");
+		d->contrast = new Fl_Value_Slider(100, 14, 266, 24, "Contrast");
+		d->brightness = new Fl_Value_Slider(100, 46, 266, 24, "Brightness");
+		for (Fl_Value_Slider *s : { d->contrast, d->brightness })
+		{
+			s->type(FL_HOR_NICE_SLIDER);
+			s->bounds(0, 200);
+			s->step(1);
+			s->align(FL_ALIGN_LEFT);
+			s->callback(color_apply);
+		}
+		d->grey = new Fl_Check_Button(100, 80, 120, 24, "Greyscale");
+		d->grey->callback(color_apply);
+		d->invert = new Fl_Check_Button(230, 80, 120, 24, "Invert");
+		d->invert->callback(color_apply);
+		Fl_Button *def = new Fl_Button(10, 160, 100, 28, "Default");
+		def->callback(color_defaults);
+		Fl_Return_Button *ok = new Fl_Return_Button(190, 160, 85, 28, "OK");
+		ok->callback(color_close);
+		Fl_Button *cancel = new Fl_Button(285, 160, 85, 28, "Cancel");
+		cancel->callback(color_close);
+		d->win->callback(color_close);
+		d->win->end();
+	}
+	if (!d->win->shown())
+	{
+		d->before[0] = Contrast_Level;
+		d->before[1] = Brightness_Level;
+		d->before[2] = Greyscale;
+		d->before[3] = Invert_Color;
+		d->contrast->value(Contrast_Level);
+		d->brightness->value(Brightness_Level);
+		d->grey->value(Greyscale ? 1 : 0);
+		d->invert->value(Invert_Color ? 1 : 0);
+	}
+	d->win->show();
+	Theme_Window_Shown(d->win);
+}
+
+// ---------------------------------------------------------------------------------------------------
+// screenshots (Save_Shot / Save_Shot_Clipboard): the frame as the core drew it (no shaders), PNG named
+// <ROM>_0000.png in the Screen Shot path
+
+void Gui_Screenshot(bool clipboard)
+{
+	std::vector<unsigned char> rgb;
+	int w, h;
+	if (!Video_Get_Frame(rgb, w, h))
+		return;
+	if (clipboard)
+	{
+		Fl_Copy_Surface *surf = new Fl_Copy_Surface(w, h);
+		Fl_Surface_Device::push_current(surf);
+		fl_draw_image(&rgb[0], 0, 0, w, h, 3);
+		Fl_Surface_Device::pop_current();
+		delete surf;	// puts it on the clipboard
+		Core_Info("Screen shot copied to clipboard");
+		return;
+	}
+	char name[1200];
+	for (int num = 0; num <= 99999; num++)
+	{
+		snprintf(name, sizeof(name), "%s%s_%04d.png", ScrShot_Dir, Rom_Name, num);
+		if (FILE *f = fopen(name, "rb"))
+		{
+			fclose(f);
+			continue;
+		}
+		if (fl_write_png(name, &rgb[0], w, h, 3) == 0)
+		{
+			char text[1300];
+			const char *base = strrchr(name, '/');
+#ifdef _WIN32
+			const char *b2 = strrchr(name, '\\');
+			if (b2 > base)
+				base = b2;
+#endif
+			snprintf(text, sizeof(text), "Screen shot saved (%s)", base ? base + 1 : name);
+			Core_Info(text);
+		}
+		else
+			Core_Info("Error saving screen shot");
+		return;
+	}
+}
+
+// ---------------------------------------------------------------------------------------------------
+// gens.cfg: [Graphics] as Gens.exe (Load_Config / Save_Config of win32_config.cpp)
+
+void Graphics_Load_Config(void)
+{
+	W_VSync = Ini_Get_Int("Graphics", "Windows VSync", 0);
+	Integer_Scale = Ini_Get_Int("Graphics", "Integer Scaling", 0);
+	Correct_256_Aspect_Ratio = Ini_Get_Int("Graphics", "Proper Aspect Ratio", 0);
+	Never_Skip_Frame = Ini_Get_Int("Graphics", "Never Skip Frame", 1) > 0;
+	PinkBG = Ini_Get_Int("Graphics", "Pink Background", 0) != 0;
+	Effect_Color = Ini_Get_Int("General", "Free Mode Color", 0);
+	if (Effect_Color < 0 || Effect_Color > 7)
+		Effect_Color = 0;
+	Video_OpenGL = Ini_Get_Int("FLTK", "OpenGL", 1);
+}
+
+void Graphics_Save_Config(void (*set)(const char *section, const char *key, const char *value))
+{
+	char v[32];
+#define SET_INT(s, k, x) (snprintf(v, sizeof(v), "%d", (int) (x)), set(s, k, v))
+	SET_INT("Graphics", "Windows VSync", W_VSync);
+	SET_INT("Graphics", "Integer Scaling", Integer_Scale);
+	SET_INT("Graphics", "Proper Aspect Ratio", Correct_256_Aspect_Ratio);
+	SET_INT("Graphics", "Sprite limit", Sprite_Over & 1);
+	SET_INT("Graphics", "Frame skip", Frame_Skip);
+	SET_INT("Graphics", "Video Latency Compensation", VideoLatencyCompensation);
+	SET_INT("Graphics", "Contrast", Contrast_Level);
+	SET_INT("Graphics", "Brightness", Brightness_Level);
+	SET_INT("Graphics", "Greyscale", Greyscale);
+	SET_INT("Graphics", "Invert", Invert_Color);
+	SET_INT("General", "Intro Style", Intro_Style);
+	SET_INT("General", "Free Mode Color", Effect_Color);
+	SET_INT("FLTK", "OpenGL", Video_OpenGL);
+#undef SET_INT
+}

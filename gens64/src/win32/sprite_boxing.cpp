@@ -5,7 +5,9 @@
 // boxes are drawn over the finished frame (MD_Screen / MD_Screen32) from the sprite attribute
 // table in VRAM, after Render_MD_Screen*, so nothing the game can see is touched.
 
+#ifdef _WIN32
 #include <windows.h>
+#endif
 #include "gens.h"
 #include "vdp_io.h"
 #include "vdp_rend.h"

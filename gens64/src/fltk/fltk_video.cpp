@@ -1,0 +1,746 @@
+// gens64: the picture of gens-fltk (stage 4, docs/architecture.md). Two outputs:
+//  - OpenGL (Fl_Gl_Window, a context of OpenGL 3.3 or newer, the compatibility profile): the frame is a
+//    texture, scaled by the video card; Fast Blur and the intro effect are shaders; the slang shaders
+//    of RetroArch (librashader) come on it.
+//  - the processor (Fl_Widget + fl_draw_image, nearest pixel), when there is no OpenGL 3.3 ([FLTK]
+//    OpenGL = 0 forces it, -batch uses it): the same picture without shaders, Fast Blur and intro effect.
+// Both draw the same things over the picture (movie counters, input, Sega CD LEDs, messages, FPS) with
+// fl_* calls: FLTK 1.4 draws them in an Fl_Gl_Window too. The size of the picture: Show_Genesis_Screen of
+// Gens.exe, with Integer Scaling and Proper Aspect Ratio in low-res mode.
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <math.h>
+#include <vector>
+
+#include <FL/Fl.H>
+#include <FL/Fl_Window.H>
+#include <FL/Fl_Widget.H>
+#include <FL/Fl_Gl_Window.H>
+#include <FL/fl_draw.H>
+#include <FL/gl.h>
+#include <FL/glut.H>	// glutGetProcAddress
+
+#include "fltk_gui.h"
+#include "gens.h"
+#include "core_state.h"
+#include "vdp_io.h"
+#include "vdp_rend.h"
+#include "Mem_M68k.h"
+
+extern "C" unsigned int Core_Time_Ms(void);
+extern unsigned int LED_Status;	// Mem_S68k.h
+extern unsigned int FrameCount;
+
+int Video_OpenGL = 1;			// [FLTK] OpenGL: 0 = the processor always
+int W_VSync = 0;			// [Graphics] Windows VSync
+int Integer_Scale = 0;			// [Graphics] Integer Scaling
+int Correct_256_Aspect_Ratio = 0;	// [Graphics] Proper Aspect Ratio (off: 256-wide modes are not stretched)
+int Effect_Color = 0;			// [General] Free Mode Color: 0 the coloured intro effect, 1-7 a tint
+
+static const int SCREEN_W = 320, SCREEN_H = 240;	// the area of the picture at 1x (as Gens.exe)
+
+// ---------------------------------------------------------------------------------------------------
+// the place of the picture in an area (Show_Genesis_Screen): 320x240 times k, the lines of the frame
+// centred in it; 256-wide modes 256 times k unless Proper Aspect Ratio stretches them to 320
+
+struct Pic_Rect { int x, y, w, h; double k; int src_w, src_h; };
+
+static Pic_Rect picture_rect(int X, int Y, int W, int H)
+{
+	Pic_Rect r;
+	r.src_w = IS_FULL_X_RESOLUTION ? 320 : 256;
+	r.src_h = VDP_Num_Vis_Lines;
+	double k = W / (double) SCREEN_W < H / (double) SCREEN_H ? W / (double) SCREEN_W : H / (double) SCREEN_H;
+	if (Integer_Scale && k >= 1)
+		k = floor(k);
+	r.k = k;
+	int out_w = (r.src_w == 256 && !Correct_256_Aspect_Ratio) ? 256 : SCREEN_W;
+	r.w = (int) (out_w * k);
+	r.h = (int) (r.src_h * k);
+	r.x = X + (W - r.w) / 2;
+	r.y = Y + (H - r.h) / 2;
+	return r;
+}
+
+// ---------------------------------------------------------------------------------------------------
+// over the picture: the same for both outputs
+
+static char info_text[1024];
+static unsigned int info_until;	// Core_Time_Ms() when the message goes away
+static bool info_shown;
+
+// the Sega CD LEDs (Draw_SegaCD_LED): green (ready) and red (access) at the bottom left
+static void draw_led(int X, int Y, double k)
+{
+	int w = (int) (4 * k + 0.5), h = (int) (3 * k + 0.5);
+	if (LED_Status & 2)
+		fl_rectf(X + (int) (4 * k), Y + (int) (220 * k), w, h, fl_rgb_color(0, 255, 0));
+	if (LED_Status & 1)
+		fl_rectf(X + (int) (12 * k), Y + (int) (220 * k), w, h, fl_rgb_color(255, 0, 0));
+}
+
+// a text at the bottom left of the picture with an outline (Print_Text of Gens.exe with the style of
+// the General Options: colour, double size, transparency)
+static void draw_styled(const char *text, int style, int X, int Y, int W, int H, double k)
+{
+	static const unsigned char colors[4][3] = { { 255, 255, 255 }, { 64, 96, 255 }, { 0, 255, 0 }, { 255, 0, 0 } };
+	int ci = (style >> 1) & 3;
+	int size = (int) ((style & 0x10 ? 7 : 4.5) * k);
+	if (size < 8)
+		size = 8;
+	fl_font(FL_HELVETICA_BOLD, size);
+	int tx = X + (int) (6 * k), ty = Y + H - (int) (6 * k) - fl_descent();
+	Fl_Color fg = fl_rgb_color(colors[ci][0], colors[ci][1], colors[ci][2]);
+	Fl_Color bg = ci == 1 ? fl_rgb_color(128, 0, 0) : FL_BLACK;
+	if (style & 0x8)	// transparency: lighter (a real mix with the picture comes with the shaders)
+	{
+		fg = fl_color_average(fg, FL_BLACK, 0.6f);
+		bg = fl_color_average(bg, FL_BLACK, 0.5f);
+	}
+	fl_color(bg);
+	for (int dx = -1; dx <= 1; dx++)
+		for (int dy = -1; dy <= 1; dy++)
+			if (dx || dy)
+				fl_draw(text, tx + dx, ty + dy);
+	fl_color(fg);
+	fl_draw(text, tx, ty);
+}
+
+// the frame rate (Show_FPS): frames emulated a second, measured over half a second
+static void draw_fps(int X, int Y, int W, int H, double k)
+{
+	static unsigned int last_ms, last_frames;
+	static char text[32] = "";
+	unsigned int now = Core_Time_Ms();
+	if (now - last_ms >= 500)
+	{
+		if (last_ms)
+			snprintf(text, sizeof(text), "%.1f", (FrameCount - last_frames) * 1000.0 / (now - last_ms));
+		last_ms = now;
+		last_frames = FrameCount;
+	}
+	draw_styled(text, FPS_Style, X, Y, W, H, k);
+}
+
+static void draw_overlays(const Pic_Rect &r)
+{
+	if (Game && Show_LED && SegaCD_Started)
+		draw_led(r.x, r.y, r.k);
+	if (Game)
+		Gui_Draw_Movie_Overlay(r.x, r.y, r.w, r.h, r.k);
+	if (info_shown && (int) (info_until - Core_Time_Ms()) <= 0)
+		info_shown = false;
+	if (info_shown)
+	{
+		if (Show_Message)
+			draw_styled(info_text, Message_Style, r.x, r.y, r.w, r.h, r.k);
+	}
+	else if (Game && Show_FPS)
+		draw_fps(r.x, r.y, r.w, r.h, r.k);
+}
+
+// ---------------------------------------------------------------------------------------------------
+// the output on the processor
+
+class Cpu_Screen : public Fl_Widget
+{
+public:
+	Cpu_Screen(int X, int Y, int W, int H) : Fl_Widget(X, Y, W, H) {}
+
+	void draw() override
+	{
+		fl_push_clip(x(), y(), w(), h());
+		fl_rectf(x(), y(), w(), h(), FL_BLACK);
+		Pic_Rect r = picture_rect(x(), y(), w(), h());
+		if (Game && r.w > 0 && r.h > 0)
+		{
+			rgb.resize((size_t) r.w * r.h * 3);
+			xmap.resize(r.w);
+			for (int i = 0; i < r.w; i++)
+				xmap[i] = 8 + i * r.src_w / r.w;	// MD_Screen32: 336 pixels a line, the picture from 8
+			unsigned char *p = &rgb[0];
+			for (int j = 0; j < r.h; j++)
+			{
+				const unsigned int *line = &MD_Screen32[336 * (j * r.src_h / r.h)];
+				for (int i = 0; i < r.w; i++, p += 3)
+				{
+					unsigned int c = line[xmap[i]];	// 0x00RRGGBB
+					p[0] = (unsigned char) (c >> 16);
+					p[1] = (unsigned char) (c >> 8);
+					p[2] = (unsigned char) c;
+				}
+			}
+			fl_draw_image(&rgb[0], r.x, r.y, r.w, r.h, 3);
+		}
+		draw_overlays(r);
+		fl_pop_clip();
+	}
+
+	int handle(int e) override;
+
+private:
+	std::vector<unsigned char> rgb;
+	std::vector<int> xmap;
+};
+
+// ---------------------------------------------------------------------------------------------------
+// OpenGL: the functions after 1.1 come through glutGetProcAddress (wglGetProcAddress on Windows)
+
+#ifndef GL_BGRA
+#define GL_BGRA 0x80E1
+#endif
+#ifndef GL_CLAMP_TO_EDGE
+#define GL_CLAMP_TO_EDGE 0x812F
+#endif
+#ifndef GL_FRAGMENT_SHADER
+#define GL_FRAGMENT_SHADER 0x8B30
+#define GL_VERTEX_SHADER 0x8B31
+#define GL_COMPILE_STATUS 0x8B81
+#define GL_LINK_STATUS 0x8B82
+#define GL_TEXTURE0 0x84C0
+#endif
+#ifndef GL_FRAMEBUFFER
+#define GL_FRAMEBUFFER 0x8D40
+#define GL_COLOR_ATTACHMENT0 0x8CE0
+#define GL_FRAMEBUFFER_COMPLETE 0x8CD5
+#endif
+#ifndef APIENTRY
+#define APIENTRY
+#endif
+typedef char GLchar_g;
+
+#define GL_FUNCS(X) \
+	X(GLuint, glCreateShader, (GLenum)) \
+	X(void, glShaderSource, (GLuint, GLsizei, const GLchar_g *const *, const GLint *)) \
+	X(void, glCompileShader, (GLuint)) \
+	X(void, glGetShaderiv, (GLuint, GLenum, GLint *)) \
+	X(void, glGetShaderInfoLog, (GLuint, GLsizei, GLsizei *, GLchar_g *)) \
+	X(void, glDeleteShader, (GLuint)) \
+	X(GLuint, glCreateProgram, (void)) \
+	X(void, glAttachShader, (GLuint, GLuint)) \
+	X(void, glLinkProgram, (GLuint)) \
+	X(void, glGetProgramiv, (GLuint, GLenum, GLint *)) \
+	X(void, glGetProgramInfoLog, (GLuint, GLsizei, GLsizei *, GLchar_g *)) \
+	X(void, glUseProgram, (GLuint)) \
+	X(GLint, glGetUniformLocation, (GLuint, const GLchar_g *)) \
+	X(void, glUniform1i, (GLint, GLint)) \
+	X(void, glUniform1f, (GLint, GLfloat)) \
+	X(void, glUniform2f, (GLint, GLfloat, GLfloat)) \
+	X(void, glUniform3f, (GLint, GLfloat, GLfloat, GLfloat)) \
+	X(void, glActiveTexture, (GLenum)) \
+	X(void, glGenFramebuffers, (GLsizei, GLuint *)) \
+	X(void, glBindFramebuffer, (GLenum, GLuint)) \
+	X(void, glFramebufferTexture2D, (GLenum, GLenum, GLenum, GLuint, GLint)) \
+	X(GLenum, glCheckFramebufferStatus, (GLenum))
+
+#define GL_DECLARE(ret, name, args) typedef ret (APIENTRY *name##_t) args; static name##_t p_##name;
+GL_FUNCS(GL_DECLARE)
+
+static bool load_gl_functions(void)
+{
+	bool ok = true;
+#define GL_LOAD(ret, name, args) p_##name = (name##_t) glutGetProcAddress(#name); if (!p_##name) ok = false;
+	GL_FUNCS(GL_LOAD)
+	return ok;
+}
+
+static GLuint compile_program(const char *vs, const char *fs)
+{
+	const char *src[2] = { vs, fs };
+	GLenum types[2] = { GL_VERTEX_SHADER, GL_FRAGMENT_SHADER };
+	GLuint prog = p_glCreateProgram(), sh[2];
+	for (int i = 0; i < 2; i++)
+	{
+		sh[i] = p_glCreateShader(types[i]);
+		p_glShaderSource(sh[i], 1, &src[i], NULL);
+		p_glCompileShader(sh[i]);
+		GLint ok = 0;
+		p_glGetShaderiv(sh[i], GL_COMPILE_STATUS, &ok);
+		if (!ok)
+		{
+			char log[1024] = "";
+			p_glGetShaderInfoLog(sh[i], sizeof(log), NULL, log);
+			fprintf(stderr, "gens-fltk: shader: %s\n", log);
+			return 0;
+		}
+		p_glAttachShader(prog, sh[i]);
+	}
+	p_glLinkProgram(prog);
+	GLint ok = 0;
+	p_glGetProgramiv(prog, GL_LINK_STATUS, &ok);
+	for (int i = 0; i < 2; i++)
+		p_glDeleteShader(sh[i]);
+	if (!ok)
+	{
+		char log[1024] = "";
+		p_glGetProgramInfoLog(prog, sizeof(log), NULL, log);
+		fprintf(stderr, "gens-fltk: shader program: %s\n", log);
+		return 0;
+	}
+	return prog;
+}
+
+// GLSL 1.20 (OpenGL 2.1 and newer, compatibility profile): the vertex shader of all the passes
+static const char *VS =
+	"#version 120\n"
+	"void main() { gl_TexCoord[0] = gl_MultiTexCoord0; gl_Position = ftransform(); }\n";
+
+// the picture; Fast Blur (Half_Blur32 of Gens.exe): each pixel averaged with the next one on the line
+static const char *FS_PICTURE =
+	"#version 120\n"
+	"uniform sampler2D tex; uniform float blur; uniform vec2 texel;\n"
+	"void main() {\n"
+	"  vec2 t = gl_TexCoord[0].st;\n"
+	"  vec4 c = texture2D(tex, t);\n"
+	"  if (blur > 0.5) c = 0.5 * (c + texture2D(tex, t + vec2(texel.x, 0.0)));\n"
+	"  gl_FragColor = vec4(c.rgb, 1.0);\n"
+	"}\n";
+
+// the intro effect (Update_Crazy_Effect of Gens.exe): each pixel becomes the average of the pixels above
+// it and to its left in the previous step, plus or minus one level at random (up more often). Coloured
+// (Effect_Color 0): 5-bit levels of the 16-bit screen in all three channels, kept as level * 8 / 255.
+// Tinted (1-7): 8-bit levels in the channels of the mask (4 red, 2 green, 1 blue).
+static const char *FS_INTRO_STEP =
+	"#version 120\n"
+	"uniform sampler2D prev; uniform vec2 size; uniform float seed; uniform float coloured; uniform vec3 mask;\n"
+	"float rnd(vec2 p, float c) { return fract(sin(dot(p, vec2(12.9898, 78.233)) + seed * 0.618 + c * 37.719) * 43758.5453); }\n"
+	"void main() {\n"
+	"  vec2 p = floor(gl_TexCoord[0].st * size);\n"
+	"  vec2 up = (vec2(p.x, max(p.y - 1.0, 0.0)) + 0.5) / size;\n"
+	"  vec2 left = (vec2(max(p.x - 1.0, 0.0), p.y) + 0.5) / size;\n"
+	"  float scale = coloured > 0.5 ? 255.0 / 8.0 : 255.0, top = coloured > 0.5 ? 31.0 : 255.0;\n"
+	"  float pup = coloured > 0.5 ? 0.65625 : 0.828125;\n"
+	"  vec3 a = floor(texture2D(prev, up).rgb * scale + 0.5), b = floor(texture2D(prev, left).rgb * scale + 0.5);\n"
+	"  vec3 v = floor((a + b) * 0.5);\n"
+	"  for (int i = 0; i < 3; i++) {\n"
+	"    float m = i == 0 ? mask.x : (i == 1 ? mask.y : mask.z);\n"
+	"    float r = rnd(p, float(i));\n"
+	"    float s = r < pup ? 1.0 : -1.0;\n"
+	"    float x = (i == 0 ? v.x : (i == 1 ? v.y : v.z)) + s;\n"
+	"    x = m > 0.5 ? clamp(x, 0.0, top) : 0.0;\n"
+	"    if (i == 0) v.x = x; else if (i == 1) v.y = x; else v.z = x;\n"
+	"  }\n"
+	"  gl_FragColor = vec4(v / scale, 1.0);\n"
+	"}\n";
+
+// the intro effect on the screen: 5-bit levels as Gens drew a 16-bit screen on a 32-bit one
+static const char *FS_INTRO_SHOW =
+	"#version 120\n"
+	"uniform sampler2D tex; uniform float coloured;\n"
+	"void main() {\n"
+	"  vec3 c = texture2D(tex, gl_TexCoord[0].st).rgb;\n"
+	"  if (coloured > 0.5) {\n"
+	"    vec3 l = floor(c * 255.0 / 8.0 + 0.5);\n"
+	"    float g6 = l.g * 2.0;\n"
+	"    c = vec3(l.r * 8.0 + floor(l.r / 4.0), g6 * 4.0 + floor(g6 / 16.0), l.b * 8.0 + floor(l.b / 4.0)) / 255.0;\n"
+	"  }\n"
+	"  gl_FragColor = vec4(c, 1.0);\n"
+	"}\n";
+
+static const int TEX_W = 336, TEX_H = 240;	// MD_Screen32
+
+class Gl_Screen : public Fl_Gl_Window
+{
+public:
+	Gl_Screen(int X, int Y, int W, int H) : Fl_Gl_Window(X, Y, W, H) { mode(FL_RGB8 | FL_DOUBLE); }
+
+	bool failed = false;		// no OpenGL 3.3 (or its functions): the processor draws instead
+	bool ready = false;
+	bool intro_step = false;	// the next draw advances the intro effect
+
+	void draw() override;
+	int handle(int e) override;
+
+private:
+	GLuint tex = 0, prog_pic = 0, prog_step = 0, prog_show = 0;
+	GLuint intro_tex[2] = { 0, 0 }, intro_fbo[2] = { 0, 0 };
+	int intro_cur = 0;
+	unsigned intro_frame = 0;
+	int vsync_set = -1;
+
+	bool init();
+	void quad(float x0, float y0, float x1, float y1, float s0, float t0, float s1, float t1)
+	{
+		glBegin(GL_QUADS);
+		glTexCoord2f(s0, t0); glVertex2f(x0, y0);
+		glTexCoord2f(s1, t0); glVertex2f(x1, y0);
+		glTexCoord2f(s1, t1); glVertex2f(x1, y1);
+		glTexCoord2f(s0, t1); glVertex2f(x0, y1);
+		glEnd();
+	}
+	void draw_intro(const Pic_Rect &r);
+};
+
+static Gl_Screen *gl_screen;
+static Cpu_Screen *cpu_screen;
+static Fl_Window *video_parent;
+static int area_x, area_y, area_w, area_h;
+
+static GLuint make_texture(int w, int h, const void *data)
+{
+	GLuint t;
+	glGenTextures(1, &t);
+	glBindTexture(GL_TEXTURE_2D, t);
+	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
+	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
+	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+	glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, w, h, 0, GL_BGRA, GL_UNSIGNED_BYTE, data);
+	return t;
+}
+
+bool Gl_Screen::init()
+{
+	const char *version = (const char *) glGetString(GL_VERSION);
+	int major = 0, minor = 0;
+	if (!version || sscanf(version, "%d.%d", &major, &minor) != 2 || major * 10 + minor < 33)
+	{
+		fprintf(stderr, "gens-fltk: OpenGL %s: 3.3 is needed, the picture is drawn without it\n", version ? version : "(none)");
+		return false;
+	}
+	if (!load_gl_functions())
+	{
+		fprintf(stderr, "gens-fltk: OpenGL %s: functions missing, the picture is drawn without it\n", version);
+		return false;
+	}
+	prog_pic = compile_program(VS, FS_PICTURE);
+	prog_step = compile_program(VS, FS_INTRO_STEP);
+	prog_show = compile_program(VS, FS_INTRO_SHOW);
+	if (!prog_pic || !prog_step || !prog_show)
+		return false;
+	std::vector<unsigned int> black((size_t) TEX_W * TEX_H, 0);
+	tex = make_texture(TEX_W, TEX_H, &black[0]);
+	for (int i = 0; i < 2; i++)
+	{
+		intro_tex[i] = make_texture(TEX_W, TEX_H, &black[0]);
+		p_glGenFramebuffers(1, &intro_fbo[i]);
+		p_glBindFramebuffer(GL_FRAMEBUFFER, intro_fbo[i]);
+		p_glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, intro_tex[i], 0);
+		if (p_glCheckFramebufferStatus(GL_FRAMEBUFFER) != GL_FRAMEBUFFER_COMPLETE)
+		{
+			p_glBindFramebuffer(GL_FRAMEBUFFER, 0);
+			return false;
+		}
+	}
+	p_glBindFramebuffer(GL_FRAMEBUFFER, 0);
+	return true;
+}
+
+static void switch_to_cpu(void *);
+
+void Gl_Screen::draw()
+{
+	if (failed)
+		return;
+	if (!ready)
+	{
+		if (!init())
+		{
+			failed = true;
+			Fl::add_timeout(0.0, switch_to_cpu);
+			return;
+		}
+		ready = true;
+	}
+	if (vsync_set != (W_VSync ? 1 : 0))
+	{
+		vsync_set = W_VSync ? 1 : 0;
+		swap_interval(vsync_set);
+	}
+	int pw = pixel_w(), ph = pixel_h();
+	double ppu = pixels_per_unit();
+	glViewport(0, 0, pw, ph);
+	glClearColor(0, 0, 0, 1);
+	glClear(GL_COLOR_BUFFER_BIT);
+	glMatrixMode(GL_PROJECTION);
+	glLoadIdentity();
+	glOrtho(0, w(), h(), 0, -1, 1);
+	glMatrixMode(GL_MODELVIEW);
+	glLoadIdentity();
+	glDisable(GL_DEPTH_TEST);
+	glDisable(GL_BLEND);
+	Pic_Rect r = picture_rect(0, 0, w(), h());
+	(void) ppu;
+	if (Game)
+	{
+		glEnable(GL_TEXTURE_2D);
+		p_glActiveTexture(GL_TEXTURE0);
+		glBindTexture(GL_TEXTURE_2D, tex);
+		glPixelStorei(GL_UNPACK_ROW_LENGTH, TEX_W);
+		glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, TEX_W, r.src_h, GL_BGRA, GL_UNSIGNED_BYTE, MD_Screen32);
+		glPixelStorei(GL_UNPACK_ROW_LENGTH, 0);
+		p_glUseProgram(prog_pic);
+		p_glUniform1i(p_glGetUniformLocation(prog_pic, "tex"), 0);
+		p_glUniform1f(p_glGetUniformLocation(prog_pic, "blur"), Fast_Blur ? 1.0f : 0.0f);
+		p_glUniform2f(p_glGetUniformLocation(prog_pic, "texel"), 1.0f / TEX_W, 1.0f / TEX_H);
+		quad((float) r.x, (float) r.y, (float) (r.x + r.w), (float) (r.y + r.h),
+			8.0f / TEX_W, 0.0f, (8.0f + r.src_w) / TEX_W, (float) r.src_h / TEX_H);
+		p_glUseProgram(0);
+		glDisable(GL_TEXTURE_2D);
+	}
+	else if (Intro_Style == 2)
+		draw_intro(r);
+	// over the picture: the fl_* calls of FLTK on OpenGL
+	draw_begin();
+	draw_overlays(r);
+	draw_end();
+}
+
+void Gl_Screen::draw_intro(const Pic_Rect &r)
+{
+	bool coloured = Effect_Color == 0;
+	int m = coloured ? 7 : Effect_Color;
+	glEnable(GL_TEXTURE_2D);
+	p_glActiveTexture(GL_TEXTURE0);
+	if (intro_step)
+	{
+		intro_step = false;
+		int next = intro_cur ^ 1;
+		p_glBindFramebuffer(GL_FRAMEBUFFER, intro_fbo[next]);
+		glViewport(0, 0, TEX_W, TEX_H);
+		glMatrixMode(GL_PROJECTION);
+		glPushMatrix();
+		glLoadIdentity();
+		glOrtho(0, 1, 0, 1, -1, 1);
+		glBindTexture(GL_TEXTURE_2D, intro_tex[intro_cur]);
+		p_glUseProgram(prog_step);
+		p_glUniform1i(p_glGetUniformLocation(prog_step, "prev"), 0);
+		p_glUniform2f(p_glGetUniformLocation(prog_step, "size"), (float) TEX_W, (float) TEX_H);
+		p_glUniform1f(p_glGetUniformLocation(prog_step, "seed"), (float) (intro_frame++ % 4096));
+		p_glUniform1f(p_glGetUniformLocation(prog_step, "coloured"), coloured ? 1.0f : 0.0f);
+		p_glUniform3f(p_glGetUniformLocation(prog_step, "mask"), (m & 4) ? 1.0f : 0.0f, (m & 2) ? 1.0f : 0.0f, (m & 1) ? 1.0f : 0.0f);
+		quad(0, 0, 1, 1, 0, 0, 1, 1);
+		glMatrixMode(GL_PROJECTION);
+		glPopMatrix();
+		glMatrixMode(GL_MODELVIEW);
+		p_glBindFramebuffer(GL_FRAMEBUFFER, 0);
+		glViewport(0, 0, pixel_w(), pixel_h());
+		intro_cur = next;
+	}
+	glBindTexture(GL_TEXTURE_2D, intro_tex[intro_cur]);
+	p_glUseProgram(prog_show);
+	p_glUniform1i(p_glGetUniformLocation(prog_show, "tex"), 0);
+	p_glUniform1f(p_glGetUniformLocation(prog_show, "coloured"), coloured ? 1.0f : 0.0f);
+	// the whole 320x240 area: the effect has no lines of a frame
+	double k = r.k;
+	int w = (int) (SCREEN_W * k), h = (int) (SCREEN_H * k);
+	int x = (this->w() - w) / 2, y = (this->h() - h) / 2;
+	quad((float) x, (float) y, (float) (x + w), (float) (y + h), 8.0f / TEX_W, 0.0f, 328.0f / TEX_W, 1.0f);
+	p_glUseProgram(0);
+	glDisable(GL_TEXTURE_2D);
+}
+
+// ---------------------------------------------------------------------------------------------------
+// the mouse over the picture: a double click switches the full screen (as Gens.exe); in full screen the
+// right button opens the menu, the pointer hides after 2 seconds without moving
+
+static void hide_pointer(void *)
+{
+	if (video_parent && Gui_Full_Screen())
+		video_parent->cursor(FL_CURSOR_NONE);
+}
+
+static int screen_handle(int e)
+{
+	switch (e)
+	{
+	case FL_PUSH:
+		if (Fl::event_button() == FL_LEFT_MOUSE && Fl::event_clicks())
+		{
+			Fl::event_clicks(0);
+			Gui_Toggle_Full_Screen();
+			return 1;
+		}
+		if (Fl::event_button() == FL_RIGHT_MOUSE && Gui_Full_Screen())
+		{
+			Gui_Popup_Menu();
+			return 1;
+		}
+		return 1;
+	case FL_MOVE:
+	case FL_DRAG:
+	case FL_ENTER:
+		if (video_parent)
+			video_parent->cursor(FL_CURSOR_DEFAULT);
+		Fl::remove_timeout(hide_pointer);
+		if (Gui_Full_Screen())
+			Fl::add_timeout(2.0, hide_pointer);
+		return 1;
+	}
+	return 0;
+}
+
+int Cpu_Screen::handle(int e)
+{
+	int r = screen_handle(e);
+	return r ? r : Fl_Widget::handle(e);
+}
+
+int Gl_Screen::handle(int e)
+{
+	// the keys go to the main window (hotkeys, controllers), as from the widget of the processor
+	if (e == FL_KEYDOWN || e == FL_KEYUP || e == FL_SHORTCUT || e == FL_FOCUS || e == FL_UNFOCUS)
+		return 0;
+	int r = screen_handle(e);
+	return r ? r : Fl_Gl_Window::handle(e);
+}
+
+// ---------------------------------------------------------------------------------------------------
+// for the window
+
+static bool use_gl(void) { return gl_screen && !gl_screen->failed && gl_screen->visible(); }
+
+static void switch_to_cpu(void *)
+{
+	if (gl_screen)
+		gl_screen->hide();
+	if (cpu_screen)
+	{
+		cpu_screen->resize(area_x, area_y, area_w, area_h);
+		cpu_screen->show();
+		cpu_screen->redraw();
+	}
+	Gui_Update_Menu();
+}
+
+// the widgets of the picture, made inside the window being built (between begin and end)
+void Video_Create(Fl_Window *parent, int X, int Y, int W, int H)
+{
+	video_parent = parent;
+	area_x = X, area_y = Y, area_w = W, area_h = H;
+	cpu_screen = new Cpu_Screen(X, Y, W, H);	// added to the parent (its group is the current one)
+	if (Video_OpenGL && !Gui_Batch && Fl_Gl_Window::can_do(FL_RGB8 | FL_DOUBLE))
+	{
+		gl_screen = new Gl_Screen(X, Y, W, H);
+		gl_screen->end();	// a window is a group too: the parent is the current group again
+		cpu_screen->hide();
+	}
+}
+
+void Video_Layout(int X, int Y, int W, int H)
+{
+	area_x = X, area_y = Y, area_w = W, area_h = H;
+	if (cpu_screen)
+		cpu_screen->resize(X, Y, W, H);
+	if (gl_screen)
+		gl_screen->resize(X, Y, W, H);
+}
+
+void Video_Redraw(void)
+{
+	if (use_gl())
+		gl_screen->redraw();
+	else if (cpu_screen)
+		cpu_screen->redraw();
+}
+
+void Video_Flush(void)
+{
+	Video_Redraw();
+	Fl::flush();
+}
+
+bool Video_Uses_OpenGL(void) { return use_gl(); }
+
+// the intro effect when no game runs (Intro_Style 2, Update_Crazy_Effect every 20 ms, as Gens.exe);
+// stops with a game, without the focus and without OpenGL
+static void intro_tick(void *)
+{
+	if (!Game && Intro_Style == 2 && use_gl() && Gui_Window_Active())
+	{
+		gl_screen->intro_step = true;
+		gl_screen->redraw();
+	}
+	Fl::repeat_timeout(0.02, intro_tick);
+}
+
+void Video_Start_Intro(void)
+{
+	Fl::remove_timeout(intro_tick);
+	Fl::add_timeout(0.02, intro_tick);
+}
+
+// the message of Put_Info
+static void info_expired(void *) { Video_Redraw(); }
+
+void Gui_Info(const char *text, int ms, bool immediate)
+{
+	strncpy(info_text, text, sizeof(info_text) - 1);
+	info_until = Core_Time_Ms() + ms;
+	info_shown = true;
+	Fl::remove_timeout(info_expired);
+	Fl::add_timeout(ms / 1000.0 + 0.05, info_expired);	// the picture without it when paused
+	if (immediate)
+		Video_Flush();
+}
+
+void Gui_Redraw_Screen(void) { Video_Redraw(); }
+
+// the picture as it is in MD_Screen32 (no shaders): the lines and width of the frame, for screenshots
+bool Video_Get_Frame(std::vector<unsigned char> &rgb, int &w, int &h)
+{
+	if (!Game)
+		return false;
+	w = IS_FULL_X_RESOLUTION ? 320 : 256;
+	h = VDP_Num_Vis_Lines;
+	rgb.resize((size_t) w * h * 3);
+	unsigned char *p = &rgb[0];
+	for (int y = 0; y < h; y++)
+		for (int x = 0; x < w; x++, p += 3)
+		{
+			unsigned int c = MD_Screen32[336 * y + 8 + x];
+			p[0] = (unsigned char) (c >> 16);
+			p[1] = (unsigned char) (c >> 8);
+			p[2] = (unsigned char) c;
+		}
+	return true;
+}
+
+#ifndef _WIN32
+// gens64: FLTK's gl_draw.cxx calls gluUnProject (gl_draw() of text, which gens-fltk does not use); this
+// copy keeps libGLU out of the needed libraries (not installed on every Linux; linked --as-needed)
+extern "C" int gluUnProject(double winx, double winy, double winz, const double model[16], const double proj[16],
+	const int viewport[4], double *objx, double *objy, double *objz)
+{
+	double m[16], inv[16];
+	for (int i = 0; i < 4; i++)	// m = proj * model (column-major)
+		for (int j = 0; j < 4; j++)
+		{
+			double s = 0;
+			for (int k = 0; k < 4; k++)
+				s += proj[k * 4 + j] * model[i * 4 + k];
+			m[i * 4 + j] = s;
+		}
+	// the inverse by cofactors (as Mesa's __gluInvertMatrixd)
+	inv[0] = m[5]*m[10]*m[15] - m[5]*m[11]*m[14] - m[9]*m[6]*m[15] + m[9]*m[7]*m[14] + m[13]*m[6]*m[11] - m[13]*m[7]*m[10];
+	inv[4] = -m[4]*m[10]*m[15] + m[4]*m[11]*m[14] + m[8]*m[6]*m[15] - m[8]*m[7]*m[14] - m[12]*m[6]*m[11] + m[12]*m[7]*m[10];
+	inv[8] = m[4]*m[9]*m[15] - m[4]*m[11]*m[13] - m[8]*m[5]*m[15] + m[8]*m[7]*m[13] + m[12]*m[5]*m[11] - m[12]*m[7]*m[9];
+	inv[12] = -m[4]*m[9]*m[14] + m[4]*m[10]*m[13] + m[8]*m[5]*m[14] - m[8]*m[6]*m[13] - m[12]*m[5]*m[10] + m[12]*m[6]*m[9];
+	inv[1] = -m[1]*m[10]*m[15] + m[1]*m[11]*m[14] + m[9]*m[2]*m[15] - m[9]*m[3]*m[14] - m[13]*m[2]*m[11] + m[13]*m[3]*m[10];
+	inv[5] = m[0]*m[10]*m[15] - m[0]*m[11]*m[14] - m[8]*m[2]*m[15] + m[8]*m[3]*m[14] + m[12]*m[2]*m[11] - m[12]*m[3]*m[10];
+	inv[9] = -m[0]*m[9]*m[15] + m[0]*m[11]*m[13] + m[8]*m[1]*m[15] - m[8]*m[3]*m[13] - m[12]*m[1]*m[11] + m[12]*m[3]*m[9];
+	inv[13] = m[0]*m[9]*m[14] - m[0]*m[10]*m[13] - m[8]*m[1]*m[14] + m[8]*m[2]*m[13] + m[12]*m[1]*m[10] - m[12]*m[2]*m[9];
+	inv[2] = m[1]*m[6]*m[15] - m[1]*m[7]*m[14] - m[5]*m[2]*m[15] + m[5]*m[3]*m[14] + m[13]*m[2]*m[7] - m[13]*m[3]*m[6];
+	inv[6] = -m[0]*m[6]*m[15] + m[0]*m[7]*m[14] + m[4]*m[2]*m[15] - m[4]*m[3]*m[14] - m[12]*m[2]*m[7] + m[12]*m[3]*m[6];
+	inv[10] = m[0]*m[5]*m[15] - m[0]*m[7]*m[13] - m[4]*m[1]*m[15] + m[4]*m[3]*m[13] + m[12]*m[1]*m[7] - m[12]*m[3]*m[5];
+	inv[14] = -m[0]*m[5]*m[14] + m[0]*m[6]*m[13] + m[4]*m[1]*m[14] - m[4]*m[2]*m[13] - m[12]*m[1]*m[6] + m[12]*m[2]*m[5];
+	inv[3] = -m[1]*m[6]*m[11] + m[1]*m[7]*m[10] + m[5]*m[2]*m[11] - m[5]*m[3]*m[10] - m[9]*m[2]*m[7] + m[9]*m[3]*m[6];
+	inv[7] = m[0]*m[6]*m[11] - m[0]*m[7]*m[10] - m[4]*m[2]*m[11] + m[4]*m[3]*m[10] + m[8]*m[2]*m[7] - m[8]*m[3]*m[6];
+	inv[11] = -m[0]*m[5]*m[11] + m[0]*m[7]*m[9] + m[4]*m[1]*m[11] - m[4]*m[3]*m[9] - m[8]*m[1]*m[7] + m[8]*m[3]*m[5];
+	inv[15] = m[0]*m[5]*m[10] - m[0]*m[6]*m[9] - m[4]*m[1]*m[10] + m[4]*m[2]*m[9] + m[8]*m[1]*m[6] - m[8]*m[2]*m[5];
+	double det = m[0] * inv[0] + m[1] * inv[4] + m[2] * inv[8] + m[3] * inv[12];
+	if (det == 0)
+		return 0;
+	double in[4] = { (winx - viewport[0]) / viewport[2] * 2 - 1, (winy - viewport[1]) / viewport[3] * 2 - 1, winz * 2 - 1, 1 };
+	double out[4];
+	for (int i = 0; i < 4; i++)
+		out[i] = (inv[i] * in[0] + inv[4 + i] * in[1] + inv[8 + i] * in[2] + inv[12 + i] * in[3]) / det;
+	if (out[3] == 0)
+		return 0;
+	*objx = out[0] / out[3];
+	*objy = out[1] / out[3];
+	*objz = out[2] / out[3];
+	return 1;
+}
+#endif

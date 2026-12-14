@@ -89,6 +89,40 @@ void Gui_Sound_Chip(int which);		// GUI_SOUND_*
 void Gui_Volume_Control(void);
 void Cpu_Sound_Save_Config(void (*set)(const char *section, const char *key, const char *value));
 
+// ---- fltk_video.cpp: the picture (OpenGL or the processor) ----
+class Fl_Window;
+#include <vector>
+extern int Video_OpenGL, W_VSync, Integer_Scale, Correct_256_Aspect_Ratio, Effect_Color;
+void Video_Create(Fl_Window *parent, int X, int Y, int W, int H);
+void Video_Layout(int X, int Y, int W, int H);
+void Video_Redraw(void);
+void Video_Start_Intro(void);
+bool Video_Uses_OpenGL(void);
+bool Video_Get_Frame(std::vector<unsigned char> &rgb, int &w, int &h);	// MD_Screen32 as RGB
+bool Gui_Full_Screen(void);		// fltk_window.cpp
+void Gui_Toggle_Full_Screen(void);
+void Gui_Popup_Menu(void);
+
+// ---- fltk_graphics.cpp: the Graphics menu ----
+enum { GUI_FULL_SCREEN = 200, GUI_VSYNC, GUI_INTEGER_SCALE, GUI_ASPECT, GUI_SPRITE_LIMIT, GUI_FAST_BLUR, GUI_SHOW_FPS,
+	GUI_FRAMESKIP_AUTO, GUI_FRAMESKIP_DEC, GUI_FRAMESKIP_INC, GUI_SCREENSHOT, GUI_SCREENSHOT_CLIPBOARD,
+	GUI_GRAPHICS_LAST = GUI_SCREENSHOT_CLIPBOARD };
+enum { GUI_PINK_BG = 300, GUI_SPRITE_BOXING, GUI_RIPPING_RESET };
+enum { GUI_LAYER_FIRST = 400, GUI_LATENCY_FIRST = 450 };	// + the layer (Gui_Layer_Toggle), + the frames
+void Gui_Graphics_Command(int command);
+void Gui_Ripping_Command(int command);
+void Gui_Set_Frame_Skip(int f);
+void Gui_Set_Latency(int n);
+bool Gui_Frame_Render(bool behind);	// the main loop: draw this frame (Frame_Skip)
+int Gui_Layer_Count(void);
+bool Gui_Layer_Value(int i);
+void Gui_Layer_Toggle(int i);
+bool Gui_Ripping_Changed(void);
+void Gui_Color_Adjust(void);
+void Gui_Screenshot(bool clipboard);
+void Graphics_Load_Config(void);
+void Graphics_Save_Config(void (*set)(const char *section, const char *key, const char *value));
+
 // ---- fltk_files.cpp ----
 void Gui_Open_File(const char *filename);		// a ROM, movie, savestate, SRAM, BRAM, config (GensOpenFile)
 void Gui_Open_Dropped(const char *text, int len);
@@ -161,6 +195,9 @@ void Sound_Out_Frame(bool play);	// the samples of the frame out (play) or only 
 // ---- fltk_theme.cpp ----
 void Theme_Init(void);	// after the first window is shown (FLTK reads the system colours then)
 void Theme_Set_Dark(bool dark);
+enum { THEME_LIGHT, THEME_DARK, THEME_SYSTEM };
+void Theme_Set_Mode(int mode);	// THEME_SYSTEM: the desktop's light or dark, read now
+int Theme_Mode(void);
 bool Theme_Dark(void);
 void Theme_Set_Scheme(const char *name);	// "gleam", "gtk+", "plastic", "oxy", "none"
 const char *Theme_Scheme(void);

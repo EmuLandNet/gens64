@@ -113,29 +113,69 @@ void Update_Rom_Dir(char *Path)
 }
 
 
+// gens64: the name of the files of the game (SRAM, BRAM, states, patches): the file name without the
+// extension. Gens cut it at the first dot ("Doom (v3.3a).32x" -> "Doom (v3"); now at the last one,
+// when what follows looks like an extension (no space, at most 5 characters). Rom_Name_Old keeps the
+// old cut when it differs, for the files saved by the old versions (Rom_File_Name)
+char Rom_Name_Old[512];
+
 void Update_Rom_Name(char *Name)
 {
 	if(Name == Rom_Name) // do nothing if pointers are the same
 		return;
 
-	int i, leng;
-
-	leng = strlen(Name) - 1;
+	int leng = (int) strlen(Name) - 1;
 
 	while ((leng >= 0) && (Name[leng] != '\\')&& (Name[leng] != '/')&& (Name[leng] != '|')) leng--;
 
-	leng++; i = 0;
+	const char *base = Name + leng + 1;
+	size_t n = strlen(base);
+	const char *dot = strrchr(base, '.');
+	if (dot && dot > base && strlen(dot) <= 6 && !strchr(dot, ' '))
+		n = dot - base;
+	if (n > sizeof(Rom_Name) - 1)
+		n = sizeof(Rom_Name) - 1;
+	memcpy(Rom_Name, base, n);
+	Rom_Name[n] = 0;
 
-	while ((Name[leng]) && (Name[leng] != '.'))
-		Rom_Name[i++] = Name[leng++];
+	// the cut of the old versions
+	size_t o = strcspn(base, ".");
+	if (o > sizeof(Rom_Name_Old) - 1)
+		o = sizeof(Rom_Name_Old) - 1;
+	memcpy(Rom_Name_Old, base, o);
+	Rom_Name_Old[o] = 0;
+	if (!strcmp(Rom_Name_Old, Rom_Name))
+		Rom_Name_Old[0] = 0;
+}
 
-	Rom_Name[i] = 0;
+// gens64: dir + the name of the game + ext; the old name (Rom_Name_Old) when only a file with it exists,
+// so the saves of the old versions are found and kept being used
+void Rom_File_Name(char *out, size_t size, const char *dir, const char *ext)
+{
+	snprintf(out, size, "%s%s%s", dir, Rom_Name, ext);
+	if (!Rom_Name_Old[0])
+		return;
+	FILE *f = fopen(out, "rb");
+	if (f)
+	{
+		fclose(f);
+		return;
+	}
+	char old[2048];
+	snprintf(old, sizeof(old), "%s%s%s", dir, Rom_Name_Old, ext);
+	f = fopen(old, "rb");
+	if (!f)
+		return;
+	fclose(f);
+	snprintf(out, size, "%s", old);
 }
 
 
 void Update_CD_Rom_Name(char *Name)
 {
 	int i, j;
+
+	Rom_Name_Old[0] = 0;
 
 	memcpy(Rom_Name, Name, 48);
 
@@ -573,9 +613,7 @@ int IPS_Patching(void)
 
 	Core_Chdir(Gens_Path);
 
-	strcpy(Name, IPS_Dir);
-	strcat(Name, Rom_Name);
-	strcat(Name, ".ips");
+	Rom_File_Name(Name, sizeof(Name), IPS_Dir, ".ips");
 
 	IPS_File = fopen(Name, "rb");
 

@@ -318,9 +318,7 @@ int Load_Patch_File(void)
 	}
 	List_GG_Max_Active_Index = 0;
 	
-	strcpy(Name, Patch_Dir);
-	strcat(Name, Rom_Name);
-	strcat(Name, ".pat");
+	Rom_File_Name(Name, sizeof(Name), Patch_Dir, ".pat");
 	
 	Patch_File = fopen(Name, "rb");
 
@@ -476,9 +474,7 @@ int Save_Patch_File(void)
 
 	if (Liste_GG[0].code[0] == 0) return 0;
 
-	strcpy(Name, Patch_Dir);
-	strcat(Name, Rom_Name);
-	strcat(Name, ".pat");
+	Rom_File_Name(Name, sizeof(Name), Patch_Dir, ".pat");
 	
 	Patch_File = fopen(Name, "w");
 

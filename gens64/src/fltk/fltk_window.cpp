@@ -30,6 +30,7 @@
 #include "pwm.h"
 #include "Cpu_Z80.h"
 #include "Cd_sys.h"
+#include "core_state.h"
 
 extern char track;	// movie.cpp: the players being recorded
 
@@ -38,162 +39,7 @@ extern unsigned int FrameCount;
 static const int MENU_H = 25;
 static const int SCREEN_W = 320, SCREEN_H = 240;	// the area of the picture at 1x (as Gens.exe)
 
-// ---------------------------------------------------------------------------------------------------
-// the picture
-
-static char info_text[1024];
-static unsigned int info_until;	// Core_Time_Ms() when the message goes away
-static bool info_shown;
-
-extern "C" unsigned int Core_Time_Ms(void);
-extern unsigned int LED_Status;	// Mem_S68k.h
-
-class Gens_Screen : public Fl_Widget
-{
-public:
-	Gens_Screen(int X, int Y, int W, int H) : Fl_Widget(X, Y, W, H) {}
-
-	void draw() override
-	{
-		fl_push_clip(x(), y(), w(), h());
-		fl_rectf(x(), y(), w(), h(), FL_BLACK);
-		// as Show_Genesis_Screen of Gens.exe: the lines of the picture, 256 pixels wide stretched to the
-		// width of 320 (Correct_256_Aspect_Ratio), centred in the area of 320x240 times the scale
-		int src_w = IS_FULL_X_RESOLUTION ? 320 : 256;
-		int src_h = VDP_Num_Vis_Lines;
-		double k = w() / (double) SCREEN_W < h() / (double) SCREEN_H ? w() / (double) SCREEN_W : h() / (double) SCREEN_H;
-		int dst_w = (int) (SCREEN_W * k), dst_h = (int) (src_h * k);
-		int dst_x = x() + (w() - dst_w) / 2, dst_y = y() + (h() - dst_h) / 2;
-		if (Game && dst_w > 0 && dst_h > 0)
-		{
-			rgb.resize((size_t) dst_w * dst_h * 3);
-			xmap.resize(dst_w);
-			for (int i = 0; i < dst_w; i++)
-				xmap[i] = 8 + i * src_w / dst_w;	// MD_Screen32: 336 pixels a line, the picture from 8
-			unsigned char *p = &rgb[0];
-			for (int j = 0; j < dst_h; j++)
-			{
-				const unsigned int *line = &MD_Screen32[336 * (j * src_h / dst_h)];
-				for (int i = 0; i < dst_w; i++, p += 3)
-				{
-					unsigned int c = line[xmap[i]];	// 0x00RRGGBB
-					if (Fast_Blur)	// Half_Blur32 of Gens.exe: each pixel averaged with the next one
-						c = ((c & 0xFEFEFE) >> 1) + ((line[xmap[i] + 1] & 0xFEFEFE) >> 1);
-					p[0] = (unsigned char) (c >> 16);
-					p[1] = (unsigned char) (c >> 8);
-					p[2] = (unsigned char) c;
-				}
-			}
-			fl_draw_image(&rgb[0], dst_x, dst_y, dst_w, dst_h, 3);
-		}
-		if (Game && Show_LED && SegaCD_Started)
-			draw_led(dst_x, dst_y, k);
-		Gui_Draw_Movie_Overlay(dst_x, dst_y, dst_w, dst_h, k);
-		if (info_shown)
-			draw_info(dst_x, dst_y, dst_w, dst_h, k);
-		else if (Game && Show_FPS)
-			draw_fps(dst_x, dst_y, dst_w, dst_h, k);
-		fl_pop_clip();
-	}
-
-private:
-	std::vector<unsigned char> rgb;
-	std::vector<int> xmap;
-
-	// the Sega CD LEDs (Draw_SegaCD_LED): green (ready) and red (access) at the bottom left
-	void draw_led(int X, int Y, double k)
-	{
-		int w = (int) (4 * k + 0.5), h = (int) (3 * k + 0.5);
-		if (LED_Status & 2)
-			fl_rectf(X + (int) (4 * k), Y + (int) (220 * k), w, h, fl_rgb_color(0, 255, 0));
-		if (LED_Status & 1)
-			fl_rectf(X + (int) (12 * k), Y + (int) (220 * k), w, h, fl_rgb_color(255, 0, 0));
-	}
-
-	// a text at the bottom left of the picture with an outline (Print_Text of Gens.exe with the style of
-	// the General Options: colour, double size, transparency)
-	void draw_styled(const char *text, int style, int X, int Y, int W, int H, double k)
-	{
-		static const unsigned char colors[4][3] = { { 255, 255, 255 }, { 64, 96, 255 }, { 0, 255, 0 }, { 255, 0, 0 } };
-		int ci = (style >> 1) & 3;
-		int size = (int) ((style & 0x10 ? 7 : 4.5) * k);
-		if (size < 8)
-			size = 8;
-		fl_font(FL_HELVETICA_BOLD, size);
-		int tx = X + (int) (6 * k), ty = Y + H - (int) (6 * k) - fl_descent();
-		Fl_Color fg = fl_rgb_color(colors[ci][0], colors[ci][1], colors[ci][2]);
-		Fl_Color bg = ci == 1 ? fl_rgb_color(128, 0, 0) : FL_BLACK;
-		if (style & 0x8)	// transparency: the colour mixed with the picture is not possible here; lighter
-		{
-			fg = fl_color_average(fg, FL_BLACK, 0.6f);
-			bg = fl_color_average(bg, FL_BLACK, 0.5f);
-		}
-		fl_color(bg);
-		for (int dx = -1; dx <= 1; dx++)
-			for (int dy = -1; dy <= 1; dy++)
-				if (dx || dy)
-					fl_draw(text, tx + dx, ty + dy);
-		fl_color(fg);
-		fl_draw(text, tx, ty);
-	}
-
-	// the message of Put_Info
-	void draw_info(int X, int Y, int W, int H, double k)
-	{
-		if ((int) (info_until - Core_Time_Ms()) <= 0)
-		{
-			info_shown = false;
-			return;
-		}
-		if (Show_Message)
-			draw_styled(info_text, Message_Style, X, Y, W, H, k);
-	}
-
-	// the frame rate (Show_FPS): frames emulated a second, measured over half a second
-	void draw_fps(int X, int Y, int W, int H, double k)
-	{
-		static unsigned int last_ms, last_frames;
-		static char text[32] = "";
-		unsigned int now = Core_Time_Ms();
-		if (now - last_ms >= 500)
-		{
-			if (last_ms)
-				snprintf(text, sizeof(text), "%.1f", (FrameCount - last_frames) * 1000.0 / (now - last_ms));
-			last_ms = now;
-			last_frames = FrameCount;
-		}
-		draw_styled(text, FPS_Style, X, Y, W, H, k);
-	}
-};
-
-static Gens_Screen *screen;
 static Fl_Double_Window *main_win;
-
-static void info_expired(void *)
-{
-	if (screen)
-		screen->redraw();
-}
-
-void Gui_Info(const char *text, int ms, bool immediate)
-{
-	strncpy(info_text, text, sizeof(info_text) - 1);
-	info_until = Core_Time_Ms() + ms;
-	info_shown = true;
-	Fl::remove_timeout(info_expired);
-	Fl::add_timeout(ms / 1000.0 + 0.05, info_expired);	// the picture without it when paused
-	if (immediate && screen)
-	{
-		screen->redraw();
-		Fl::flush();
-	}
-}
-
-void Gui_Redraw_Screen(void)
-{
-	if (screen)
-		screen->redraw();
-}
 
 // ---------------------------------------------------------------------------------------------------
 // the menu (the items of Gens.exe come stage by stage). It is built again by Gui_Update_Menu, with the
@@ -208,7 +54,7 @@ static void cb_save(Fl_Widget *, void *) { Gui_Save_State(-1); }
 static void cb_load(Fl_Widget *, void *) { Gui_Load_State(-1); }
 static void cb_size(Fl_Widget *, void *v) { Gui_Set_Scale((int) (intptr_t) v); Gui_Update_Menu(); }
 static void cb_rate(Fl_Widget *, void *v) { Gui_Set_Sound_Rate((int) (intptr_t) v); }
-static void cb_theme(Fl_Widget *, void *v) { Theme_Set_Dark(v != NULL); Gui_Update_Menu(); }
+static void cb_theme(Fl_Widget *, void *v) { Theme_Set_Mode((int) (intptr_t) v); Gui_Update_Menu(); }
 static void cb_country(Fl_Widget *, void *v) { Gui_Change_Country((int) (intptr_t) v); }
 static void cb_country_order(Fl_Widget *, void *v) { Gui_Change_Country_Order((int) (intptr_t) v); }
 static void cb_m68k_speed(Fl_Widget *, void *v) { if (v) Gui_M68K_Speed((int) (intptr_t) v); else Gui_M68K_Speed_Custom(); }
@@ -217,6 +63,11 @@ static void cb_reset(Fl_Widget *, void *v) { Gui_Reset_CPU((int) (intptr_t) v); 
 static void cb_segacd_synchro(Fl_Widget *, void *) { Gui_SegaCD_Synchro(); }
 static void cb_chip(Fl_Widget *, void *v) { Gui_Sound_Chip((int) (intptr_t) v); }
 static void cb_volume(Fl_Widget *, void *) { Gui_Volume_Control(); }
+static void cb_color(Fl_Widget *, void *) { Gui_Color_Adjust(); }
+static void cb_frameskip(Fl_Widget *, void *v) { Gui_Set_Frame_Skip((int) (intptr_t) v); }
+static void cb_latency(Fl_Widget *, void *v) { Gui_Set_Latency((int) (intptr_t) v); }
+static void cb_layer(Fl_Widget *, void *v) { Gui_Layer_Toggle((int) (intptr_t) v); }
+static void cb_ripping(Fl_Widget *, void *v) { Gui_Ripping_Command((int) (intptr_t) v); }
 static void cb_sram(Fl_Widget *, void *v) { Gui_SegaCD_SRAM_Size((int) (intptr_t) v); }
 static void cb_options(Fl_Widget *, void *v)
 {
@@ -369,11 +220,63 @@ static void build_menu(void)
 	item("&File/Change S&tate/&Next", "SetNextKey", cb_cmd, GUI_NEXT_SLOT, D);
 	item("&File/&Quit", NULL, cb_cmd, GUI_QUIT);
 
+	// Graphics (as Gens.exe; Render: the shaders, stage 4 part 2)
+	item("&Graphics/&Full Screen", "FullscreenKey", cb_cmd, GUI_FULL_SCREEN, T | (Gui_Full_Screen() ? FL_MENU_VALUE : 0));
+	item("&Graphics/&VSync", "VSyncKey", cb_cmd, GUI_VSYNC, T | (W_VSync ? FL_MENU_VALUE : 0) | (Video_Uses_OpenGL() ? 0 : I));
+	item("&Graphics/&Integer Scaling", "StretchKey", cb_cmd, GUI_INTEGER_SCALE, T | (Integer_Scale ? FL_MENU_VALUE : 0));
+	item("&Graphics/Proper &Aspect Ratio in low-res mode", NULL, cb_cmd, GUI_ASPECT, T | (Correct_256_Aspect_Ratio ? FL_MENU_VALUE : 0) | D);
 	for (int i = 1; i <= 4; i++)
 	{
 		sprintf(label, "&Graphics/Window &Size/&%dx", i);
 		item(label, NULL, cb_size, i, R | (window_scale == i ? FL_MENU_VALUE : 0));
 	}
+	item("&Graphics/&Color Adjust...", NULL, cb_color, 0);
+	item("&Graphics/Fast &Blur", "MotionBlurKey", cb_cmd, GUI_FAST_BLUR, T | (Fast_Blur ? FL_MENU_VALUE : 0) | (Video_Uses_OpenGL() ? 0 : I));
+	item("&Graphics/Sprite &Limit", NULL, cb_cmd, GUI_SPRITE_LIMIT, T | ((Sprite_Over & 1) ? FL_MENU_VALUE : 0) | D);
+	item("&Graphics/Frame S&kip/&Auto", "AutoFrameskipKey", cb_frameskip, -1, R | (Frame_Skip < 0 ? FL_MENU_VALUE : 0) | D);
+	for (int f = 0; f <= 8; f++)
+	{
+		sprintf(label, "&Graphics/Frame S&kip/&%d", f);
+		item(label, NULL, cb_frameskip, f, R | (Frame_Skip == f ? FL_MENU_VALUE : 0));
+	}
+	for (int n = 0; n <= 4; n++)
+	{
+		char key[16];
+		sprintf(key, "LatencyComp%d", n);
+		sprintf(label, "&Graphics/Latency &Compensation/&%d", n);
+		item(label, key, cb_latency, n, R | (VideoLatencyCompensation == n || (n == 0 && VideoLatencyCompensation < 0) ? FL_MENU_VALUE : 0));
+	}
+	menubar->mode(menubar->find_index("&Graphics/Latency &Compensation"), FL_SUBMENU | D);
+	item("&Graphics/Screen Shot To &File", "ScreenshotFileKey", cb_cmd, GUI_SCREENSHOT, game);
+	item("&Graphics/Screen Shot To Clip&board", "ScreenshotClipboardKey", cb_cmd, GUI_SCREENSHOT_CLIPBOARD, game | D);
+	// Debug / Ripping: the switches of the renderer (the picture only); marked when one is not normal
+	const char *rip = Gui_Ripping_Changed() ? "&Graphics/&Debug && Ripping \xE2\x97\x8F/" : "&Graphics/&Debug && Ripping/";
+	static const char *layer_keys[] = { NULL, NULL, NULL, "ScrollAKey", NULL, NULL, NULL, "ScrollBKey", NULL, NULL, NULL,
+		"SpritesKey", "SpritesOnTopKey", NULL, NULL, NULL, NULL, "LockPaletteKey" };
+	static const char *layer_menu[] = { "Scroll &A/&Low", "Scroll &A/&High", "Scroll &A/&Swap Priority", "Scroll &A/&Enable",
+		"Scroll &B/&Low", "Scroll &B/&High", "Scroll &B/&Swap Priority", "Scroll &B/&Enable",
+		"&Sprites/&Low", "&Sprites/&High", "&Sprites/&Swap Priority", "&Sprites/&Enable", "&Sprites/Always On &Top",
+		"&32X/Plane &Low", "&32X/Plane &High", "&32X/&Swap Priority", "&32X/&Enable", "Lock &Palette" };
+	for (int i = 0; i < Gui_Layer_Count(); i++)
+	{
+		if (i >= 13 && i <= 16 && !_32X_Started)
+			continue;	// the 32X planes: only with the 32X
+		sprintf(label, "%s%s", rip, layer_menu[i]);
+		int idx = item(label, layer_keys[i], cb_layer, i, T | (Gui_Layer_Value(i) ? FL_MENU_VALUE : 0));
+		if (i == 12)	// Sprites Boxing after the sprites
+		{
+			sprintf(label, "%s&Sprites/&Boxing", rip);
+			item(label, NULL, cb_ripping, GUI_SPRITE_BOXING, T | (Sprite_Boxing ? FL_MENU_VALUE : 0));
+		}
+		if (i == 16 || (i == 12 && !_32X_Started))
+			menubar->mode(menubar->find_index(i == 16 ? (std::string(rip) + "&32X").c_str() : (std::string(rip) + "&Sprites").c_str()),
+				FL_SUBMENU | D);
+		(void) idx;
+	}
+	sprintf(label, "%sPink &Background", rip);
+	item(label, "PinkBGKey", cb_ripping, GUI_PINK_BG, T | (PinkBG ? FL_MENU_VALUE : 0) | D);
+	sprintf(label, "%s&Reset All", rip);
+	item(label, NULL, cb_ripping, GUI_RIPPING_RESET);
 
 	// CPU (as Gens.exe, without Debug and netplay)
 	static const char *countries[] = { "&Auto detect", "&Japan (NTSC)", "&USA (NTSC)", "&Europe (PAL)", "Japan (&PAL)" };
@@ -508,8 +411,9 @@ static void build_menu(void)
 	menubar->mode(menubar->find_index("&Options/Sega CD &SRAM Size"), FL_SUBMENU | D);
 	item("&Options/&Load Config...", NULL, cb_options, 4);
 	item("&Options/Save Config &As...", NULL, cb_options, 5, D);
-	item("&Options/&Theme/&Light", NULL, cb_theme, 0, R | (!Theme_Dark() ? FL_MENU_VALUE : 0));
-	item("&Options/&Theme/&Dark", NULL, cb_theme, 1, R | (Theme_Dark() ? FL_MENU_VALUE : 0));
+	item("&Options/&Theme/&Light", NULL, cb_theme, THEME_LIGHT, R | (Theme_Mode() == THEME_LIGHT ? FL_MENU_VALUE : 0));
+	item("&Options/&Theme/&Dark", NULL, cb_theme, THEME_DARK, R | (Theme_Mode() == THEME_DARK ? FL_MENU_VALUE : 0));
+	item("&Options/&Theme/&System", NULL, cb_theme, THEME_SYSTEM, R | (Theme_Mode() == THEME_SYSTEM ? FL_MENU_VALUE : 0));
 	static const char *schemes[][2] = { { "Gleam", "gleam" }, { "GTK+", "gtk+" }, { "Plastic", "plastic" },
 		{ "Oxy", "oxy" }, { "Classic FLTK", "none" } };
 	for (auto &sc : schemes)
@@ -539,11 +443,23 @@ static void open_dropped(void *v)
 	delete text;
 }
 
+static bool full_screen = false;
+
 class Gens_Window : public Fl_Double_Window
 {
 	bool dropping = false;
 public:
 	Gens_Window(int W, int H, const char *L) : Fl_Double_Window(W, H, L) {}
+
+	// the menu at the top (none in full screen), the picture below it
+	void resize(int X, int Y, int W, int H) override
+	{
+		Fl_Double_Window::resize(X, Y, W, H);
+		int top = full_screen ? 0 : MENU_H;
+		if (menubar)
+			menubar->resize(0, 0, W, MENU_H);
+		Video_Layout(0, top, W, H - top);
+	}
 
 	int handle(int e) override
 	{
@@ -586,10 +502,11 @@ void Gui_Create_Window(int scale)
 	main_win->callback(window_close);
 	menubar = new Fl_Menu_Bar(0, 0, W, MENU_H);
 	menubar->box(FL_FLAT_BOX);
-	screen = new Gens_Screen(0, MENU_H, W, H);
-	main_win->resizable(screen);
+	Video_Create(main_win, 0, MENU_H, W, H);	// the picture: OpenGL or the processor (fltk_video.cpp)
+	main_win->resizable(main_win);	// Gens_Window::resize places the menu and the picture
 	main_win->size_range(SCREEN_W / 2, SCREEN_H / 2 + MENU_H);
 	main_win->end();
+	Video_Start_Intro();
 	Gui_Update_Menu();	// builds the menu
 }
 
@@ -611,7 +528,40 @@ bool Gui_Window_Active(void)
 void Gui_Set_Scale(int scale)
 {
 	window_scale = Gui_Window_Scale = scale;
+	if (full_screen)
+		Gui_Toggle_Full_Screen();
 	main_win->size(SCREEN_W * scale, SCREEN_H * scale + MENU_H);
+}
+
+bool Gui_Full_Screen(void) { return full_screen; }
+
+// Full Screen (ID_GRAPHICS_SWITCH_MODE): the window over the whole monitor, without the menu (the right
+// button opens it); the picture keeps its proportions
+void Gui_Toggle_Full_Screen(void)
+{
+	full_screen = !full_screen;
+	if (full_screen)
+	{
+		menubar->hide();
+		main_win->fullscreen();
+	}
+	else
+	{
+		main_win->fullscreen_off();
+		menubar->show();
+		main_win->cursor(FL_CURSOR_DEFAULT);
+	}
+	main_win->resize(main_win->x(), main_win->y(), main_win->w(), main_win->h());
+	Gui_Update_Menu();
+	Gui_Redraw_Screen();
+}
+
+// the menu as a popup (full screen, right button)
+void Gui_Popup_Menu(void)
+{
+	const Fl_Menu_Item *m = menubar->menu()->popup(Fl::event_x(), Fl::event_y());
+	if (m)
+		menubar->picked(m);
 }
 
 void Gui_Set_Title(const char *title)

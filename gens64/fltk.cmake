@@ -14,12 +14,17 @@ endif()
 # FLTK: the library only (no fluid, tests, shared libraries); X11 without Wayland on Linux
 set(FLTK_DIR_SRC ${PROJECT_SOURCE_DIR}/third_party/fltk-1.4.4)
 foreach(o FLTK_BUILD_TEST FLTK_BUILD_EXAMPLES FLTK_BUILD_FLUID FLTK_BUILD_FLTK_OPTIONS FLTK_BUILD_SHARED_LIBS
-          FLTK_BUILD_FORMS FLTK_BUILD_GL FLTK_BACKEND_WAYLAND FLTK_GRAPHICS_CAIRO FLTK_USE_PANGO
+          FLTK_BUILD_FORMS FLTK_BACKEND_WAYLAND FLTK_GRAPHICS_CAIRO FLTK_USE_PANGO
           FLTK_USE_SYSTEM_LIBJPEG FLTK_USE_SYSTEM_LIBPNG FLTK_USE_SYSTEM_ZLIB FLTK_BUILD_HTML_DOCS
           FLTK_BUILD_PDF_DOCS FLTK_INSTALL_HTML_DOCS FLTK_INSTALL_PDF_DOCS)
   set(${o} OFF CACHE BOOL "gens64: fltk.cmake" FORCE)
 endforeach()
-set(FLTK_BACKEND_X11 ON CACHE BOOL "gens64: fltk.cmake" FORCE)
+if(WIN32)
+  set(FLTK_BACKEND_X11 OFF CACHE BOOL "gens64: fltk.cmake" FORCE)	# else FLTK links -lGL -lGLU on Windows too
+else()
+  set(FLTK_BACKEND_X11 ON CACHE BOOL "gens64: fltk.cmake" FORCE)
+endif()
+set(FLTK_BUILD_GL ON CACHE BOOL "gens64: fltk.cmake: the OpenGL output (fltk_video.cpp)" FORCE)
 add_subdirectory(${FLTK_DIR_SRC} ${CMAKE_BINARY_DIR}/fltk EXCLUDE_FROM_ALL)
 
 # SDL3: the sound output, the gamepads and the timers (no window: FLTK has them), static
@@ -55,7 +60,7 @@ target_compile_options(gens_7z PRIVATE -O2 -w)
 set(GENS_FLTK_HOSTLIB src/hostlib/host_threads.cpp src/hostlib/host_archives.cpp src/hostlib/host_no_cd_drive.cpp)
 
 set(GENS_FLTK_SOURCES src/fltk/fltk_main.cpp src/fltk/fltk_window.cpp src/fltk/fltk_host.cpp
-  src/fltk/fltk_theme.cpp src/fltk/fltk_config.cpp src/fltk/fltk_sound.cpp src/fltk/fltk_hotkeys.cpp src/fltk/fltk_movie.cpp src/fltk/fltk_files.cpp src/fltk/fltk_input.cpp src/fltk/fltk_options.cpp src/fltk/fltk_cpu_sound.cpp
+  src/fltk/fltk_theme.cpp src/fltk/fltk_config.cpp src/fltk/fltk_sound.cpp src/fltk/fltk_hotkeys.cpp src/fltk/fltk_movie.cpp src/fltk/fltk_files.cpp src/fltk/fltk_input.cpp src/fltk/fltk_options.cpp src/fltk/fltk_cpu_sound.cpp src/fltk/fltk_video.cpp src/fltk/fltk_graphics.cpp src/win32/sprite_boxing.cpp
   ${GENS_DARK_BOXES} ${GENS_FLTK_HOSTLIB})
 if(WIN32)
   add_executable(gens-fltk WIN32 ${GENS_FLTK_SOURCES})
@@ -67,12 +72,13 @@ if(WIN32)
   foreach(d ${dirs})
     target_compile_options(gens-fltk PRIVATE "SHELL:-iquote ${d}")
   endforeach()
-  target_link_libraries(gens-fltk PRIVATE gens_core gens_7z ${GENS_IMAGE_LIBS} fltk::fltk SDL3::SDL3-static winmm dwmapi)
+  target_link_libraries(gens-fltk PRIVATE gens_core gens_7z ${GENS_IMAGE_LIBS} fltk::gl fltk::images fltk::fltk SDL3::SDL3-static opengl32 winmm dwmapi advapi32)
   target_link_options(gens-fltk PRIVATE -static -static-libgcc -static-libstdc++ -Wl,--stack,8388608)
 else()
   add_executable(gens-fltk ${GENS_FLTK_SOURCES})
   gens64_linux_options(gens-fltk)
-  target_link_libraries(gens-fltk PRIVATE gens_core gens_7z gens_zlib fltk::fltk SDL3::SDL3-static Threads::Threads)
+  target_link_options(gens-fltk PRIVATE -Wl,--as-needed)	# no libGLU (fltk_video.cpp has gluUnProject)
+  target_link_libraries(gens-fltk PRIVATE gens_core gens_7z gens_zlib fltk::gl fltk::images fltk::fltk SDL3::SDL3-static Threads::Threads)
 endif()
 target_include_directories(gens-fltk PRIVATE ${R}/src/fltk ${R}/src/hostlib)
 set_source_files_properties(src/hostlib/host_archives.cpp PROPERTIES INCLUDE_DIRECTORIES "${SDK7Z};${PROJECT_SOURCE_DIR}/third_party/zlib-1.1.3" COMPILE_DEFINITIONS _7ZIP_ST)

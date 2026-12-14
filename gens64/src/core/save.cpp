@@ -120,6 +120,13 @@ void Get_State_File_Name(char *name)
 		name[strlen(name)-4] = '\0'; // note: strlen(Ext) instead of 4 would be wrong
 	}
 	strcat(name, Ext);
+	// gens64: the states of the old versions, with the name cut at the first dot (Rom_File_Name)
+	if (Rom_Name_Old[0] && !(UseMovieStates && MainMovie.Status))
+	{
+		char dir[1024];
+		strcpy(dir, State_Dir);
+		Rom_File_Name(name, 1024, dir, Ext);
+	}
 }
 FILE *Get_State_File()
 {
@@ -2355,9 +2362,7 @@ int Load_SRAM(void)
 
 	memset(SRAM, 0, 64 * 1024);
 
-	strcpy(Name, SRAM_Dir);
-	strcat(Name, Rom_Name);
-	strcat(Name, ".srm");
+	Rom_File_Name(Name, sizeof(Name), SRAM_Dir, ".srm");
 	
 	SRAM_File = fopen(Name, "rb");
 
@@ -2400,9 +2405,7 @@ int Save_SRAM(void)
 	size_to_save = 1;
 	while (i > size_to_save) size_to_save <<= 1;
 
-	strcpy(Name, SRAM_Dir);
-	strcat(Name, Rom_Name);
-	strcat(Name, ".srm");
+	Rom_File_Name(Name, sizeof(Name), SRAM_Dir, ".srm");
 	
 	SRAM_File = fopen(Name, "wb");
 
@@ -2474,9 +2477,7 @@ int Load_BRAM(void)
 
 	Core_Chdir(Gens_Path);
 
-	strcpy(Name, BRAM_Dir);
-	strcat(Name, Rom_Name);
-	strcat(Name, ".brm");
+	Rom_File_Name(Name, sizeof(Name), BRAM_Dir, ".brm");
 	
 	BRAM_File = fopen(Name, "rb");
 
@@ -2504,9 +2505,7 @@ int Save_BRAM(void)
 
 	Core_Chdir(Gens_Path);
 
-	strcpy(Name, BRAM_Dir);
-	strcat(Name, Rom_Name);
-	strcat(Name, ".brm");
+	Rom_File_Name(Name, sizeof(Name), BRAM_Dir, ".brm");
 	
 	BRAM_File = fopen(Name, "wb");
 

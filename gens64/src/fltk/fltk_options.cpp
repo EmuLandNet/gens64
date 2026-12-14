@@ -41,7 +41,8 @@
 // [Options] of Gens.exe shown by gens-fltk (G_main.cpp: the same defaults)
 int Fast_Blur = 0, Show_FPS = 0, FPS_Style = 0, Show_Message = 1, Message_Style = 0x10, Show_LED = 1, Auto_Pause = 0;
 // paths of tools gens-fltk does not have yet: read and written back as they are
-static char Dump_Dir[1024], Dump_GYM_Dir[1024], ScrShot_Dir[1024], Watch_Dir[1024], Lua_Path[1024];
+static char Dump_Dir[1024], Dump_GYM_Dir[1024], Watch_Dir[1024], Lua_Path[1024];
+char ScrShot_Dir[1024];	// fltk_graphics.cpp: screenshots
 static bool paths_changed = false;	// the directories / BIOS dialogs were confirmed: their keys are written
 
 void Options_Load_Config(void)
@@ -197,7 +198,7 @@ static Fl_Slider *color_slider(int x, int y, int value)
 
 void Gui_General_Options(void)
 {
-	const int W = 470, H = 560;
+	const int W = 470, H = 584;
 	Dialog_Result r;
 	r.win = new Fl_Double_Window(W, H, "General Options");
 
@@ -222,33 +223,38 @@ void Gui_General_Options(void)
 	Fl_Slider *msg_color = color_slider(240, 220, (Message_Style >> 1) & 3);
 	Fl_Group::current()->end();
 
-	frame(10, 268, W - 20, 46, "Misc");
+	frame(10, 268, W - 20, 70, "Misc");
 	Fl_Check_Button *blue = check(20, 288, 300, "Disable Pause Blue Screen Effect", Disable_Blue_Screen);
+	// the intro effect of Gens (Intro Style 2, the only one kept), drawn by OpenGL when no game runs
+	Fl_Check_Button *intro = check(20, 312, 190, "Intro effect (OpenGL)", Intro_Style == 2);
+	Fl_Choice *intro_color = new Fl_Choice(300, 312, 150, 22, "Colour:");
+	intro_color->add("Coloured|Blue|Green|Cyan|Red|Magenta|Yellow|White");	// Effect_Color: 1-7 = the mask B, G, R
+	intro_color->value(Effect_Color >= 0 && Effect_Color <= 7 ? Effect_Color : 0);
 	Fl_Group::current()->end();
 
-	frame(10, 322, W - 20, 182, "Movie");
-	Fl_Check_Button *fc = check(20, 342, 190, "Show frame counter", FrameCounterEnabled);
-	Fl_Check_Button *fc_frames = check(210, 342, 100, "in frames", FrameCounterFrames);
-	Fl_Check_Button *lc = check(20, 364, 190, "Show lag frame counter", LagCounterEnabled);
-	Fl_Check_Button *lc_frames = check(210, 364, 100, "in frames", LagCounterFrames);
-	Fl_Check_Button *input = check(20, 386, 190, "Show Input", ShowInputEnabled);
-	Fl_Check_Button *backup = check(20, 408, 190, "Automatic backup", AutoBackupEnabled);
-	Fl_Check_Button *ro = check(20, 430, 190, "Default Read Only", Def_Read_Only);
-	Fl_Check_Button *close = check(20, 452, 330, "Automatic Close Movie (On Reset/Movie End)", AutoCloseMovie);
-	Fl_Check_Button *bind = check(20, 474, 200, "Bind QuickSave to Movie", UseMovieStates);
-	Fl_Int_Input *delay = new Fl_Int_Input(400, 474, 50, 22, "Frame Advance Delay:");
+	frame(10, 346, W - 20, 182, "Movie");
+	Fl_Check_Button *fc = check(20, 366, 190, "Show frame counter", FrameCounterEnabled);
+	Fl_Check_Button *fc_frames = check(210, 366, 100, "in frames", FrameCounterFrames);
+	Fl_Check_Button *lc = check(20, 388, 190, "Show lag frame counter", LagCounterEnabled);
+	Fl_Check_Button *lc_frames = check(210, 388, 100, "in frames", LagCounterFrames);
+	Fl_Check_Button *input = check(20, 410, 190, "Show Input", ShowInputEnabled);
+	Fl_Check_Button *backup = check(20, 432, 190, "Automatic backup", AutoBackupEnabled);
+	Fl_Check_Button *ro = check(20, 454, 190, "Default Read Only", Def_Read_Only);
+	Fl_Check_Button *close = check(20, 476, 330, "Automatic Close Movie (On Reset/Movie End)", AutoCloseMovie);
+	Fl_Check_Button *bind = check(20, 498, 200, "Bind QuickSave to Movie", UseMovieStates);
+	Fl_Int_Input *delay = new Fl_Int_Input(400, 498, 50, 22, "Frame Advance Delay:");
 	char text[16];
 	snprintf(text, sizeof(text), "%d", Frame_Advance_Delay);
 	delay->value(text);
-	Fl_Box *pos_label = new Fl_Box(330, 342, 60, 22, "Position:");
+	Fl_Box *pos_label = new Fl_Box(330, 366, 60, 22, "Position:");
 	pos_label->align(FL_ALIGN_LEFT | FL_ALIGN_INSIDE);
-	Fl_Group *pos = new Fl_Group(390, 342, 64, 64);
+	Fl_Group *pos = new Fl_Group(390, 366, 64, 64);
 	pos->box(FL_DOWN_FRAME);
 	static const int places[4] = { FRAME_COUNTER_TOP_LEFT, FRAME_COUNTER_TOP_RIGHT, FRAME_COUNTER_BOTTOM_LEFT, FRAME_COUNTER_BOTTOM_RIGHT };
 	Fl_Round_Button *pb[4];
 	for (int i = 0; i < 4; i++)
 	{
-		pb[i] = new Fl_Round_Button(392 + (i & 1) * 40, 344 + (i >> 1) * 40, 20, 20);
+		pb[i] = new Fl_Round_Button(392 + (i & 1) * 40, 368 + (i >> 1) * 40, 20, 20);
 		pb[i]->type(FL_RADIO_BUTTON);
 		pb[i]->value(FrameCounterPosition == places[i]);
 	}
@@ -270,6 +276,9 @@ void Gui_General_Options(void)
 		Show_Message = msg->value();
 		Message_Style = (msg_x2->value() ? 0x10 : 0) | (msg_tr->value() ? 0x8 : 0) | (((int) msg_color->value() << 1) & 6);
 		Disable_Blue_Screen = blue->value();
+		Intro_Style = intro->value() ? 2 : 0;
+		Effect_Color = intro_color->value();
+		Video_Start_Intro();
 		FrameCounterEnabled = fc->value();
 		FrameCounterFrames = fc_frames->value();
 		LagCounterEnabled = lc->value();
