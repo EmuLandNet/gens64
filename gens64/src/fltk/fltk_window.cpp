@@ -107,7 +107,10 @@ static void cb_about(Fl_Widget *, void *)
 		"dr_flac by David Reid (public domain), minimp3 by lieff (public domain)\n\n"
 		"Interface: FLTK 1.4 (c) Bill Spitzak and others (LGPL 2 with the FLTK exceptions);\n"
 		"the boxes of the dark theme are FLTK's Gleam, GTK+, Plastic and Oxy schemes\n"
-		"(Oxy (c) 2011 Dmitrij K. \"kdiman\", Gleam (c) Michael Sweet, Colin Jones)");
+		"(Oxy (c) 2011 Dmitrij K. \"kdiman\", Gleam (c) Michael Sweet, Colin Jones);\n"
+		"sound and joypads: SDL 3 (zlib licence);\n"
+		"shaders: librashader (c) Ronny Chan (MPL 2.0), loaded at run time,\n"
+		"and the slang shaders of libretro (their authors, their licences)");
 }
 
 static Fl_Menu_Bar *menubar;
