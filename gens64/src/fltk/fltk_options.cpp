@@ -852,10 +852,20 @@ static bool path_dialog(const char *title, const char *const *labels, char **val
 void Gui_Directories(void)
 {
 	static const char *labels[] = { "SAVE STATE", "SRAM BACKUP", "BRAM BACKUP", "WAV DUMP", "GYM DUMP", "SCREEN SHOT",
-		"PAT PATCH", "IPS PATCH", "MOVIE", "WATCHES", "LUA SCRIPT" };
+		"PAT PATCH", "IPS PATCH", "MOVIE", "WATCHES", "LUA SCRIPT", "SHADERS" };
+	// SHADERS: [FLTK] Shaders path, shown as the folder used ("shaders" beside the program when empty)
+	static char shaders[1024];
+	snprintf(shaders, sizeof(shaders), "%s", Shader_Folder().c_str());
 	char *values[] = { State_Dir, SRAM_Dir, BRAM_Dir, Dump_Dir, Dump_GYM_Dir, ScrShot_Dir, Patch_Dir, IPS_Dir, Movie_Dir,
-		Watch_Dir, Lua_Path };
-	path_dialog("Directories Configuration", labels, values, 11, true);
+		Watch_Dir, Lua_Path, shaders };
+	if (path_dialog("Directories Configuration", labels, values, 12, true))
+	{
+		std::string def = Shader_Folder();
+		Shader_Dir[0] = 0;
+		if (Shader_Folder() != shaders)
+			snprintf(Shader_Dir, sizeof(Shader_Dir), "%s", shaders);
+		(void) def;
+	}
 }
 
 void Gui_Bios_Files(void)

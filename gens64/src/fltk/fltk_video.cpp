@@ -232,7 +232,9 @@ typedef char GLchar_g;
 	X(void, glGenFramebuffers, (GLsizei, GLuint *)) \
 	X(void, glBindFramebuffer, (GLenum, GLuint)) \
 	X(void, glFramebufferTexture2D, (GLenum, GLenum, GLenum, GLuint, GLint)) \
-	X(GLenum, glCheckFramebufferStatus, (GLenum))
+	X(GLenum, glCheckFramebufferStatus, (GLenum)) \
+	X(void, glBindVertexArray, (GLuint)) \
+	X(void, glBindSampler, (GLuint, GLuint))
 
 #define GL_DECLARE(ret, name, args) typedef ret (APIENTRY *name##_t) args; static name##_t p_##name;
 GL_FUNCS(GL_DECLARE)
@@ -368,6 +370,11 @@ private:
 	int intro_cur = 0;
 	unsigned intro_frame = 0;
 	int vsync_set = -1;
+	// the slang shaders (fltk_shaders.cpp): the frame upright in src, their result in out
+	GLuint src_tex = 0, src_fbo = 0, out_tex = 0;
+	int src_w = 0, src_h = 0, out_w = 0, out_h = 0;
+	unsigned shader_frame = 0;
+	bool draw_shaders(const Pic_Rect &r);
 
 	bool init();
 	void quad(float x0, float y0, float x1, float y1, float s0, float t0, float s1, float t1)
@@ -396,6 +403,8 @@ static GLuint make_texture(int w, int h, const void *data)
 	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
 	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
 	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+	glTexParameteri(GL_TEXTURE_2D, 0x813D, 0);	// GL_TEXTURE_MAX_LEVEL: complete without mipmaps, also with
+							// the samplers of librashader (they may filter between mip levels)
 	glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, w, h, 0, GL_BGRA, GL_UNSIGNED_BYTE, data);
 	return t;
 }
@@ -413,6 +422,19 @@ bool Gl_Screen::init()
 	{
 		fprintf(stderr, "gens-fltk: OpenGL %s: functions missing, the picture is drawn without it\n", version);
 		return false;
+	}
+	if (getenv("GENS_GL_DEBUG"))	// OpenGL's messages (KHR_debug) to stderr
+	{
+		typedef void (APIENTRY *dbg_cb)(GLenum, GLenum, GLuint, GLenum, GLsizei, const char *, const void *);
+		typedef void (APIENTRY *dbg_fn)(dbg_cb, const void *);
+		dbg_fn f = (dbg_fn) glutGetProcAddress("glDebugMessageCallback");
+		struct L { static void APIENTRY cb(GLenum, GLenum type, GLuint, GLenum sev, GLsizei, const char *msg, const void *)
+			{ fprintf(stderr, "GL debug: type %x severity %x: %s\n", type, sev, msg); } };
+		if (f)
+		{
+			glEnable(0x92E0);	// GL_DEBUG_OUTPUT
+			f(L::cb, NULL);
+		}
 	}
 	prog_pic = compile_program(VS, FS_PICTURE);
 	prog_step = compile_program(VS, FS_INTRO_STEP);
@@ -480,12 +502,15 @@ void Gl_Screen::draw()
 		glPixelStorei(GL_UNPACK_ROW_LENGTH, TEX_W);
 		glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, TEX_W, r.src_h, GL_BGRA, GL_UNSIGNED_BYTE, MD_Screen32);
 		glPixelStorei(GL_UNPACK_ROW_LENGTH, 0);
-		p_glUseProgram(prog_pic);
-		p_glUniform1i(p_glGetUniformLocation(prog_pic, "tex"), 0);
-		p_glUniform1f(p_glGetUniformLocation(prog_pic, "blur"), Fast_Blur ? 1.0f : 0.0f);
-		p_glUniform2f(p_glGetUniformLocation(prog_pic, "texel"), 1.0f / TEX_W, 1.0f / TEX_H);
-		quad((float) r.x, (float) r.y, (float) (r.x + r.w), (float) (r.y + r.h),
-			8.0f / TEX_W, 0.0f, (8.0f + r.src_w) / TEX_W, (float) r.src_h / TEX_H);
+		if (!(Shaders_Active() && draw_shaders(r)))
+		{
+			p_glUseProgram(prog_pic);
+			p_glUniform1i(p_glGetUniformLocation(prog_pic, "tex"), 0);
+			p_glUniform1f(p_glGetUniformLocation(prog_pic, "blur"), Fast_Blur ? 1.0f : 0.0f);
+			p_glUniform2f(p_glGetUniformLocation(prog_pic, "texel"), 1.0f / TEX_W, 1.0f / TEX_H);
+			quad((float) r.x, (float) r.y, (float) (r.x + r.w), (float) (r.y + r.h),
+				8.0f / TEX_W, 0.0f, (8.0f + r.src_w) / TEX_W, (float) r.src_h / TEX_H);
+		}
 		p_glUseProgram(0);
 		glDisable(GL_TEXTURE_2D);
 	}
@@ -495,6 +520,86 @@ void Gl_Screen::draw()
 	draw_begin();
 	draw_overlays(r);
 	draw_end();
+}
+
+// the slang shaders: the frame (with Fast Blur) upright into src (the size of the frame), librashader
+// from src into out (the size of the picture in pixels), out on the screen. false: drawn as usual
+bool Gl_Screen::draw_shaders(const Pic_Rect &r)
+{
+	double ppu = pixels_per_unit();
+	int ow = (int) (r.w * ppu + 0.5), oh = (int) (r.h * ppu + 0.5);
+	if (ow < 1 || oh < 1)
+		return false;
+	if (!src_fbo)
+		p_glGenFramebuffers(1, &src_fbo);
+	if (src_w != r.src_w || src_h != r.src_h)
+	{
+		if (src_tex)
+			glDeleteTextures(1, &src_tex);
+		src_w = r.src_w;
+		src_h = r.src_h;
+		src_tex = make_texture(src_w, src_h, NULL);
+		p_glBindFramebuffer(GL_FRAMEBUFFER, src_fbo);
+		p_glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, src_tex, 0);
+	}
+	if (out_w != ow || out_h != oh)
+	{
+		if (out_tex)
+			glDeleteTextures(1, &out_tex);
+		out_w = ow;
+		out_h = oh;
+		out_tex = make_texture(ow, oh, NULL);
+	}
+	// the frame: the last line at the bottom of src (OpenGL's way up, as librashader expects)
+	p_glBindFramebuffer(GL_FRAMEBUFFER, src_fbo);
+	glViewport(0, 0, src_w, src_h);
+	glMatrixMode(GL_PROJECTION);
+	glPushMatrix();
+	glLoadIdentity();
+	glOrtho(0, 1, 0, 1, -1, 1);
+	glBindTexture(GL_TEXTURE_2D, tex);
+	p_glUseProgram(prog_pic);
+	p_glUniform1i(p_glGetUniformLocation(prog_pic, "tex"), 0);
+	p_glUniform1f(p_glGetUniformLocation(prog_pic, "blur"), Fast_Blur ? 1.0f : 0.0f);
+	p_glUniform2f(p_glGetUniformLocation(prog_pic, "texel"), 1.0f / TEX_W, 1.0f / TEX_H);
+	quad(0, 0, 1, 1, 8.0f / TEX_W, (float) src_h / TEX_H, (8.0f + src_w) / TEX_W, 0.0f);
+	glPopMatrix();
+	glMatrixMode(GL_MODELVIEW);
+	p_glUseProgram(0);
+	p_glBindFramebuffer(GL_FRAMEBUFFER, 0);
+	// the compatibility profile: fixed-function state that also acts on shaders (FLTK's drawing of
+	// text and shapes over OpenGL may leave some of it)
+	glDisable(GL_TEXTURE_2D);
+	glDisable(GL_ALPHA_TEST);
+	glDisable(GL_COLOR_LOGIC_OP);
+	glDisable(GL_STENCIL_TEST);
+	glDisable(GL_BLEND);
+	glColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
+	bool ok = Shaders_Frame(src_tex, src_w, src_h, out_tex, out_w, out_h, shader_frame++, CPU_Mode ? 50.0 : 60.0);
+	// librashader leaves its own state: back to ours
+	p_glBindFramebuffer(GL_FRAMEBUFFER, 0);
+	p_glBindVertexArray(0);
+	p_glBindSampler(0, 0);
+	p_glUseProgram(0);
+	p_glActiveTexture(GL_TEXTURE0);
+	glViewport(0, 0, pixel_w(), pixel_h());
+	glDisable(GL_BLEND);
+	glDisable(GL_DEPTH_TEST);
+	glDisable(GL_CULL_FACE);
+	glDisable(GL_SCISSOR_TEST);
+	glDisable(0x8DB9);	// GL_FRAMEBUFFER_SRGB
+	glEnable(GL_TEXTURE_2D);
+	if (!ok)
+	{
+		glBindTexture(GL_TEXTURE_2D, tex);
+		return false;
+	}
+	glBindTexture(GL_TEXTURE_2D, out_tex);
+	p_glUseProgram(prog_pic);
+	p_glUniform1i(p_glGetUniformLocation(prog_pic, "tex"), 0);
+	p_glUniform1f(p_glGetUniformLocation(prog_pic, "blur"), 0.0f);
+	quad((float) r.x, (float) r.y, (float) (r.x + r.w), (float) (r.y + r.h), 0.0f, 1.0f, 1.0f, 0.0f);
+	return true;
 }
 
 void Gl_Screen::draw_intro(const Pic_Rect &r)

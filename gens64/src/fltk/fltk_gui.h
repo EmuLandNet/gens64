@@ -92,6 +92,7 @@ void Cpu_Sound_Save_Config(void (*set)(const char *section, const char *key, con
 // ---- fltk_video.cpp: the picture (OpenGL or the processor) ----
 class Fl_Window;
 #include <vector>
+#include <string>
 extern int Video_OpenGL, W_VSync, Integer_Scale, Correct_256_Aspect_Ratio, Effect_Color;
 void Video_Create(Fl_Window *parent, int X, int Y, int W, int H);
 void Video_Layout(int X, int Y, int W, int H);
@@ -106,7 +107,7 @@ void Gui_Popup_Menu(void);
 // ---- fltk_graphics.cpp: the Graphics menu ----
 enum { GUI_FULL_SCREEN = 200, GUI_VSYNC, GUI_INTEGER_SCALE, GUI_ASPECT, GUI_SPRITE_LIMIT, GUI_FAST_BLUR, GUI_SHOW_FPS,
 	GUI_FRAMESKIP_AUTO, GUI_FRAMESKIP_DEC, GUI_FRAMESKIP_INC, GUI_SCREENSHOT, GUI_SCREENSHOT_CLIPBOARD,
-	GUI_GRAPHICS_LAST = GUI_SCREENSHOT_CLIPBOARD };
+	GUI_SHADERS, GUI_SHADER_PREV, GUI_SHADER_NEXT, GUI_GRAPHICS_LAST = GUI_SHADER_NEXT };
 enum { GUI_PINK_BG = 300, GUI_SPRITE_BOXING, GUI_RIPPING_RESET };
 enum { GUI_LAYER_FIRST = 400, GUI_LATENCY_FIRST = 450 };	// + the layer (Gui_Layer_Toggle), + the frames
 void Gui_Graphics_Command(int command);
@@ -122,6 +123,18 @@ void Gui_Color_Adjust(void);
 void Gui_Screenshot(bool clipboard);
 void Graphics_Load_Config(void);
 void Graphics_Save_Config(void (*set)(const char *section, const char *key, const char *value));
+
+// ---- fltk_shaders.cpp: the slang shaders (librashader) ----
+extern char Shader_Dir[1024];		// [FLTK] Shaders path; empty: "shaders" beside the program
+std::string Shader_Folder(void);
+bool Shaders_Available(void);		// librashader loaded
+bool Shaders_Active(void);		// presets on and no error
+void Shaders_Changed(void);
+bool Shaders_Frame(unsigned src, int sw, int sh, unsigned out, int ow, int oh, unsigned frame, double fps);
+void Gui_Shaders(void);
+void Gui_Shader_Step(int dir);		// Prev / Next Render: the last preset of the chain
+void Shaders_Load_Config(void);
+void Shaders_Save_Config(void (*set)(const char *section, const char *key, const char *value));
 
 // ---- fltk_files.cpp ----
 void Gui_Open_File(const char *filename);		// a ROM, movie, savestate, SRAM, BRAM, config (GensOpenFile)

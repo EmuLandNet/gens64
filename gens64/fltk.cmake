@@ -60,7 +60,7 @@ target_compile_options(gens_7z PRIVATE -O2 -w)
 set(GENS_FLTK_HOSTLIB src/hostlib/host_threads.cpp src/hostlib/host_archives.cpp src/hostlib/host_no_cd_drive.cpp)
 
 set(GENS_FLTK_SOURCES src/fltk/fltk_main.cpp src/fltk/fltk_window.cpp src/fltk/fltk_host.cpp
-  src/fltk/fltk_theme.cpp src/fltk/fltk_config.cpp src/fltk/fltk_sound.cpp src/fltk/fltk_hotkeys.cpp src/fltk/fltk_movie.cpp src/fltk/fltk_files.cpp src/fltk/fltk_input.cpp src/fltk/fltk_options.cpp src/fltk/fltk_cpu_sound.cpp src/fltk/fltk_video.cpp src/fltk/fltk_graphics.cpp src/win32/sprite_boxing.cpp
+  src/fltk/fltk_theme.cpp src/fltk/fltk_config.cpp src/fltk/fltk_sound.cpp src/fltk/fltk_hotkeys.cpp src/fltk/fltk_movie.cpp src/fltk/fltk_files.cpp src/fltk/fltk_input.cpp src/fltk/fltk_options.cpp src/fltk/fltk_cpu_sound.cpp src/fltk/fltk_video.cpp src/fltk/fltk_graphics.cpp src/fltk/fltk_shaders.cpp src/win32/sprite_boxing.cpp
   ${GENS_DARK_BOXES} ${GENS_FLTK_HOSTLIB})
 if(WIN32)
   add_executable(gens-fltk WIN32 ${GENS_FLTK_SOURCES})
@@ -78,10 +78,15 @@ else()
   add_executable(gens-fltk ${GENS_FLTK_SOURCES})
   gens64_linux_options(gens-fltk)
   target_link_options(gens-fltk PRIVATE -Wl,--as-needed)	# no libGLU (fltk_video.cpp has gluUnProject)
-  target_link_libraries(gens-fltk PRIVATE gens_core gens_7z gens_zlib fltk::gl fltk::images fltk::fltk SDL3::SDL3-static Threads::Threads)
+  target_link_libraries(gens-fltk PRIVATE gens_core gens_7z gens_zlib fltk::gl fltk::images fltk::fltk SDL3::SDL3-static Threads::Threads ${CMAKE_DL_LIBS})
 endif()
 target_include_directories(gens-fltk PRIVATE ${R}/src/fltk ${R}/src/hostlib)
+# librashader: the C headers only (the library is loaded at run time, fltk_shaders.cpp)
+set_source_files_properties(src/fltk/fltk_shaders.cpp PROPERTIES INCLUDE_DIRECTORIES "${PROJECT_SOURCE_DIR}/third_party/librashader-0.12.1/include")
 set_source_files_properties(src/hostlib/host_archives.cpp PROPERTIES INCLUDE_DIRECTORIES "${SDK7Z};${PROJECT_SOURCE_DIR}/third_party/zlib-1.1.3" COMPILE_DEFINITIONS _7ZIP_ST)
 set_target_properties(gens-fltk PROPERTIES RUNTIME_OUTPUT_DIRECTORY ${PROJECT_BINARY_DIR})
+# the slang shader presets (shaders/, a subset of libretro/slang-shaders) beside the program
+add_custom_command(TARGET gens-fltk POST_BUILD
+  COMMAND ${CMAKE_COMMAND} -E copy_directory ${PROJECT_SOURCE_DIR}/shaders ${PROJECT_BINARY_DIR}/shaders)
 # FLTK's sources: C++ of today, without the force-included compatibility header of the old code
 set_source_files_properties(${GENS_DARK_BOXES} src/fltk/fltk_theme.cpp src/fltk/fltk_sound.cpp PROPERTIES COMPILE_OPTIONS "-std=gnu++17")

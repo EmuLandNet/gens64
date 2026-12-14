@@ -230,6 +230,7 @@ static void build_menu(void)
 		sprintf(label, "&Graphics/Window &Size/&%dx", i);
 		item(label, NULL, cb_size, i, R | (window_scale == i ? FL_MENU_VALUE : 0));
 	}
+	item("&Graphics/S&haders...", NULL, cb_cmd, GUI_SHADERS, Video_Uses_OpenGL() ? 0 : I);
 	item("&Graphics/&Color Adjust...", NULL, cb_color, 0);
 	item("&Graphics/Fast &Blur", "MotionBlurKey", cb_cmd, GUI_FAST_BLUR, T | (Fast_Blur ? FL_MENU_VALUE : 0) | (Video_Uses_OpenGL() ? 0 : I));
 	item("&Graphics/Sprite &Limit", NULL, cb_cmd, GUI_SPRITE_LIMIT, T | ((Sprite_Over & 1) ? FL_MENU_VALUE : 0) | D);

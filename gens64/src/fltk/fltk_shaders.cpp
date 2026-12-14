@@ -1,0 +1,954 @@
+// gens64: the slang shaders of RetroArch in gens-fltk (docs/architecture.md, "Video and filters"), through
+// librashader, loaded at run time (librashader.so / librashader.dll beside the program; none: no
+// shaders, the picture is drawn as before). Graphics > Shaders: a chain of presets (.slangp, or a single
+// .slang), each can be switched off; they are joined into one preset (the passes one after another,
+// paths absolute, textures and parameters together; PassOutputN / PassFeedbackN of the later presets
+// renumbered in copies of their passes). The parameters of the joined preset are set in the same window
+// and kept by name. The Prev / Next Render hotkeys (F9 / F10, as Gens.exe) step the last preset of the
+// chain through the presets of the shader folder.
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <math.h>
+#undef min	// core_compat.h (forced): the std headers need theirs
+#undef max
+#include <map>
+#include <string>
+#include <vector>
+#include <algorithm>
+#include <fstream>
+#include <sstream>
+#include <regex>
+
+#include <FL/Fl.H>
+#include <FL/Fl_Double_Window.H>
+#include <FL/Fl_Check_Browser.H>
+#include <FL/Fl_Button.H>
+#include <FL/Fl_Box.H>
+#include <FL/Fl_Scroll.H>
+#include <FL/Fl_Value_Slider.H>
+#include <FL/Fl_Native_File_Chooser.H>
+#include <FL/filename.H>
+#include <FL/gl.h>
+#include <FL/glut.H>	// glutGetProcAddress
+
+#ifdef _WIN32
+#include <windows.h>
+#include <direct.h>
+#else
+#include <dlfcn.h>
+#include <unistd.h>
+#include <sys/stat.h>
+#endif
+
+#define LIBRA_RUNTIME_OPENGL
+#include "librashader_ld.h"
+
+#include "fltk_gui.h"
+#include "core_config.h"
+
+// ---------------------------------------------------------------------------------------------------
+// the library
+
+static libra_instance_t lib;
+static int lib_state = 0;	// 0 not loaded yet, 1 loaded, -1 missing (or another ABI)
+
+// the folder of the program, with a separator at the end
+static std::string program_dir(void)
+{
+	char path[2048] = "";
+#ifdef _WIN32
+	GetModuleFileNameA(NULL, path, sizeof(path) - 1);
+#else
+	ssize_t n = readlink("/proc/self/exe", path, sizeof(path) - 1);
+	path[n > 0 ? n : 0] = 0;
+#endif
+	std::string s = path;
+	size_t p = s.find_last_of("/\\");
+	return p == std::string::npos ? std::string() : s.substr(0, p + 1);
+}
+
+#ifndef _WIN32
+void *gens64_librashader_dlopen(void)
+{
+	std::string beside = program_dir() + "librashader.so";
+	void *h = dlopen(beside.c_str(), RTLD_LAZY);
+	if (!h)
+		h = dlopen("librashader.so", RTLD_LAZY);
+	return h;
+}
+#endif
+
+static bool load_library(void)
+{
+	if (lib_state == 0)
+	{
+		lib = librashader_load_instance();
+		lib_state = lib.instance_loaded && lib.instance_abi_version() == LIBRASHADER_CURRENT_ABI ? 1 : -1;
+		if (lib_state < 0)
+			fprintf(stderr, "gens-fltk: librashader not found (or not ABI %d): no shaders\n", LIBRASHADER_CURRENT_ABI);
+	}
+	return lib_state > 0;
+}
+
+bool Shaders_Available(void) { return load_library(); }
+
+static std::string error_text(libra_error_t err)
+{
+	std::string s = "unknown error";
+	if (!err)
+		return "";
+	char *msg = NULL;
+	if (lib.error_write(err, &msg) == 0 && msg)
+	{
+		s = msg;
+		lib.error_free_string(&msg);
+	}
+	lib.error_free(&err);
+	return s;
+}
+
+// OpenGL functions for librashader (glow): the extension loader, on Windows also opengl32.dll (OpenGL 1.1)
+static const void *gl_loader(const char *name)
+{
+	void *f = (void *) glutGetProcAddress(name);
+#ifdef _WIN32
+	if (!f || f == (void *) 1 || f == (void *) 2 || f == (void *) 3 || f == (void *) -1)
+		f = (void *) GetProcAddress(GetModuleHandleA("opengl32.dll"), name);
+#endif
+	return f;
+}
+
+// ---------------------------------------------------------------------------------------------------
+// the chain
+
+struct Shader_Entry { std::string path; bool on; };
+struct Shader_Param { std::string name, desc; float initial, minimum, maximum, step, value; };
+
+char Shader_Dir[1024];			// [FLTK] Shaders path (empty: "shaders" beside the program)
+static std::vector<Shader_Entry> chain;
+static std::map<std::string, float> param_values;	// [Shaders] Parameter1..: set by the user
+static std::vector<Shader_Param> params;		// those of the joined preset
+static libra_gl_filter_chain_t gl_chain;
+static bool chain_dirty = true;
+static std::string chain_error;
+static int chain_passes = 0;
+static void dialog_update(void);
+
+std::string Shader_Folder(void)
+{
+	std::string d = Shader_Dir[0] ? std::string(Shader_Dir) : program_dir() + "shaders";
+	if (!d.empty() && d.back() != '/' && d.back() != '\\')
+		d += '/';
+	return d;
+}
+
+static bool any_on(void)
+{
+	for (const Shader_Entry &e : chain)
+		if (e.on)
+			return true;
+	return false;
+}
+
+bool Shaders_Active(void)
+{
+	return any_on() && load_library() && chain_error.empty();
+}
+
+void Shaders_Changed(void)
+{
+	chain_dirty = true;
+	chain_error.clear();
+	Gui_Redraw_Screen();
+}
+
+// ---------------------------------------------------------------------------------------------------
+// reading presets (RetroArch's format: key = value, #reference "other.slangp")
+
+static std::string dir_of(const std::string &path)
+{
+	size_t p = path.find_last_of("/\\");
+	return p == std::string::npos ? std::string() : path.substr(0, p + 1);
+}
+
+static bool is_absolute(const std::string &p)
+{
+	return !p.empty() && (p[0] == '/' || p[0] == '\\' || (p.size() > 1 && p[1] == ':'));
+}
+
+static std::string join(const std::string &dir, const std::string &rel)
+{
+	std::string r = is_absolute(rel) ? rel : dir + rel;
+	std::replace(r.begin(), r.end(), '\\', '/');
+	return r;
+}
+
+static std::string trim(const std::string &s)
+{
+	size_t a = s.find_first_not_of(" \t\r\n"), b = s.find_last_not_of(" \t\r\n");
+	return a == std::string::npos ? std::string() : s.substr(a, b - a + 1);
+}
+
+static std::string unquote(std::string v)
+{
+	v = trim(v);
+	if (!v.empty() && v[0] == '"')
+	{
+		size_t e = v.find('"', 1);
+		return v.substr(1, e == std::string::npos ? std::string::npos : e - 1);
+	}
+	size_t c = v.find('#');	// a comment after the value
+	if (c != std::string::npos)
+		v = trim(v.substr(0, c));
+	return v;
+}
+
+struct Preset
+{
+	std::vector<std::map<std::string, std::string>> passes;	// "shader" (absolute) and the other keys of a pass
+	std::vector<std::string> texture_names;
+	std::map<std::string, std::map<std::string, std::string>> textures;	// "" = path, "_linear" ...
+	std::vector<std::pair<std::string, std::string>> values;	// parameter values, in order
+};
+
+static const char *const PASS_KEYS[] = { "shader", "filter_linear", "wrap_mode", "mipmap_input", "alias",
+	"float_framebuffer", "srgb_framebuffer", "scale_type", "scale_type_x", "scale_type_y", "scale", "scale_x",
+	"scale_y", "frame_count_mod", NULL };
+static const char *const TEXTURE_SUFFIXES[] = { "_linear", "_wrap_mode", "_mipmap", NULL };
+
+static bool pass_key(const std::string &k, std::string &base, int &index)
+{
+	size_t d = k.size();
+	while (d > 0 && isdigit((unsigned char) k[d - 1]))
+		d--;
+	if (d == k.size() || d == 0)
+		return false;
+	base = k.substr(0, d);
+	for (int i = 0; PASS_KEYS[i]; i++)
+		if (base == PASS_KEYS[i])
+		{
+			index = atoi(k.c_str() + d);
+			return true;
+		}
+	return false;
+}
+
+static bool read_preset(const std::string &path, Preset &p, std::string &err, int depth = 0)
+{
+	if (depth > 16)
+	{
+		err = "#reference too deep: " + path;
+		return false;
+	}
+	std::string dir = dir_of(path);
+	size_t dot = path.find_last_of('.');
+	if (dot != std::string::npos && path.substr(dot) == ".slang")	// a single shader: a preset of one pass
+	{
+		std::map<std::string, std::string> pass;
+		pass["shader"] = join("", path);
+		p.passes.push_back(pass);
+		return true;
+	}
+	std::ifstream f(path.c_str());
+	if (!f)
+	{
+		err = "cannot open " + path;
+		return false;
+	}
+	std::vector<std::pair<std::string, std::string>> keys;
+	std::string line;
+	while (std::getline(f, line))
+	{
+		std::string s = trim(line);
+		if (s.compare(0, 10, "#reference") == 0)
+		{
+			std::string ref = unquote(s.substr(10));
+			if (!read_preset(join(dir, ref), p, err, depth + 1))
+				return false;
+			continue;
+		}
+		if (s.empty() || s[0] == '#' || s.compare(0, 2, "//") == 0)
+			continue;
+		size_t eq = s.find('=');
+		if (eq == std::string::npos)
+			continue;
+		keys.push_back(std::make_pair(trim(s.substr(0, eq)), unquote(s.substr(eq + 1))));
+	}
+	std::map<std::string, std::string> k;
+	for (auto &kv : keys)
+		k[kv.first] = kv.second;
+	if (k.count("shaders"))
+	{
+		p.passes.assign((size_t) atoi(k["shaders"].c_str()), std::map<std::string, std::string>());
+	}
+	std::vector<std::string> tex_names;
+	if (k.count("textures"))
+	{
+		std::stringstream ss(k["textures"]);
+		std::string t;
+		while (std::getline(ss, t, ';'))
+			if (!trim(t).empty())
+				tex_names.push_back(trim(t));
+	}
+	for (const std::string &t : tex_names)
+	{
+		if (std::find(p.texture_names.begin(), p.texture_names.end(), t) == p.texture_names.end())
+			p.texture_names.push_back(t);
+		if (k.count(t))
+			p.textures[t][""] = join(dir, k[t]);
+	}
+	for (auto &kv : keys)
+	{
+		const std::string &key = kv.first, &v = kv.second;
+		std::string base;
+		int index;
+		if (key == "shaders" || key == "textures" || key == "parameters" || key == "feedback_pass")
+			continue;
+		if (pass_key(key, base, index))
+		{
+			if (index >= 0 && index < (int) p.passes.size())
+				p.passes[index][base] = base == "shader" ? join(dir, v) : v;
+			continue;
+		}
+		bool texture = false;
+		for (const std::string &t : p.texture_names)
+		{
+			if (key == t)
+			{
+				p.textures[t][""] = join(dir, v);
+				texture = true;
+			}
+			for (int i = 0; TEXTURE_SUFFIXES[i]; i++)
+				if (key == t + TEXTURE_SUFFIXES[i])
+				{
+					p.textures[t][TEXTURE_SUFFIXES[i]] = v;
+					texture = true;
+				}
+		}
+		if (!texture)
+			p.values.push_back(std::make_pair(key, v));
+	}
+	for (size_t i = 0; i < p.passes.size(); i++)
+		if (!p.passes[i].count("shader"))
+		{
+			err = path + ": no shader" + std::to_string(i);
+			return false;
+		}
+	return true;
+}
+
+// ---------------------------------------------------------------------------------------------------
+// joining the chain into one preset (in a folder of temporary files)
+
+static std::string temp_dir(void)
+{
+	static std::string d;
+	if (!d.empty())
+		return d;
+#ifdef _WIN32
+	char t[MAX_PATH] = "";
+	GetTempPathA(sizeof(t), t);
+	d = std::string(t) + "gens64-shaders-" + std::to_string((unsigned) GetCurrentProcessId());
+	_mkdir(d.c_str());
+#else
+	const char *t = getenv("TMPDIR");
+	d = std::string(t && *t ? t : "/tmp") + "/gens64-shaders-" + std::to_string((unsigned) getpid());
+	mkdir(d.c_str(), 0700);
+#endif
+	std::replace(d.begin(), d.end(), '\\', '/');
+	d += '/';
+	return d;
+}
+
+// a pass of a later preset: PassOutputN / PassFeedbackN + offset, #include paths absolute
+static std::string renumbered_copy(const std::string &shader, int offset, int pass, std::string &err)
+{
+	std::ifstream f(shader.c_str(), std::ios::binary);
+	if (!f)
+	{
+		err = "cannot open " + shader;
+		return "";
+	}
+	std::stringstream ss;
+	ss << f.rdbuf();
+	std::string src = ss.str(), out;
+	static const std::regex re("(Pass(Output|Feedback))([0-9]+)|(#include[ \\t]*\")([^\"]+)\"");
+	std::string dir = dir_of(join("", shader));
+	auto it = std::sregex_iterator(src.begin(), src.end(), re);
+	size_t last = 0;
+	for (; it != std::sregex_iterator(); ++it)
+	{
+		const std::smatch &m = *it;
+		out.append(src, last, m.position() - last);
+		if (m[1].matched)
+			out += m[1].str() + std::to_string(atoi(m[3].str().c_str()) + offset);
+		else
+			out += m[4].str() + join(dir, m[5].str()) + "\"";
+		last = m.position() + m.length();
+	}
+	out.append(src, last, std::string::npos);
+	std::string name = temp_dir() + "pass" + std::to_string(pass) + ".slang";
+	std::ofstream o(name.c_str(), std::ios::binary);
+	o << out;
+	return name;
+}
+
+static std::string build_preset(std::string &err)
+{
+	std::vector<Preset> presets;
+	for (const Shader_Entry &e : chain)
+	{
+		if (!e.on)
+			continue;
+		Preset p;
+		if (!read_preset(e.path, p, err))
+			return "";
+		presets.push_back(p);
+	}
+	std::ostringstream o;
+	int total = 0;
+	for (const Preset &p : presets)
+		total += (int) p.passes.size();
+	o << "shaders = " << total << "\n";
+	int g = 0;
+	std::vector<std::string> tex_names;
+	std::map<std::string, std::string> values;
+	std::vector<std::string> value_order;
+	for (const Preset &p : presets)
+	{
+		int offset = g;
+		for (const auto &pass : p.passes)
+		{
+			std::string shader = pass.at("shader");
+			if (offset > 0)
+			{
+				shader = renumbered_copy(shader, offset, g, err);
+				if (shader.empty())
+					return "";
+			}
+			o << "shader" << g << " = \"" << shader << "\"\n";
+			for (const auto &kv : pass)
+				if (kv.first != "shader")
+					o << kv.first << g << " = \"" << kv.second << "\"\n";
+			g++;
+		}
+		for (const std::string &t : p.texture_names)
+			if (std::find(tex_names.begin(), tex_names.end(), t) == tex_names.end())
+			{
+				tex_names.push_back(t);
+				for (const auto &kv : p.textures.at(t))
+					o << t << kv.first << " = \"" << kv.second << "\"\n";
+			}
+		for (const auto &kv : p.values)
+		{
+			if (!values.count(kv.first))
+				value_order.push_back(kv.first);
+			values[kv.first] = kv.second;
+		}
+	}
+	if (!tex_names.empty())
+	{
+		o << "textures = \"";
+		for (size_t i = 0; i < tex_names.size(); i++)
+			o << (i ? ";" : "") << tex_names[i];
+		o << "\"\n";
+	}
+	for (const std::string &k : value_order)
+		o << k << " = \"" << values[k] << "\"\n";
+	std::string name = temp_dir() + "chain.slangp";
+	std::ofstream f(name.c_str(), std::ios::binary);
+	f << o.str();
+	chain_passes = total;
+	return name;
+}
+
+// ---------------------------------------------------------------------------------------------------
+// the filter chain in the OpenGL context of the picture (fltk_video.cpp)
+
+static void free_chain(void)
+{
+	if (gl_chain)
+		lib.gl_filter_chain_free(&gl_chain);
+	gl_chain = NULL;
+}
+
+static bool create_chain(void)
+{
+	chain_dirty = false;
+	free_chain();
+	params.clear();
+	if (!any_on() || !load_library())
+		return false;
+	std::string err;
+	std::string file = build_preset(err);
+	if (file.empty())
+	{
+		chain_error = err;
+		dialog_update();
+		return false;
+	}
+	libra_shader_preset_t preset = NULL;
+	libra_preset_opt_t popt;
+	memset(&popt, 0, sizeof(popt));
+	popt.version = LIBRASHADER_CURRENT_VERSION;
+	libra_error_t e = lib.preset_create_with_options(file.c_str(), NULL, &popt, &preset);
+	if (e)
+	{
+		chain_error = error_text(e);
+		dialog_update();
+		return false;
+	}
+	libra_preset_param_list_t list;
+	memset(&list, 0, sizeof(list));
+	if (!lib.preset_get_runtime_params(&preset, &list) && list.parameters)
+	{
+		for (uint64_t i = 0; i < list.length; i++)
+		{
+			const libra_preset_param_t &q = list.parameters[i];
+			Shader_Param sp;
+			sp.name = q.name ? q.name : "";
+			sp.desc = q.description ? q.description : sp.name;
+			sp.initial = q.initial;
+			sp.minimum = q.minimum;
+			sp.maximum = q.maximum;
+			sp.step = q.step;
+			float v = q.initial;
+			lib.preset_get_param(&preset, q.name, &v);
+			sp.value = v;
+			auto it = param_values.find(sp.name);
+			if (it != param_values.end())
+			{
+				sp.value = it->second;
+				lib.preset_set_param(&preset, q.name, it->second);
+			}
+			params.push_back(sp);
+		}
+		lib.preset_free_runtime_params(list);
+	}
+	const char *version = (const char *) glGetString(GL_VERSION);
+	int major = 0, minor = 0;
+	if (version)
+		sscanf(version, "%d.%d", &major, &minor);
+	filter_chain_gl_opt_t opt;
+	memset(&opt, 0, sizeof(opt));
+	opt.version = LIBRASHADER_CURRENT_VERSION;
+	opt.glsl_version = 330;
+	opt.use_dsa = major * 10 + minor >= 45;	// the shader cache needs it
+	e = lib.gl_filter_chain_create(&preset, gl_loader, &opt, &gl_chain);
+	if (preset)	// taken by the chain (null); libra_preset_free panics on null in 0.12.1
+		lib.preset_free(&preset);
+	if (e)
+	{
+		chain_error = error_text(e);
+		gl_chain = NULL;
+		dialog_update();
+		return false;
+	}
+	dialog_update();
+	return true;
+}
+
+// src: the frame (w x h, the first line at the bottom, as OpenGL); out: a texture of the size of the
+// picture on the screen. false: no shaders (none, or an error: shown in the Shaders window)
+bool Shaders_Frame(unsigned src, int sw, int sh, unsigned out, int ow, int oh, unsigned frame, double fps)
+{
+	if (!any_on() || !load_library())
+		return false;
+	if (chain_dirty)
+	{
+		if (!create_chain())
+		{
+			if (!chain_error.empty())
+				Gui_Info(("Shaders: " + chain_error).substr(0, 200).c_str(), 3000, false);
+			return false;
+		}
+	}
+	if (!gl_chain)
+		return false;
+	libra_image_gl_t in = { src, GL_RGBA8, (uint32_t) sw, (uint32_t) sh };
+	libra_image_gl_t to = { out, GL_RGBA8, (uint32_t) ow, (uint32_t) oh };
+	libra_viewport_t vp = { 0, 0, (uint32_t) ow, (uint32_t) oh };
+	frame_gl_opt_t fo;
+	memset(&fo, 0, sizeof(fo));
+	fo.version = LIBRASHADER_CURRENT_VERSION;
+	fo.frame_direction = 1;
+	fo.total_subframes = 1;
+	fo.current_subframe = 1;
+	fo.frames_per_second = (float) fps;
+	libra_error_t e = lib.gl_filter_chain_frame(&gl_chain, frame, in, to, &vp, NULL, &fo);
+	if (e)
+	{
+		chain_error = error_text(e);
+		free_chain();
+		dialog_update();
+		return false;
+	}
+	return true;
+}
+
+// ---------------------------------------------------------------------------------------------------
+// the presets of the shader folder (Prev / Next Render)
+
+static void scan(const std::string &dir, const std::string &rel, std::vector<std::string> &out, int depth)
+{
+	if (depth > 6)
+		return;
+	dirent **list = NULL;
+	int n = fl_filename_list((dir + rel).c_str(), &list, fl_casealphasort);
+	for (int i = 0; i < n; i++)
+	{
+		std::string name = list[i]->d_name;
+		if (name == "./" || name == "../" || name == "." || name == "..")
+			continue;
+		if (!name.empty() && (name.back() == '/' || name.back() == '\\'))
+			scan(dir, rel + name, out, depth + 1);
+		else if (name.size() > 7 && name.substr(name.size() - 7) == ".slangp")
+			out.push_back(rel + name);
+	}
+	fl_filename_free_list(&list, n);
+}
+
+static std::vector<std::string> library(void)
+{
+	std::vector<std::string> out;
+	scan(Shader_Folder(), "", out, 0);
+	return out;
+}
+
+static std::string short_name(const std::string &path)
+{
+	std::string folder = Shader_Folder(), p = path;
+	std::replace(p.begin(), p.end(), '\\', '/');
+	std::replace(folder.begin(), folder.end(), '\\', '/');
+	if (p.compare(0, folder.size(), folder) == 0)
+		return p.substr(folder.size());
+	size_t s = p.find_last_of('/');
+	return s == std::string::npos ? p : p.substr(s + 1);
+}
+
+void Gui_Shader_Step(int dir)
+{
+	if (!load_library())
+	{
+		Gui_Info("Shaders: librashader not found", 2000, false);
+		return;
+	}
+	std::vector<std::string> lib_list = library();
+	if (lib_list.empty())
+	{
+		Gui_Info(("No shader presets in " + Shader_Folder()).c_str(), 2000, false);
+		return;
+	}
+	int cur = -1;
+	if (!chain.empty())
+	{
+		std::string name = short_name(chain.back().path);
+		for (size_t i = 0; i < lib_list.size(); i++)
+			if (lib_list[i] == name)
+				cur = (int) i;
+	}
+	int n = (int) lib_list.size();
+	// -1: no preset at the end of the chain; the steps go round through it
+	int next = cur + dir;
+	if (next >= n)
+		next = -1;
+	else if (next < -1)
+		next = n - 1;
+	if (cur >= 0 || (!chain.empty() && !chain.back().on))
+		chain.pop_back();
+	if (next >= 0)
+		chain.push_back({ Shader_Folder() + lib_list[next], true });
+	Shaders_Changed();
+	dialog_update();
+	Gui_Info(next >= 0 ? ("Shader: " + lib_list[next]).c_str() : "Shader: none", 1500, false);
+	Gui_Update_Menu();
+}
+
+// ---------------------------------------------------------------------------------------------------
+// the config: [FLTK] Shaders path; [Shaders] Count, Preset1.., On1.., Parameters, Parameter1 = name=value ..
+
+void Shaders_Load_Config(void)
+{
+	Ini_Get_String("FLTK", "Shaders path", "", Shader_Dir, sizeof(Shader_Dir));
+	chain.clear();
+	int n = Ini_Get_Int("Shaders", "Count", 0);
+	for (int i = 1; i <= n && i <= 64; i++)
+	{
+		char key[32], path[1024];
+		snprintf(key, sizeof(key), "Preset%d", i);
+		Ini_Get_String("Shaders", key, "", path, sizeof(path));
+		snprintf(key, sizeof(key), "On%d", i);
+		if (path[0])
+			chain.push_back({ path, Ini_Get_Int("Shaders", key, 1) != 0 });
+	}
+	// the keys of gens.cfg are read without case: the names of the parameters are in the values
+	param_values.clear();
+	n = Ini_Get_Int("Shaders", "Parameters", 0);
+	for (int i = 1; i <= n && i <= 4096; i++)
+	{
+		char key[32], kv[512];
+		snprintf(key, sizeof(key), "Parameter%d", i);
+		Ini_Get_String("Shaders", key, "", kv, sizeof(kv));
+		char *eq = strchr(kv, '=');
+		if (eq && eq != kv)
+		{
+			*eq = 0;
+			param_values[trim(kv)] = (float) atof(eq + 1);
+		}
+	}
+	Shaders_Changed();
+}
+
+void Shaders_Save_Config(void (*set)(const char *section, const char *key, const char *value))
+{
+	char v[64], key[32];
+	set("FLTK", "Shaders path", Shader_Dir);
+	snprintf(v, sizeof(v), "%d", (int) chain.size());
+	set("Shaders", "Count", v);
+	for (size_t i = 0; i < chain.size(); i++)
+	{
+		snprintf(key, sizeof(key), "Preset%d", (int) i + 1);
+		set("Shaders", key, chain[i].path.c_str());
+		snprintf(key, sizeof(key), "On%d", (int) i + 1);
+		set("Shaders", key, chain[i].on ? "1" : "0");
+	}
+	snprintf(v, sizeof(v), "%d", (int) param_values.size());
+	set("Shaders", "Parameters", v);
+	int i = 1;
+	for (auto &kv : param_values)
+	{
+		char line[512];
+		snprintf(key, sizeof(key), "Parameter%d", i++);
+		snprintf(line, sizeof(line), "%s=%g", kv.first.c_str(), kv.second);
+		set("Shaders", key, line);
+	}
+}
+
+// ---------------------------------------------------------------------------------------------------
+// Graphics > Shaders: the chain (switch on / off, add, remove, move) and the parameters; not modal,
+// every change is seen at once
+
+static Fl_Double_Window *dlg;
+static Fl_Check_Browser *dlg_list;
+static Fl_Box *dlg_status;
+static Fl_Scroll *dlg_params;
+static bool dlg_params_stale = true;
+
+static void fill_list(void)
+{
+	dlg_list->clear();
+	for (const Shader_Entry &e : chain)
+		dlg_list->add(short_name(e.path).c_str(), e.on ? 1 : 0);
+}
+
+static void cb_param(Fl_Widget *w, void *v)
+{
+	size_t i = (size_t) (intptr_t) v;
+	if (i >= params.size())
+		return;
+	Fl_Value_Slider *s = (Fl_Value_Slider *) w;
+	params[i].value = (float) s->value();
+	param_values[params[i].name] = params[i].value;
+	if (gl_chain)
+		lib.gl_filter_chain_set_param(&gl_chain, params[i].name.c_str(), params[i].value);
+	Gui_Redraw_Screen();
+}
+
+static void fill_params(void)
+{
+	dlg_params->clear();
+	dlg_params->begin();
+	int x = dlg_params->x() + 4, y = dlg_params->y() + 4, w = dlg_params->w() - 24;
+	for (size_t i = 0; i < params.size(); i++)
+	{
+		const Shader_Param &p = params[i];
+		std::string desc = trim(p.desc);
+		Fl_Box *l = new Fl_Box(x, y, w, 18);
+		l->copy_label(desc.c_str());
+		l->align(FL_ALIGN_LEFT | FL_ALIGN_INSIDE | FL_ALIGN_CLIP);
+		l->labelsize(12);
+		if (p.minimum >= p.maximum || (!desc.empty() && desc[0] == '[' && desc.find(']') != std::string::npos))
+		{	// a heading of the presets ("[ CRT MASK OPTIONS ]:"): no value
+			l->labelfont(FL_HELVETICA_BOLD);
+			y += 22;
+			continue;
+		}
+		Fl_Value_Slider *s = new Fl_Value_Slider(x, y + 18, w, 20);
+		s->type(FL_HOR_NICE_SLIDER);
+		s->bounds(p.minimum, p.maximum);
+		// the digits of the step (0.05 -> 2): the value box shows them all
+		float st = p.step > 0 ? p.step : 0.01f;
+		int digits = 0;
+		for (double t = st; digits < 4 && fabs(t - floor(t + 0.5)) > 1e-4; t *= 10)
+			digits++;
+		s->precision(digits);
+		s->value(p.value);
+		s->textsize(11);
+		s->value_width(58);
+		s->callback(cb_param, (void *) (intptr_t) i);
+		s->tooltip(p.name.c_str());
+		y += 44;
+	}
+	dlg_params->end();
+	dlg_params->scroll_to(0, 0);
+	dlg_params->redraw();
+	dlg_params_stale = false;
+}
+
+static void dialog_update(void)
+{
+	if (!dlg)
+		return;
+	fill_list();
+	std::string status;
+	if (!load_library())
+		status = "librashader not found: no shaders. Put librashader" +
+#ifdef _WIN32
+			std::string(".dll")
+#else
+			std::string(".so")
+#endif
+			+ " beside the program.";
+	else if (!chain_error.empty())
+		status = "Error: " + chain_error;
+	else if (!any_on())
+		status = "No shaders on.";
+	else if (chain_dirty)
+		status = "...";
+	else
+		status = std::to_string(chain_passes) + " passes, " + std::to_string(params.size()) + " parameters";
+	dlg_status->copy_label(status.c_str());
+	if (!chain_dirty || !any_on())
+		fill_params();
+	dlg->redraw();
+}
+
+static void cb_list(Fl_Widget *, void *)
+{
+	// a click on a check box: on / off of that preset
+	bool changed = false;
+	for (int i = 1; i <= dlg_list->nitems() && i <= (int) chain.size(); i++)
+		if ((dlg_list->checked(i) != 0) != chain[i - 1].on)
+		{
+			chain[i - 1].on = dlg_list->checked(i) != 0;
+			changed = true;
+		}
+	if (changed)
+	{
+		Shaders_Changed();
+		dialog_update();
+	}
+}
+
+static void cb_add(Fl_Widget *, void *)
+{
+	Fl_Native_File_Chooser fc;
+	fc.title("Add a shader preset");
+	fc.type(Fl_Native_File_Chooser::BROWSE_MULTI_FILE);
+	fc.filter("Shader presets\t*.{slangp,slang}\nAll files\t*");
+	fc.directory(Shader_Folder().c_str());
+	if (fc.show() != 0)
+		return;
+	for (int i = 0; i < fc.count(); i++)
+		chain.push_back({ join("", fc.filename(i)), true });
+	Shaders_Changed();
+	dialog_update();
+}
+
+static void cb_remove(Fl_Widget *, void *)
+{
+	int i = dlg_list->value();
+	if (i < 1 || i > (int) chain.size())
+		return;
+	chain.erase(chain.begin() + (i - 1));
+	Shaders_Changed();
+	dialog_update();
+}
+
+static void cb_move(Fl_Widget *, void *v)
+{
+	int i = dlg_list->value(), d = (int) (intptr_t) v;
+	if (i < 1 || i > (int) chain.size() || i + d < 1 || i + d > (int) chain.size())
+		return;
+	std::swap(chain[i - 1], chain[i - 1 + d]);
+	Shaders_Changed();
+	dialog_update();
+}
+
+static void cb_clear(Fl_Widget *, void *)
+{
+	chain.clear();
+	Shaders_Changed();
+	dialog_update();
+}
+
+static void cb_reset_params(Fl_Widget *, void *)
+{
+	for (Shader_Param &p : params)
+	{
+		param_values.erase(p.name);
+		p.value = p.initial;
+		if (gl_chain)
+			lib.gl_filter_chain_set_param(&gl_chain, p.name.c_str(), p.initial);
+	}
+	fill_params();
+	Gui_Redraw_Screen();
+}
+
+static void cb_close(Fl_Widget *, void *) { dlg->hide(); }
+
+// the chain is made in the next draw of the picture; the window shows it then
+static void poll_dialog(void *)
+{
+	if (!dlg || !dlg->shown())
+		return;
+	static bool was_dirty = false;
+	if (was_dirty && !chain_dirty)
+		dialog_update();
+	was_dirty = chain_dirty;
+	Fl::repeat_timeout(0.25, poll_dialog);
+}
+
+void Gui_Shaders(void)
+{
+	if (!dlg)
+	{
+		const int W = 640, H = 460;
+		dlg = new Fl_Double_Window(W, H, "Shaders");
+		Fl_Box *t1 = new Fl_Box(10, 8, 300, 20, "Chain (first to last):");
+		t1->align(FL_ALIGN_LEFT | FL_ALIGN_INSIDE);
+		dlg_list = new Fl_Check_Browser(10, 30, 300, 300);
+		dlg_list->when(FL_WHEN_CHANGED);
+		dlg_list->callback(cb_list);
+		int bx = 10, by = 336;
+		(new Fl_Button(bx, by, 70, 26, "Add..."))->callback(cb_add);
+		(new Fl_Button(bx + 76, by, 70, 26, "Remove"))->callback(cb_remove);
+		(new Fl_Button(bx + 152, by, 34, 26, "@8->"))->callback(cb_move, (void *) (intptr_t) -1);
+		(new Fl_Button(bx + 190, by, 34, 26, "@2->"))->callback(cb_move, (void *) (intptr_t) 1);
+		(new Fl_Button(bx + 230, by, 70, 26, "Clear"))->callback(cb_clear);
+		Fl_Box *t2 = new Fl_Box(320, 8, 300, 20, "Parameters:");
+		t2->align(FL_ALIGN_LEFT | FL_ALIGN_INSIDE);
+		dlg_params = new Fl_Scroll(320, 30, 310, 300);
+		dlg_params->box(FL_DOWN_BOX);
+		dlg_params->type(Fl_Scroll::VERTICAL);
+		dlg_params->end();
+		(new Fl_Button(320, by, 130, 26, "Default values"))->callback(cb_reset_params);
+		dlg_status = new Fl_Box(10, 372, W - 20, 44);
+		dlg_status->align(FL_ALIGN_LEFT | FL_ALIGN_INSIDE | FL_ALIGN_WRAP | FL_ALIGN_TOP);
+		dlg_status->labelsize(12);
+		Fl_Box *hint = new Fl_Box(10, 420, W - 120, 30);
+		hint->copy_label(("Presets: " + Shader_Folder()).c_str());
+		hint->align(FL_ALIGN_LEFT | FL_ALIGN_INSIDE | FL_ALIGN_CLIP);
+		hint->labelsize(11);
+		(new Fl_Button(W - 100, 424, 90, 26, "Close"))->callback(cb_close);
+		dlg->callback(cb_close);
+		dlg->end();
+		dlg->resizable(NULL);
+	}
+	dialog_update();
+	dlg->show();
+	Theme_Window_Shown(dlg);
+	Fl::remove_timeout(poll_dialog);
+	Fl::add_timeout(0.25, poll_dialog);
+}

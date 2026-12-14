@@ -73,6 +73,9 @@ void Gui_Graphics_Command(int command)
 	}
 	case GUI_SCREENSHOT: Gui_Screenshot(false); return;
 	case GUI_SCREENSHOT_CLIPBOARD: Gui_Screenshot(true); return;
+	case GUI_SHADERS: Gui_Shaders(); return;
+	case GUI_SHADER_PREV: Gui_Shader_Step(-1); return;
+	case GUI_SHADER_NEXT: Gui_Shader_Step(1); return;
 	}
 	Gui_Update_Menu();
 	Gui_Redraw_Screen();
