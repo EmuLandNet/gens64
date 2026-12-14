@@ -2,6 +2,7 @@
 // messages over it, the keyboard as the controllers. Stage 1 of the interface (docs/architecture.md):
 // the picture is scaled in software (nearest pixel); the OpenGL output and the filters come later.
 #include <stdio.h>
+#include <string>
 #include <string.h>
 #include <vector>
 
@@ -21,6 +22,7 @@
 #include "Rom.h"
 #include "movie.h"
 #include "sound_core.h"
+#include "Mem_M68k.h"
 
 extern char track;	// movie.cpp: the players being recorded
 
@@ -37,6 +39,7 @@ static unsigned int info_until;	// Core_Time_Ms() when the message goes away
 static bool info_shown;
 
 extern "C" unsigned int Core_Time_Ms(void);
+extern unsigned int LED_Status;	// Mem_S68k.h
 
 class Gens_Screen : public Fl_Widget
 {
@@ -67,6 +70,8 @@ public:
 				for (int i = 0; i < dst_w; i++, p += 3)
 				{
 					unsigned int c = line[xmap[i]];	// 0x00RRGGBB
+					if (Fast_Blur)	// Half_Blur32 of Gens.exe: each pixel averaged with the next one
+						c = ((c & 0xFEFEFE) >> 1) + ((line[xmap[i] + 1] & 0xFEFEFE) >> 1);
 					p[0] = (unsigned char) (c >> 16);
 					p[1] = (unsigned char) (c >> 8);
 					p[2] = (unsigned char) c;
@@ -80,8 +85,13 @@ public:
 			fl_font(FL_HELVETICA_BOLD, (int) (28 * k));
 			fl_draw(GENS_NAME, x(), y(), w(), h(), FL_ALIGN_CENTER);
 		}
+		if (Game && Show_LED && SegaCD_Started)
+			draw_led(dst_x, dst_y, k);
 		Gui_Draw_Movie_Overlay(dst_x, dst_y, dst_w, dst_h, k);
-		draw_info(dst_x, dst_y, dst_w, dst_h, k);
+		if (info_shown)
+			draw_info(dst_x, dst_y, dst_w, dst_h, k);
+		else if (Game && Show_FPS)
+			draw_fps(dst_x, dst_y, dst_w, dst_h, k);
 		fl_pop_clip();
 	}
 
@@ -89,28 +99,69 @@ private:
 	std::vector<unsigned char> rgb;
 	std::vector<int> xmap;
 
-	// the message of Put_Info: at the bottom left of the picture, white with a dark outline
+	// the Sega CD LEDs (Draw_SegaCD_LED): green (ready) and red (access) at the bottom left
+	void draw_led(int X, int Y, double k)
+	{
+		int w = (int) (4 * k + 0.5), h = (int) (3 * k + 0.5);
+		if (LED_Status & 2)
+			fl_rectf(X + (int) (4 * k), Y + (int) (220 * k), w, h, fl_rgb_color(0, 255, 0));
+		if (LED_Status & 1)
+			fl_rectf(X + (int) (12 * k), Y + (int) (220 * k), w, h, fl_rgb_color(255, 0, 0));
+	}
+
+	// a text at the bottom left of the picture with an outline (Print_Text of Gens.exe with the style of
+	// the General Options: colour, double size, transparency)
+	void draw_styled(const char *text, int style, int X, int Y, int W, int H, double k)
+	{
+		static const unsigned char colors[4][3] = { { 255, 255, 255 }, { 64, 96, 255 }, { 0, 255, 0 }, { 255, 0, 0 } };
+		int ci = (style >> 1) & 3;
+		int size = (int) ((style & 0x10 ? 14 : 9) * k);
+		if (size < 10)
+			size = 10;
+		fl_font(FL_HELVETICA_BOLD, size);
+		int tx = X + (int) (6 * k), ty = Y + H - (int) (6 * k) - fl_descent();
+		Fl_Color fg = fl_rgb_color(colors[ci][0], colors[ci][1], colors[ci][2]);
+		Fl_Color bg = ci == 1 ? fl_rgb_color(128, 0, 0) : FL_BLACK;
+		if (style & 0x8)	// transparency: the colour mixed with the picture is not possible here; lighter
+		{
+			fg = fl_color_average(fg, FL_BLACK, 0.6f);
+			bg = fl_color_average(bg, FL_BLACK, 0.5f);
+		}
+		fl_color(bg);
+		for (int dx = -1; dx <= 1; dx++)
+			for (int dy = -1; dy <= 1; dy++)
+				if (dx || dy)
+					fl_draw(text, tx + dx, ty + dy);
+		fl_color(fg);
+		fl_draw(text, tx, ty);
+	}
+
+	// the message of Put_Info
 	void draw_info(int X, int Y, int W, int H, double k)
 	{
-		if (!info_shown)
-			return;
 		if ((int) (info_until - Core_Time_Ms()) <= 0)
 		{
 			info_shown = false;
 			return;
 		}
-		int size = (int) (11 * k);
-		if (size < 10)
-			size = 10;
-		fl_font(FL_HELVETICA_BOLD, size);
-		int tx = X + (int) (6 * k), ty = Y + H - (int) (6 * k) - fl_descent();
-		fl_color(FL_BLACK);
-		for (int dx = -1; dx <= 1; dx++)
-			for (int dy = -1; dy <= 1; dy++)
-				if (dx || dy)
-					fl_draw(info_text, tx + dx, ty + dy);
-		fl_color(FL_WHITE);
-		fl_draw(info_text, tx, ty);
+		if (Show_Message)
+			draw_styled(info_text, Message_Style, X, Y, W, H, k);
+	}
+
+	// the frame rate (Show_FPS): frames emulated a second, measured over half a second
+	void draw_fps(int X, int Y, int W, int H, double k)
+	{
+		static unsigned int last_ms, last_frames;
+		static char text[32] = "";
+		unsigned int now = Core_Time_Ms();
+		if (now - last_ms >= 500)
+		{
+			if (last_ms)
+				snprintf(text, sizeof(text), "%.1f", (FrameCount - last_frames) * 1000.0 / (now - last_ms));
+			last_ms = now;
+			last_frames = FrameCount;
+		}
+		draw_styled(text, FPS_Style, X, Y, W, H, k);
 	}
 };
 
@@ -144,83 +195,6 @@ void Gui_Redraw_Screen(void)
 }
 
 // ---------------------------------------------------------------------------------------------------
-// the keyboard as the controllers: the default keys of Gens.exe (Keys_Def of G_dinput.cpp); the
-// key configuration comes with the settings (stage 5)
-
-struct Pad_Keys { int Start, Mode, A, B, C, X, Y, Z, Up, Down, Left, Right; };
-static const Pad_Keys pad_keys[2] =
-{
-	{ FL_Enter, FL_Shift_R, 'a', 's', 'd', 'z', 'x', 'c', FL_Up, FL_Down, FL_Left, FL_Right },
-	{ 'u', 't', 'k', 'l', 'm', 'i', 'o', 'p', 'y', 'h', 'g', 'j' },
-};
-
-struct Pad_Vars
-{
-	unsigned int &Type, &Up, &Down, &Left, &Right, &Start, &Mode, &A, &B, &C, &X, &Y, &Z;
-	unsigned int UpReally, DownReally, LeftReally, RightReally;	// the keys held (for Up+Down, Left+Right)
-};
-static Pad_Vars pads[2] =
-{
-	{ Controller_1_Type, Controller_1_Up, Controller_1_Down, Controller_1_Left, Controller_1_Right, Controller_1_Start,
-	  Controller_1_Mode, Controller_1_A, Controller_1_B, Controller_1_C, Controller_1_X, Controller_1_Y, Controller_1_Z, 1, 1, 1, 1 },
-	{ Controller_2_Type, Controller_2_Up, Controller_2_Down, Controller_2_Left, Controller_2_Right, Controller_2_Start,
-	  Controller_2_Mode, Controller_2_A, Controller_2_B, Controller_2_C, Controller_2_X, Controller_2_Y, Controller_2_Z, 1, 1, 1, 1 },
-};
-
-extern int LeftRightEnabled;	// fltk_host.cpp (Gens.exe: an option of the input settings)
-
-// 1: released (the controller variables are active low, as in Update_Controllers)
-static unsigned int key_up(int key)
-{
-	if (!Gui_Window_Active())
-		return 1;	// another window has the keyboard
-	return Fl::event_key(key) ? 0 : 1;
-}
-
-void Gui_Read_Keyboard(void)
-{
-	for (int i = 0; i < 2; i++)
-	{
-		const Pad_Keys &k = pad_keys[i];
-		Pad_Vars &v = pads[i];
-		v.Start = key_up(k.Start);
-		v.A = key_up(k.A);
-		v.B = key_up(k.B);
-		v.C = key_up(k.C);
-		int three_buttons = !(v.Type & 1);
-		v.Mode = three_buttons || key_up(k.Mode);
-		v.X = three_buttons || key_up(k.X);
-		v.Y = three_buttons || key_up(k.Y);
-		v.Z = three_buttons || key_up(k.Z);
-		unsigned int up = key_up(k.Up), down = key_up(k.Down), left = key_up(k.Left), right = key_up(k.Right);
-		if (LeftRightEnabled)
-		{
-			v.Up = up;
-			v.Down = down;
-			v.Left = left;
-			v.Right = right;
-		}
-		else
-		{
-			// as Update_Controllers: no Left+Right or Up+Down together; the key held last stays pressed
-			unsigned int upNext = up, downNext = down, leftNext = left, rightNext = right;
-			if (!upNext && !downNext)
-				upNext = v.DownReally, downNext = v.UpReally;
-			if (!leftNext && !rightNext)
-				leftNext = v.RightReally, rightNext = v.LeftReally;
-			if (upNext || downNext)
-				v.Up = upNext, v.Down = downNext;
-			if (leftNext || rightNext)
-				v.Left = leftNext, v.Right = rightNext;
-			v.UpReally = up;
-			v.DownReally = down;
-			v.LeftReally = left;
-			v.RightReally = right;
-		}
-	}
-}
-
-// ---------------------------------------------------------------------------------------------------
 // the menu (the items of Gens.exe come stage by stage). It is built again by Gui_Update_Menu, with the
 // ROM history, the checked items and the shortcuts of the hotkeys (labels only: the hotkeys run them).
 
@@ -234,6 +208,19 @@ static void cb_load(Fl_Widget *, void *) { Gui_Load_State(-1); }
 static void cb_size(Fl_Widget *, void *v) { Gui_Set_Scale((int) (intptr_t) v); Gui_Update_Menu(); }
 static void cb_rate(Fl_Widget *, void *v) { Gui_Set_Sound_Rate((int) (intptr_t) v); }
 static void cb_theme(Fl_Widget *, void *v) { Theme_Set_Dark(v != NULL); Gui_Update_Menu(); }
+static void cb_sram(Fl_Widget *, void *v) { Gui_SegaCD_SRAM_Size((int) (intptr_t) v); }
+static void cb_options(Fl_Widget *, void *v)
+{
+	switch ((int) (intptr_t) v)
+	{
+	case 0: Gui_Input_Options(); break;
+	case 1: Gui_General_Options(); break;
+	case 2: Gui_Directories(); break;
+	case 3: Gui_Bios_Files(); break;
+	case 4: Gui_Load_Config_As(); break;
+	case 5: Gui_Save_Config_As(); break;
+	}
+}
 static void cb_scheme(Fl_Widget *, void *v) { Theme_Set_Scheme((const char *) v); Gui_Update_Menu(); }
 
 static void cb_about(Fl_Widget *, void *)
@@ -401,6 +388,21 @@ static void build_menu(void)
 	item("&Tools/Show &Input", "ShowInputKey", cb_cmd, GUI_SHOW_INPUT, T | (ShowInputEnabled ? FL_MENU_VALUE : 0));
 	item("&Tools/&Reset Lag Counter", "LagResetKey", cb_cmd, GUI_LAG_RESET, game);
 
+	// Options (Options menu of Gens.exe; Current CD Drive: gens-fltk reads no CD drive)
+	item("&Options/&Input...", NULL, cb_options, 0);
+	item("&Options/&General...", NULL, cb_options, 1);
+	item("&Options/&Directories...", NULL, cb_options, 2);
+	item("&Options/&BIOS Files...", NULL, cb_options, 3, D);
+	static const char *sram[] = { "&None", "&8 KB", "&16 KB", "&32 KB", "&64 KB" };
+	int sram_now = (BRAM_Ex_State & 0x100) ? BRAM_Ex_Size : -1;
+	for (int i = 0; i < 5; i++)
+	{
+		sprintf(label, "&Options/Sega CD &SRAM Size/%s", sram[i]);
+		item(label, NULL, cb_sram, i - 1, R | (sram_now == i - 1 ? FL_MENU_VALUE : 0));
+	}
+	menubar->mode(menubar->find_index("&Options/Sega CD &SRAM Size"), FL_SUBMENU | D);
+	item("&Options/&Load Config...", NULL, cb_options, 4);
+	item("&Options/Save Config &As...", NULL, cb_options, 5, D);
 	item("&Options/&Theme/&Light", NULL, cb_theme, 0, R | (!Theme_Dark() ? FL_MENU_VALUE : 0));
 	item("&Options/&Theme/&Dark", NULL, cb_theme, 1, R | (Theme_Dark() ? FL_MENU_VALUE : 0));
 	static const char *schemes[][2] = { { "Gleam", "gleam" }, { "GTK+", "gtk+" }, { "Plastic", "plastic" },
@@ -425,8 +427,16 @@ void Gui_Update_Menu(void)
 // ---------------------------------------------------------------------------------------------------
 // the window
 
+static void open_dropped(void *v)
+{
+	std::string *text = (std::string *) v;
+	Gui_Open_Dropped(text->data(), (int) text->size());
+	delete text;
+}
+
 class Gens_Window : public Fl_Double_Window
 {
+	bool dropping = false;
 public:
 	Gens_Window(int W, int H, const char *L) : Fl_Double_Window(W, H, L) {}
 
@@ -438,6 +448,22 @@ public:
 			return 1;
 		if (e == FL_KEYDOWN || e == FL_KEYUP)
 			return Hotkeys_Handle(e);	// the rest goes on to the menu as shortcuts
+		// files dropped on the window (WM_DROPFILES of Gens.exe): FLTK gives them as text in FL_PASTE
+		if (e == FL_DND_ENTER || e == FL_DND_DRAG || e == FL_DND_LEAVE)
+			return 1;
+		if (e == FL_DND_RELEASE)
+		{
+			dropping = true;
+			return 1;
+		}
+		if (e == FL_PASTE && dropping)
+		{
+			dropping = false;
+			// opened after the drop is over (a dialog of a movie must not run inside the drop)
+			std::string *text = new std::string(Fl::event_text(), Fl::event_length());
+			Fl::add_timeout(0.0, open_dropped, text);
+			return 1;
+		}
 		int used = Fl_Double_Window::handle(e);
 		if (e == FL_SHORTCUT && !used && Fl::event_key() == FL_Escape)
 			return 1;	// FLTK closes a window on Escape: here it is a key of the emulator

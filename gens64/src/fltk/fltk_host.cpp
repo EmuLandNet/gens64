@@ -25,7 +25,6 @@
 #include "pwm.h"
 #include "Cd_sys.h"
 
-int LeftRightEnabled = 0;	// Gens.exe: "Allow Left+Right" of the input settings (off by default)
 
 // ---- messages and questions ----
 

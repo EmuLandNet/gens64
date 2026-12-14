@@ -1,7 +1,8 @@
 // gens64: the hotkeys of gens-fltk: the commands of Gens.exe with its default keys (s_inputButtons of
 // G_dinput.cpp) and its names in gens.cfg ([Input], "<joypad>,<modifiers>,<virtual key>": the keys set in
-// Gens.exe work here too). The commands of the emulation, the savestates and the movies;
-// the key settings dialog comes with the settings (stage 5). Keys of joypads (the first number) later.
+// Gens.exe work here too, and back; the first number is a DirectInput code: a key that has no virtual key
+// in Gens.exe, or a control of a joypad, fltk_input.cpp). The commands of the emulation, the savestates
+// and the movies; Options > Input sets them (fltk_options.cpp).
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -17,10 +18,12 @@ enum { HK_NONE = 0, HK_ALT = 1, HK_CTRL = 2, HK_SHIFT = 4 };	// as RegisterHotKe
 struct Hotkey
 {
 	const char *cfg;	// the key in [Input]
+	const char *name;	// in the key settings (as Gens.exe)
 	int mod, vk;		// the default (Gens.exe)
 	void (*run)(int arg);	// NULL: a key that is held (fast forward, frame advance)
 	int arg;
-	int fl_key, fl_mod;	// in FLTK terms, from the configuration
+	int di, cmod, cvk;	// the configuration: "<DirectInput code>,<modifiers>,<virtual key>"
+	int fl_key, fl_mod;	// in FLTK terms
 	bool down;		// pressed (the auto repeat of the keyboard does not run the command again)
 };
 
@@ -31,59 +34,59 @@ static void cmd(int c) { Gui_Command(c); }
 
 static Hotkey hotkeys[] =
 {
-	{ "OpenROMKey", HK_CTRL, 'O', cmd, GUI_OPEN_ROM },
-	{ "CloseROMKey", HK_CTRL, 'C', cmd, GUI_CLOSE_ROM },
-	{ "PauseKey0", HK_NONE, 0x1B, cmd, GUI_PAUSE },	// VK_ESCAPE
-	{ "PauseKey", HK_NONE, 0x13, cmd, GUI_PAUSE },	// VK_PAUSE
-	{ "ResetKey", HK_CTRL | HK_SHIFT, 'R', cmd, GUI_HARD_RESET },
-	{ "OpenMostRecentROM", HK_NONE, 0, cmd, GUI_OPEN_RECENT_ROM },
-	{ "FastForwardKey", HK_NONE, 0x09, NULL, HOTKEY_FAST_FORWARD },	// VK_TAB
-	{ "SkipFrameKey", HK_NONE, 0xDC, NULL, HOTKEY_FRAME_ADVANCE },	// VK_OEM_5 (\)
-	{ "ToggleFastForwardKey", HK_SHIFT, 0x09, cmd, GUI_TOGGLE_FAST_FORWARD },
-	{ "Load1Key", HK_NONE, '1', slot_load, 1 }, { "Load2Key", HK_NONE, '2', slot_load, 2 },
-	{ "Load3Key", HK_NONE, '3', slot_load, 3 }, { "Load4Key", HK_NONE, '4', slot_load, 4 },
-	{ "Load5Key", HK_NONE, '5', slot_load, 5 }, { "Load6Key", HK_NONE, '6', slot_load, 6 },
-	{ "Load7Key", HK_NONE, '7', slot_load, 7 }, { "Load8Key", HK_NONE, '8', slot_load, 8 },
-	{ "Load9Key", HK_NONE, '9', slot_load, 9 }, { "Load0Key", HK_NONE, '0', slot_load, 0 },
-	{ "Save1Key", HK_SHIFT, '1', slot_save, 1 }, { "Save2Key", HK_SHIFT, '2', slot_save, 2 },
-	{ "Save3Key", HK_SHIFT, '3', slot_save, 3 }, { "Save4Key", HK_SHIFT, '4', slot_save, 4 },
-	{ "Save5Key", HK_SHIFT, '5', slot_save, 5 }, { "Save6Key", HK_SHIFT, '6', slot_save, 6 },
-	{ "Save7Key", HK_SHIFT, '7', slot_save, 7 }, { "Save8Key", HK_SHIFT, '8', slot_save, 8 },
-	{ "Save9Key", HK_SHIFT, '9', slot_save, 9 }, { "Save0Key", HK_SHIFT, '0', slot_save, 0 },
-	{ "Set1Key", HK_CTRL, '1', slot_set, 1 }, { "Set2Key", HK_CTRL, '2', slot_set, 2 },
-	{ "Set3Key", HK_CTRL, '3', slot_set, 3 }, { "Set4Key", HK_CTRL, '4', slot_set, 4 },
-	{ "Set5Key", HK_CTRL, '5', slot_set, 5 }, { "Set6Key", HK_CTRL, '6', slot_set, 6 },
-	{ "Set7Key", HK_CTRL, '7', slot_set, 7 }, { "Set8Key", HK_CTRL, '8', slot_set, 8 },
-	{ "Set9Key", HK_CTRL, '9', slot_set, 9 }, { "Set0Key", HK_CTRL, '0', slot_set, 0 },
-	{ "SetNextKey", HK_NONE, 0x76, cmd, GUI_NEXT_SLOT },		// VK_F7
-	{ "SetPrevKey", HK_NONE, 0x75, cmd, GUI_PREVIOUS_SLOT },	// VK_F6
+	{ "OpenROMKey", "Open ROM", HK_CTRL, 'O', cmd, GUI_OPEN_ROM },
+	{ "CloseROMKey", "Close ROM", HK_CTRL, 'C', cmd, GUI_CLOSE_ROM },
+	{ "PauseKey0", "Pause/Unpause", HK_NONE, 0x1B, cmd, GUI_PAUSE },	// VK_ESCAPE
+	{ "PauseKey", "Pause/Unpause (key 2)", HK_NONE, 0x13, cmd, GUI_PAUSE },	// VK_PAUSE
+	{ "ResetKey", "Reset Game", HK_CTRL | HK_SHIFT, 'R', cmd, GUI_HARD_RESET },
+	{ "OpenMostRecentROM", "Open Most Recent ROM", HK_NONE, 0, cmd, GUI_OPEN_RECENT_ROM },
+	{ "FastForwardKey", "Fast Forward", HK_NONE, 0x09, NULL, HOTKEY_FAST_FORWARD },	// VK_TAB
+	{ "SkipFrameKey", "Frame Advance", HK_NONE, 0xDC, NULL, HOTKEY_FRAME_ADVANCE },	// VK_OEM_5 (\)
+	{ "ToggleFastForwardKey", "Toggle Fast Forward", HK_SHIFT, 0x09, cmd, GUI_TOGGLE_FAST_FORWARD },
+	{ "Load1Key", "Load State 1", HK_NONE, '1', slot_load, 1 }, { "Load2Key", "Load State 2", HK_NONE, '2', slot_load, 2 },
+	{ "Load3Key", "Load State 3", HK_NONE, '3', slot_load, 3 }, { "Load4Key", "Load State 4", HK_NONE, '4', slot_load, 4 },
+	{ "Load5Key", "Load State 5", HK_NONE, '5', slot_load, 5 }, { "Load6Key", "Load State 6", HK_NONE, '6', slot_load, 6 },
+	{ "Load7Key", "Load State 7", HK_NONE, '7', slot_load, 7 }, { "Load8Key", "Load State 8", HK_NONE, '8', slot_load, 8 },
+	{ "Load9Key", "Load State 9", HK_NONE, '9', slot_load, 9 }, { "Load0Key", "Load State 0", HK_NONE, '0', slot_load, 0 },
+	{ "Save1Key", "Save State 1", HK_SHIFT, '1', slot_save, 1 }, { "Save2Key", "Save State 2", HK_SHIFT, '2', slot_save, 2 },
+	{ "Save3Key", "Save State 3", HK_SHIFT, '3', slot_save, 3 }, { "Save4Key", "Save State 4", HK_SHIFT, '4', slot_save, 4 },
+	{ "Save5Key", "Save State 5", HK_SHIFT, '5', slot_save, 5 }, { "Save6Key", "Save State 6", HK_SHIFT, '6', slot_save, 6 },
+	{ "Save7Key", "Save State 7", HK_SHIFT, '7', slot_save, 7 }, { "Save8Key", "Save State 8", HK_SHIFT, '8', slot_save, 8 },
+	{ "Save9Key", "Save State 9", HK_SHIFT, '9', slot_save, 9 }, { "Save0Key", "Save State 0", HK_SHIFT, '0', slot_save, 0 },
+	{ "Set1Key", "Set State 1", HK_CTRL, '1', slot_set, 1 }, { "Set2Key", "Set State 2", HK_CTRL, '2', slot_set, 2 },
+	{ "Set3Key", "Set State 3", HK_CTRL, '3', slot_set, 3 }, { "Set4Key", "Set State 4", HK_CTRL, '4', slot_set, 4 },
+	{ "Set5Key", "Set State 5", HK_CTRL, '5', slot_set, 5 }, { "Set6Key", "Set State 6", HK_CTRL, '6', slot_set, 6 },
+	{ "Set7Key", "Set State 7", HK_CTRL, '7', slot_set, 7 }, { "Set8Key", "Set State 8", HK_CTRL, '8', slot_set, 8 },
+	{ "Set9Key", "Set State 9", HK_CTRL, '9', slot_set, 9 }, { "Set0Key", "Set State 0", HK_CTRL, '0', slot_set, 0 },
+	{ "SetNextKey", "Set Next State", HK_NONE, 0x76, cmd, GUI_NEXT_SLOT },		// VK_F7
+	{ "SetPrevKey", "Set Previous State", HK_NONE, 0x75, cmd, GUI_PREVIOUS_SLOT },	// VK_F6
 	// the names of these two are crossed in Gens.exe: F8 loads, F5 saves
-	{ "SaveCurrentKey", HK_NONE, 0x77, slot_load, -1 },		// VK_F8
-	{ "QuickLoadKey", HK_NONE, 0, slot_load, -1 },
-	{ "LoadCurrentKey", HK_NONE, 0x74, slot_save, -1 },		// VK_F5
-	{ "QuickSaveKey", HK_NONE, 0, slot_save, -1 },
-	{ "LoadFromKey", HK_SHIFT, 0x77, cmd, GUI_LOAD_STATE_AS },	// Shift+F8
-	{ "SaveAsKey", HK_SHIFT, 0x74, cmd, GUI_SAVE_STATE_AS },	// Shift+F5
+	{ "SaveCurrentKey", "Load Current Savestate", HK_NONE, 0x77, slot_load, -1 },		// VK_F8
+	{ "QuickLoadKey", "Load Current Savestate (key2)", HK_NONE, 0, slot_load, -1 },
+	{ "LoadCurrentKey", "Save Current Savestate", HK_NONE, 0x74, slot_save, -1 },		// VK_F5
+	{ "QuickSaveKey", "Save Current Savestate (key2)", HK_NONE, 0, slot_save, -1 },
+	{ "LoadFromKey", "Load State From...", HK_SHIFT, 0x77, cmd, GUI_LOAD_STATE_AS },	// Shift+F8
+	{ "SaveAsKey", "Save State As...", HK_SHIFT, 0x74, cmd, GUI_SAVE_STATE_AS },	// Shift+F5
 	// the movies
-	{ "OpenMostRecentMovie", HK_NONE, 0, cmd, GUI_OPEN_RECENT_MOVIE },
-	{ "PlayMovieKey", HK_NONE, 0, cmd, GUI_PLAY_MOVIE },
-	{ "RecordMovieKey", HK_NONE, 0, cmd, GUI_RECORD_MOVIE },
-	{ "WatchFromBeginningKey", HK_NONE, 0, cmd, GUI_WATCH_FROM_BEGINNING },
-	{ "Resume RecordMovieKey", HK_NONE, 0, cmd, GUI_RESUME_RECORD },
-	{ "StopMovieKey", HK_NONE, 0, cmd, GUI_STOP_MOVIE },
-	{ "ToggleReadOnlyKey", HK_CTRL, 'T', cmd, GUI_TOGGLE_READ_ONLY },
-	{ "LagResetKey", HK_CTRL, 'R', cmd, GUI_LAG_RESET },
-	{ "ShowInputKey", HK_NONE, 0xBC, cmd, GUI_SHOW_INPUT },			// VK_OEM_COMMA
-	{ "ShowFrameAndLagCounterKey", HK_NONE, 0xBE, cmd, GUI_SHOW_FRAME_LAG_COUNTER },	// VK_OEM_PERIOD
-	{ "ToggleCounterTimeUnitKey", HK_NONE, 0, cmd, GUI_TOGGLE_TIME_UNIT },
-	{ "ShowFrameCounterKey", HK_NONE, 0, cmd, GUI_SHOW_FRAME_COUNTER },
-	{ "ShowLagCounterKey", HK_NONE, 0, cmd, GUI_SHOW_LAG_COUNTER },
-	{ "AllTracksKey", HK_CTRL | HK_SHIFT, '0', cmd, GUI_TRACK_ALL },
-	{ "Track1Key", HK_CTRL | HK_SHIFT, '1', cmd, GUI_TRACK_1 },
-	{ "Track2Key", HK_CTRL | HK_SHIFT, '2', cmd, GUI_TRACK_2 },
-	{ "Track3Key", HK_CTRL | HK_SHIFT, '3', cmd, GUI_TRACK_3 },
-	{ "PrevTrackKey", HK_SHIFT, 0xBC, cmd, GUI_PREV_TRACK },		// Shift+,
-	{ "NextTrackKey", HK_SHIFT, 0xBE, cmd, GUI_NEXT_TRACK },		// Shift+.
+	{ "OpenMostRecentMovie", "Open Most Recent Movie", HK_NONE, 0, cmd, GUI_OPEN_RECENT_MOVIE },
+	{ "PlayMovieKey", "Play Movie", HK_NONE, 0, cmd, GUI_PLAY_MOVIE },
+	{ "RecordMovieKey", "Record Movie", HK_NONE, 0, cmd, GUI_RECORD_MOVIE },
+	{ "WatchFromBeginningKey", "Watch Movie From Beginning", HK_NONE, 0, cmd, GUI_WATCH_FROM_BEGINNING },
+	{ "Resume RecordMovieKey", "Resume Record Movie", HK_NONE, 0, cmd, GUI_RESUME_RECORD },
+	{ "StopMovieKey", "Stop Movie", HK_NONE, 0, cmd, GUI_STOP_MOVIE },
+	{ "ToggleReadOnlyKey", "Toggle Movie Read-Only", HK_CTRL, 'T', cmd, GUI_TOGGLE_READ_ONLY },
+	{ "LagResetKey", "Reset Lag Counter", HK_CTRL, 'R', cmd, GUI_LAG_RESET },
+	{ "ShowInputKey", "Show Input", HK_NONE, 0xBC, cmd, GUI_SHOW_INPUT },			// VK_OEM_COMMA
+	{ "ShowFrameAndLagCounterKey", "Show Frame/Lag Counter", HK_NONE, 0xBE, cmd, GUI_SHOW_FRAME_LAG_COUNTER },	// VK_OEM_PERIOD
+	{ "ToggleCounterTimeUnitKey", "Toggle Counter Time Unit", HK_NONE, 0, cmd, GUI_TOGGLE_TIME_UNIT },
+	{ "ShowFrameCounterKey", "Show Frame Counter", HK_NONE, 0, cmd, GUI_SHOW_FRAME_COUNTER },
+	{ "ShowLagCounterKey", "Show Lag Counter", HK_NONE, 0, cmd, GUI_SHOW_LAG_COUNTER },
+	{ "AllTracksKey", "Enable All Tracks", HK_CTRL | HK_SHIFT, '0', cmd, GUI_TRACK_ALL },
+	{ "Track1Key", "Toggle Player Track 1", HK_CTRL | HK_SHIFT, '1', cmd, GUI_TRACK_1 },
+	{ "Track2Key", "Toggle Player Track 2", HK_CTRL | HK_SHIFT, '2', cmd, GUI_TRACK_2 },
+	{ "Track3Key", "Toggle Player Track 3", HK_CTRL | HK_SHIFT, '3', cmd, GUI_TRACK_3 },
+	{ "PrevTrackKey", "Previous Player Track", HK_SHIFT, 0xBC, cmd, GUI_PREV_TRACK },		// Shift+,
+	{ "NextTrackKey", "Next Player Track", HK_SHIFT, 0xBE, cmd, GUI_NEXT_TRACK },		// Shift+.
 };
 static const int NUM_HOTKEYS = sizeof(hotkeys) / sizeof(hotkeys[0]);
 
@@ -148,6 +151,28 @@ static int mod_to_fl(int mod)
 	return (mod & HK_ALT ? FL_ALT : 0) | (mod & HK_CTRL ? FL_CTRL : 0) | (mod & HK_SHIFT ? FL_SHIFT : 0);
 }
 
+// the key of FLTK -> a virtual key of Windows (0: none), for the keys set in gens-fltk
+int Hotkeys_Fl_To_Vk(int fl)
+{
+	if (fl >= 'A' && fl <= 'Z')
+		fl += 'a' - 'A';
+	for (int vk = 1; vk < 0x100; vk++)
+		if (vk_to_fl(vk) == fl && !(vk >= 'a' && vk <= 'z'))
+			return vk;
+	return 0;
+}
+
+static void apply(Hotkey &h)
+{
+	h.fl_key = 0;
+	h.fl_mod = mod_to_fl(h.cmod);
+	if (h.cvk)
+		h.fl_key = vk_to_fl(h.cvk);
+	else if (h.di > 0 && h.di < 0x100)	// a key that Gens.exe keeps as a DirectInput code (Alt, Ctrl, Shift...)
+		h.fl_key = Input_Dik_To_Fl(h.di);
+	h.down = false;
+}
+
 void Hotkeys_Load(void)
 {
 	for (int i = 0; i < NUM_HOTKEYS; i++)
@@ -156,12 +181,68 @@ void Hotkeys_Load(void)
 		char def[32], val[64];
 		snprintf(def, sizeof(def), "0,%d,%d", h.mod, h.vk);
 		Ini_Get_String("Input", h.cfg, def, val, sizeof(val));
-		int joy = 0, mod = 0, vk = 0;
-		if (sscanf(val, "%d,%d,%d", &joy, &mod, &vk) != 3 || joy != 0)
-			mod = vk = 0;	// a key of a joypad: not yet
-		h.fl_key = vk_to_fl(vk);
-		h.fl_mod = mod_to_fl(mod);
-		h.down = false;
+		int di = 0, mod = 0, vk = 0;
+		if (sscanf(val, "%d,%d,%d", &di, &mod, &vk) != 3)
+			di = 0, mod = h.mod, vk = h.vk;
+		h.di = di;
+		h.cmod = mod;
+		h.cvk = vk;
+		apply(h);
+	}
+}
+
+// for the key settings
+int Hotkeys_Count(void) { return NUM_HOTKEYS; }
+const char *Hotkeys_Name(int i) { return hotkeys[i].name; }
+const char *Hotkeys_Cfg(int i) { return hotkeys[i].cfg; }
+void Hotkeys_Get(int i, int &di, int &mod, int &vk) { di = hotkeys[i].di; mod = hotkeys[i].cmod; vk = hotkeys[i].cvk; }
+void Hotkeys_Get_Default(int i, int &di, int &mod, int &vk) { di = 0; mod = hotkeys[i].mod; vk = hotkeys[i].vk; }
+void Hotkeys_Set(int i, int di, int mod, int vk)
+{
+	hotkeys[i].di = di;
+	hotkeys[i].cmod = mod;
+	hotkeys[i].cvk = vk;
+	apply(hotkeys[i]);
+}
+
+// "Ctrl Shift R", "Pad1Button3" (the list of the key settings, as Gens.exe)
+const char *Hotkeys_Text(int di, int mod, int vk)
+{
+	static char text[96];
+	text[0] = 0;
+	if (mod & HK_CTRL) strcat(text, "Ctrl ");
+	if (mod & HK_ALT) strcat(text, "Alt ");
+	if (mod & HK_SHIFT) strcat(text, "Shift ");
+	if (vk)
+	{
+		int fl = vk_to_fl(vk);
+		int dik = Input_Fl_To_Dik(fl);
+		if (dik)
+			strcat(text, Input_Key_Name(dik));
+		else
+		{
+			char n[16];
+			snprintf(n, sizeof(n), "VK 0x%02X", vk);
+			strcat(text, n);
+		}
+	}
+	else if (di)
+		strcat(text, Input_Key_Name(di));
+	else if (!mod)
+		return "";
+	size_t n = strlen(text);
+	if (n && text[n - 1] == ' ')
+		text[n - 1] = 0;
+	return text;
+}
+
+void Hotkeys_Save(void (*set)(const char *section, const char *key, const char *value))
+{
+	for (int i = 0; i < NUM_HOTKEYS; i++)
+	{
+		char val[64];
+		snprintf(val, sizeof(val), "%d,%d,%d", hotkeys[i].di, hotkeys[i].cmod, hotkeys[i].cvk);
+		set("Input", hotkeys[i].cfg, val);
 	}
 }
 
@@ -200,11 +281,34 @@ int Hotkeys_Handle(int event)
 	return used;
 }
 
+// the hotkeys set to a joypad: polled by the main loop (with the focus, or always with Allow Background
+// Input); the modifiers are those of the keyboard, as in Gens.exe
+void Hotkeys_Poll(void)
+{
+	int mods = Fl::event_state() & (FL_SHIFT | FL_CTRL | FL_ALT);
+	for (int i = 0; i < NUM_HOTKEYS; i++)
+	{
+		Hotkey &h = hotkeys[i];
+		if (h.di < 0x100 || h.run == NULL)
+			continue;
+		bool now = Input_Key_Pressed(h.di);
+		if (now && !h.down && (h.fl_mod == mods || !Gui_Window_Active()))
+			h.run(h.arg);
+		h.down = now;
+	}
+}
+
 bool Hotkeys_Held(int which)
 {
 	for (int i = 0; i < NUM_HOTKEYS; i++)
-		if (hotkeys[i].run == NULL && hotkeys[i].arg == which && hotkeys[i].fl_key)
-			return Fl::event_key(hotkeys[i].fl_key) != 0;
+	{
+		Hotkey &h = hotkeys[i];
+		if (h.run != NULL || h.arg != which)
+			continue;
+		if (h.di >= 0x100)
+			return Input_Key_Pressed(h.di);
+		return h.fl_key && Gui_Window_Active() && Fl::event_key(h.fl_key) != 0;
+	}
 	return false;
 }
 

@@ -85,6 +85,8 @@ void Load_Config_Gui(const char *Conf_File)
 		Gui_Window_Scale = 2;
 
 	Hotkeys_Load();
+	Input_Load_Config();
+	Options_Load_Config();
 }
 
 // ---------------------------------------------------------------------------------------------------
@@ -202,10 +204,16 @@ struct Ini_File
 	}
 };
 
+static Ini_File *ini_now;	// for the writers of the other files (a plain function pointer)
+static void ini_set(const char *section, const char *key, const char *value) { ini_now->set(section, key, value); }
+
 void Save_Config_Gui(const char *Conf_File)
 {
 	Ini_File ini;
 	ini.load(Conf_File);
+	ini_now = &ini;
+	Options_Save_Config(ini_set);
+	Hotkeys_Save(ini_set);
 
 	ini.set("General", "Rom path", Rom_Dir);
 	for (int i = 0; i < MAX_RECENT_ROMS; i++)
@@ -239,4 +247,16 @@ void Save_Config_Gui(const char *Conf_File)
 
 	if (!ini.save(Conf_File))
 		fprintf(stderr, "gens-fltk: cannot write %s\n", Conf_File);
+}
+
+// Save Config As: gens.cfg as it is (the keys of the emulation and of Gens.exe), with the settings of now
+bool Gui_Copy_Config_To(const char *name)
+{
+	Ini_File ini;
+	std::string cfg = std::string(Gens_Path) + "gens.cfg";
+	ini.load(cfg.c_str());
+	if (!ini.save(name))
+		return false;
+	Save_Config_Gui(name);
+	return true;
 }

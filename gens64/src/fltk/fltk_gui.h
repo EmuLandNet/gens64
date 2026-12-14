@@ -34,6 +34,50 @@ void Gui_Set_Sound_Rate(int rate);	// 11025, 22050, 44100 (Change_Sample_Rate)
 bool Gui_Paused(void);
 bool Gui_Fast_Forward_Toggled(void);
 
+// ---- fltk_input.cpp ----
+enum { PAD_START, PAD_MODE, PAD_A, PAD_B, PAD_C, PAD_X, PAD_Y, PAD_Z, PAD_UP, PAD_DOWN, PAD_LEFT, PAD_RIGHT };
+struct Pad_Def { int key[12]; };	// codes of Gens.exe: DIK (< 0x100) or a joypad (0x1000 + ...)
+extern Pad_Def Keys_Def[8];		// P1, P2, P1B, P1C, P1D, P2B, P2C, P2D
+extern const char *const Pad_Cfg_Names[8];
+extern const char *const Pad_Button_Names[12];
+extern int LeftRightEnabled, BackgroundInput;
+void Input_Init(void);
+void Input_Quit(void);
+void Input_Update(void);		// polls the joypads
+void Input_Load_Config(void);		// [Input] of the Ini_* file loaded
+void Input_Default_Keys(int pad, Pad_Def &def);
+bool Input_Key_Pressed(int code);
+int Input_Pad_Pressed_New(void);	// a joypad control pressed since the last call, 0: none
+void Input_Pad_Reset_New(void);
+int Input_Pad_Count(void);
+const char *Input_Key_Name(int code);
+int Input_Dik_To_Fl(int dik);
+int Input_Fl_To_Dik(int fl);
+
+// ---- fltk_options.cpp: Options menu (General, Input, Directories, BIOS files, configurations) ----
+extern int Fast_Blur, Show_FPS, FPS_Style, Show_Message, Message_Style, Show_LED, Auto_Pause;	// [Options]
+void Options_Load_Config(void);					// [Options] of the Ini_* file loaded
+void Options_Save_Config(void (*set)(const char *section, const char *key, const char *value));
+void Gui_General_Options(void);
+void Gui_Input_Options(void);
+void Gui_Directories(void);
+void Gui_Bios_Files(void);
+void Gui_Load_Config_As(void);
+void Gui_Save_Config_As(void);
+void Gui_SegaCD_SRAM_Size(int num);	// -1: none, 0-3: 8 << num KB
+bool Gui_Copy_Config_To(const char *name);	// fltk_config.cpp: gens.cfg with the settings of now
+#ifdef _WIN32
+#define PATH_SEP "\\"
+#else
+#define PATH_SEP "/"
+#endif
+
+// ---- fltk_files.cpp ----
+void Gui_Open_File(const char *filename);		// a ROM, movie, savestate, SRAM, BRAM, config (GensOpenFile)
+void Gui_Open_Dropped(const char *text, int len);	// the text of a drop: URIs or paths, one a line
+bool Gui_Load_Config(const char *filename);
+void Gui_Unix_Path(char *p, bool dir);		// fltk_main.cpp: a path of gens.cfg for this system		// fltk_config.cpp: Load_Config_Core + Load_Config_Gui
+
 // ---- fltk_movie.cpp ----
 #define FRAME_COUNTER_TOP_LEFT 5392	// places in MD_Screen (G_main.h of Gens.exe)
 #define FRAME_COUNTER_TOP_RIGHT 5650
@@ -74,6 +118,16 @@ void Hotkeys_Load(void);		// from [Input] (Ini_Load done)
 int Hotkeys_Handle(int event);		// FL_KEYDOWN / FL_KEYUP: 1 if a hotkey took it
 bool Hotkeys_Held(int which);		// HOTKEY_*: the key is held now
 int Hotkeys_Shortcut(const char *cfg);	// the FLTK shortcut of a hotkey, for the labels of the menu
+void Hotkeys_Poll(void);		// the hotkeys on joypads
+int Hotkeys_Count(void);
+const char *Hotkeys_Name(int i);
+const char *Hotkeys_Cfg(int i);
+void Hotkeys_Get(int i, int &di, int &mod, int &vk);		// "<DirectInput code>,<modifiers>,<VK>" of Gens.exe
+void Hotkeys_Get_Default(int i, int &di, int &mod, int &vk);
+void Hotkeys_Set(int i, int di, int mod, int vk);
+const char *Hotkeys_Text(int di, int mod, int vk);		// "Ctrl Shift R"
+int Hotkeys_Fl_To_Vk(int fl);
+void Hotkeys_Save(void (*set)(const char *section, const char *key, const char *value));
 
 // ---- fltk_sound.cpp ----
 extern int Sound_Stereo, Sound_Soften;

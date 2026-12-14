@@ -43,7 +43,7 @@ add_custom_command(OUTPUT ${GENS_DARK_BOXES}
   COMMENT "FLTK boxes of the dark theme" VERBATIM)
 
 set(GENS_FLTK_SOURCES src/fltk/fltk_main.cpp src/fltk/fltk_window.cpp src/fltk/fltk_host.cpp
-  src/fltk/fltk_theme.cpp src/fltk/fltk_config.cpp src/fltk/fltk_sound.cpp src/fltk/fltk_hotkeys.cpp src/fltk/fltk_movie.cpp
+  src/fltk/fltk_theme.cpp src/fltk/fltk_config.cpp src/fltk/fltk_sound.cpp src/fltk/fltk_hotkeys.cpp src/fltk/fltk_movie.cpp src/fltk/fltk_files.cpp src/fltk/fltk_input.cpp src/fltk/fltk_options.cpp
   ${GENS_DARK_BOXES} ${GENS_HOSTLIB_SOURCES})
 if(WIN32)
   add_executable(gens-fltk WIN32 ${GENS_FLTK_SOURCES})

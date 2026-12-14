@@ -339,7 +339,7 @@ void Gui_Command(int command)
 // the paths of gens.cfg are written for Windows (".\\", "C:\\..."): on other systems the backslashes
 // become slashes, so the files land where Gens.exe would put them; a path on a drive of Windows ("G:\\...",
 // a gens.cfg brought from Windows) becomes the default: the current folder for a folder, none for a file
-static void unix_path(char *p, bool dir)
+void Gui_Unix_Path(char *p, bool dir)
 {
 #ifndef _WIN32
 	if (((p[0] >= 'A' && p[0] <= 'Z') || (p[0] >= 'a' && p[0] <= 'z')) && p[1] == ':')
@@ -354,6 +354,31 @@ static void unix_path(char *p, bool dir)
 }
 
 static char cfg_name[1100];
+
+// a configuration file: gens.cfg at the start, Options > Load Config, a dropped .cfg (Load_Config of
+// win32_config.cpp); false if the file cannot be read
+bool Gui_Load_Config(const char *name)
+{
+	if (FILE *f = fopen(name, "rb"))
+		fclose(f);
+	else if (strcmp(name, cfg_name))
+		return false;	// gens.cfg itself may be missing: the defaults
+	// the sound output first: Load_Config_Core turns the sound on (Core_Change_Sound) with them
+	Ini_Load(name);
+	Sound_Stereo = Ini_Get_Int("Sound", "Stereo", 1);
+	Load_Config_Core(name);
+	char *dirs[] = { Rom_Dir, State_Dir, SRAM_Dir, BRAM_Dir, Movie_Dir };
+	char *files[] = { Genesis_Bios, US_CD_Bios, EU_CD_Bios, JA_CD_Bios, _32X_Genesis_Bios, _32X_Master_Bios,
+		_32X_Slave_Bios };
+	for (char *p : dirs)
+		Gui_Unix_Path(p, true);
+	for (char *p : files)
+		Gui_Unix_Path(p, false);
+	Load_Config_Gui(name);	// the colours of the picture, sound output, slot, ROM history, hotkeys, look
+	Gui_Update_Menu();
+	Gui_Redraw_Screen();
+	return true;
+}
 
 static void init_core(void)
 {
@@ -399,18 +424,7 @@ static void init_core(void)
 	PWM_Init();
 
 	sprintf(cfg_name, "%sgens.cfg", Gens_Path);
-	// the sound output first: Load_Config_Core turns the sound on (Core_Change_Sound) with them
-	Ini_Load(cfg_name);
-	Sound_Stereo = Ini_Get_Int("Sound", "Stereo", 1);
-	Load_Config_Core(cfg_name);
-	char *dirs[] = { Rom_Dir, State_Dir, SRAM_Dir, BRAM_Dir, Movie_Dir };
-	char *files[] = { Genesis_Bios, US_CD_Bios, EU_CD_Bios, JA_CD_Bios, _32X_Genesis_Bios, _32X_Master_Bios,
-		_32X_Slave_Bios };
-	for (char *p : dirs)
-		unix_path(p, true);
-	for (char *p : files)
-		unix_path(p, false);
-	Load_Config_Gui(cfg_name);	// the colours of the picture, sound output, slot, ROM history, hotkeys, look
+	Gui_Load_Config(cfg_name);
 
 	Init_CD_Driver();
 	Init_Tab();
@@ -443,7 +457,7 @@ static bool frame_advance_due(void)
 {
 	static bool pressed;
 	static double first, last;
-	bool held = Game && Gui_Window_Active() && Hotkeys_Held(HOTKEY_FRAME_ADVANCE);
+	bool held = Game && Hotkeys_Held(HOTKEY_FRAME_ADVANCE);
 	if (!held)
 	{
 		pressed = false;
@@ -496,6 +510,7 @@ int main(int argc, char **argv)
 		rom = argv[1];
 	Gui_Batch = arg_flag(argc, argv, "-batch");
 
+	Input_Init();
 	init_core();
 	Gui_Create_Window(Gui_Window_Scale);
 	Gui_Show_Window(1, argv);	// FLTK's own options (-display, -geometry, ...) are not taken
@@ -548,10 +563,42 @@ int main(int argc, char **argv)
 		}
 		if (!Game)
 		{
-			Fl::wait();	// nothing to emulate: sleep until an event
+			// nothing to emulate: sleep until an event (or poll the hotkeys of joypads)
+			if (Input_Pad_Count())
+			{
+				Fl::wait(0.02);
+				Input_Update();
+				Hotkeys_Poll();
+			}
+			else
+				Fl::wait();
 			continue;
 		}
 		Fl::check();	// the events (menu, keys) before the frame
+		Input_Update();
+		Hotkeys_Poll();
+		// Pause in background (Auto_Pause): paused while another window has the focus (not a dialog of
+		// gens-fltk: those are modal and keep the emulation waiting anyway)
+		{
+			static bool auto_paused = false;
+			bool away = Auto_Pause && !Gui_Window_Active() && !Fl::modal();
+			if (away && !Paused)
+			{
+				Paused = 1;
+				auto_paused = true;
+				Sound_Out_Clear();
+				Gui_Update_Menu();
+			}
+			else if (!away && auto_paused)
+			{
+				auto_paused = false;
+				if (Paused)
+				{
+					Paused = 0;
+					Gui_Update_Menu();
+				}
+			}
+		}
 		if (!running || !Game)
 			continue;
 
@@ -578,7 +625,7 @@ int main(int argc, char **argv)
 			continue;
 		}
 
-		bool fast = fast_forward_toggle || (Gui_Window_Active() && Hotkeys_Held(HOTKEY_FAST_FORWARD));
+		bool fast = fast_forward_toggle || Hotkeys_Held(HOTKEY_FAST_FORWARD);
 		if (fast)
 		{
 			// TurboMode of Gens.exe: no waiting, one frame of 9 drawn, no sound
@@ -625,6 +672,7 @@ int main(int argc, char **argv)
 	if (Game)
 		Free_Rom(Game);	// writes the SRAM / BRAM of the game, as when closing it
 	Sound_Out_Close();
+	Input_Quit();
 #ifdef _WIN32
 	timeEndPeriod(1);
 #endif
