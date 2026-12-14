@@ -300,18 +300,28 @@ static const char *FS_PICTURE =
 // the intro effect (Update_Crazy_Effect of Gens.exe): each pixel becomes the average of the pixels above
 // it and to its left in the previous step, plus or minus one level at random (up more often). Coloured
 // (Effect_Color 0): 5-bit levels of the 16-bit screen in all three channels, kept as level * 8 / 255.
-// Tinted (1-7): 8-bit levels in the channels of the mask (4 red, 2 green, 1 blue).
+// Tinted (1-7): 8-bit levels in the channels of the mask (4 red, 2 green, 1 blue). As in Gens (one pass
+// over the 336-pixel lines of MD_Screen): the pixel left of the first one is the last one of the line
+// above, and above the first line is black. Black there keeps the picture dark; a copy of the edge
+// instead lets the bias upwards turn the top left corner white and spread over everything.
+// The chance of a step up is lower than in Gens (0.656 -> 0.641 coloured, 0.828 -> 0.719 tinted): with
+// Gens' values the average rises a little each line (the halving rounds down by 0.25 on average, the
+// steps add 0.31), so after 20-60 s the lower part turns white - Gens did the same (its code simulated
+// for 3000 steps); now the picture stays as it is in the first seconds.
 static const char *FS_INTRO_STEP =
-	"#version 120\n"
+	"#version 130\n"
 	"uniform sampler2D prev; uniform vec2 size; uniform float seed; uniform float coloured; uniform vec3 mask;\n"
-	"float rnd(vec2 p, float c) { return fract(sin(dot(p, vec2(12.9898, 78.233)) + seed * 0.618 + c * 37.719) * 43758.5453); }\n"
+	"uint pcg(uint v) { uint s = v * 747796405u + 2891336453u; uint w = ((s >> ((s >> 28u) + 4u)) ^ s) * 277803737u; return (w >> 22u) ^ w; }\n"
+	"float rnd(vec2 p, float c) { return float(pcg(uint(p.x) + 336u * uint(p.y) + pcg(uint(seed) * 3u + uint(c)))) / 4294967296.0; }	// PCG hash\n"
 	"void main() {\n"
 	"  vec2 p = floor(gl_TexCoord[0].st * size);\n"
-	"  vec2 up = (vec2(p.x, max(p.y - 1.0, 0.0)) + 0.5) / size;\n"
-	"  vec2 left = (vec2(max(p.x - 1.0, 0.0), p.y) + 0.5) / size;\n"
+	"  vec2 up = (vec2(p.x, p.y - 1.0) + 0.5) / size;\n"
+	"  vec2 lp = p.x > 0.0 ? vec2(p.x - 1.0, p.y) : vec2(size.x - 1.0, p.y - 1.0);\n"
+	"  vec2 left = (lp + 0.5) / size;\n"
 	"  float scale = coloured > 0.5 ? 255.0 / 8.0 : 255.0, top = coloured > 0.5 ? 31.0 : 255.0;\n"
-	"  float pup = coloured > 0.5 ? 0.65625 : 0.828125;\n"
-	"  vec3 a = floor(texture2D(prev, up).rgb * scale + 0.5), b = floor(texture2D(prev, left).rgb * scale + 0.5);\n"
+	"  float pup = coloured > 0.5 ? 0.640625 : 0.71875;\n"
+	"  vec3 a = p.y > 0.0 ? floor(texture2D(prev, up).rgb * scale + 0.5) : vec3(0.0);\n"
+	"  vec3 b = lp.y >= 0.0 ? floor(texture2D(prev, left).rgb * scale + 0.5) : vec3(0.0);\n"
 	"  vec3 v = floor((a + b) * 0.5);\n"
 	"  for (int i = 0; i < 3; i++) {\n"
 	"    float m = i == 0 ? mask.x : (i == 1 ? mask.y : mask.z);\n"

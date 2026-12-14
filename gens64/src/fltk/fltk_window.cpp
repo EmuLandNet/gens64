@@ -239,11 +239,13 @@ static void build_menu(void)
 		sprintf(label, "&Graphics/Frame S&kip/&%d", f);
 		item(label, NULL, cb_frameskip, f, R | (Frame_Skip == f ? FL_MENU_VALUE : 0));
 	}
+	static const char *latency_names[5] = { "lightest\\/cheap\\/default", "best Lua GUI sync in some games",
+		"responsive, recommended", "over-responsive", "heaviest\\/expensive" };	// as Gens.exe
 	for (int n = 0; n <= 4; n++)
 	{
 		char key[16];
 		sprintf(key, "LatencyComp%d", n);
-		sprintf(label, "&Graphics/Latency &Compensation/&%d", n);
+		sprintf(label, "&Graphics/Latency &Compensation/&%d (%s)", n, latency_names[n]);
 		item(label, key, cb_latency, n, R | (VideoLatencyCompensation == n || (n == 0 && VideoLatencyCompensation < 0) ? FL_MENU_VALUE : 0));
 	}
 	menubar->mode(menubar->find_index("&Graphics/Latency &Compensation"), FL_SUBMENU | D);
@@ -259,8 +261,6 @@ static void build_menu(void)
 		"&32X/Plane &Low", "&32X/Plane &High", "&32X/&Swap Priority", "&32X/&Enable", "Lock &Palette" };
 	for (int i = 0; i < Gui_Layer_Count(); i++)
 	{
-		if (i >= 13 && i <= 16 && !_32X_Started)
-			continue;	// the 32X planes: only with the 32X
 		sprintf(label, "%s%s", rip, layer_menu[i]);
 		int idx = item(label, layer_keys[i], cb_layer, i, T | (Gui_Layer_Value(i) ? FL_MENU_VALUE : 0));
 		if (i == 12)	// Sprites Boxing after the sprites
@@ -268,9 +268,8 @@ static void build_menu(void)
 			sprintf(label, "%s&Sprites/&Boxing", rip);
 			item(label, NULL, cb_ripping, GUI_SPRITE_BOXING, T | (Sprite_Boxing ? FL_MENU_VALUE : 0));
 		}
-		if (i == 16 || (i == 12 && !_32X_Started))
-			menubar->mode(menubar->find_index(i == 16 ? (std::string(rip) + "&32X").c_str() : (std::string(rip) + "&Sprites").c_str()),
-				FL_SUBMENU | D);
+		if (i == 16)	// the 32X planes: always there, as in Gens.exe
+			menubar->mode(menubar->find_index((std::string(rip) + "&32X").c_str()), FL_SUBMENU | D);
 		(void) idx;
 	}
 	sprintf(label, "%sPink &Background", rip);
