@@ -1,0 +1,423 @@
+// gens64: the CPU and Sound menus of gens-fltk, as in Gens.exe (G_main.cpp): Change_Country and its
+// detection order, the 68000 speed and 2 MB RAM (Gens64_Set_M68K_Settings), the resets of single CPUs,
+// Perfect SegaCD Synchro, the sound chips on / off, YM2612 / DAC high quality, Volume Control. Not here:
+// the old built-in debugger (CPU > Debug: the debuggers come as windows with the tools), the 68000
+// settings in netplay (no netplay), Hog CPU (the sound card or a precise timer paces gens-fltk), WAV / GYM
+// dumps (with the dumps). The keys of gens.cfg are those of Gens.exe.
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+#include <FL/Fl.H>
+#include <FL/Fl_Double_Window.H>
+#include <FL/Fl_Box.H>
+#include <FL/Fl_Button.H>
+#include <FL/Fl_Return_Button.H>
+#include <FL/Fl_Int_Input.H>
+#include <FL/Fl_Slider.H>
+
+#include "fltk_gui.h"
+#include "gens.h"
+#include "movie.h"
+#include "core_state.h"
+#include "core_host.h"
+#include "io.h"
+#include "vdp_io.h"
+#include "vdp_32X.h"
+#include "Mem_M68k.h"
+#include "Mem_S68k.h"
+#include "Mem_SH2.h"
+#include "Cpu_68k.h"
+#include "Cpu_Z80.h"
+#include "Cpu_SH2.h"
+#include "z80.h"
+#include "SH2.h"
+#include "ym2612.h"
+#include "psg.h"
+#include "pcm.h"
+#include "pwm.h"
+#include "sound_core.h"
+#include "Cd_sys.h"
+
+
+static void reset_counters(void)
+{
+	FrameCount = 0;
+	LagCount = 0;
+	LagCountPersistent = 0;
+	frameSearchFrames = -1;
+	frameSearchInitialized = false;
+}
+
+// the sound chips at the clock of the system (Change_Country, Change_YM2612_Improv)
+static void restart_sound_chips(void)
+{
+	unsigned char Reg_1[0x200];
+	PSG_Save_State();
+	YM2612_Save(Reg_1);
+	YM2612_Init((CPU_Mode ? CLOCK_PAL : CLOCK_NTSC) / 7, Sound_Rate, YM2612_Improv);
+	PSG_Init((CPU_Mode ? CLOCK_PAL : CLOCK_NTSC) / 15, Sound_Rate);
+	if (SegaCD_Started)
+		Set_Rate_PCM(Sound_Rate);
+	YM2612_Restore(Reg_1);
+	PSG_Restore_State();
+}
+
+// ---------------------------------------------------------------------------------------------------
+// Country
+
+void Gui_Set_Window_Title_Game(void)
+{
+	if (!Game)
+		return;
+	char title[1100];
+	if (Genesis_Started)
+		snprintf(title, sizeof(title), GENS_NAME " - %s : %s", (CPU_Mode == 1 || Game_Mode == 0) ? "Megadrive" : "Genesis", Game->Rom_Name_W);
+	else if (_32X_Started)
+		snprintf(title, sizeof(title), GENS_NAME " - 32X (%s) : %s", CPU_Mode == 1 ? "PAL" : "NTSC", Game->Rom_Name_W);
+	else if (SegaCD_Started)
+		snprintf(title, sizeof(title), GENS_NAME " - %s : %s", (CPU_Mode == 1 || Game_Mode == 0) ? "MegaCD" : "SegaCD", Rom_Name);
+	else
+		return;
+	for (int i = 0; title[i] && title[i + 1]; i++)	// no double spaces (Gens.exe)
+		if (title[i] == ' ' && title[i + 1] == ' ')
+			memmove(title + i, title + i + 1, strlen(title + i)), i--;
+	Gui_Set_Title(title);
+}
+
+void Gui_Change_Country(int num)
+{
+	Flag_Clr_Scr = 1;
+	switch (Country = num)
+	{
+	default:
+	case -1:
+		if (Genesis_Started || _32X_Started)
+			Detect_Country_Genesis();
+		else if (SegaCD_Started)
+			Detect_Country_SegaCD();
+		break;
+	case 0: Game_Mode = 0; CPU_Mode = 0; break;
+	case 1: Game_Mode = 1; CPU_Mode = 0; break;
+	case 2: Game_Mode = 1; CPU_Mode = 1; break;
+	case 3: Game_Mode = 0; CPU_Mode = 1; break;
+	}
+	double clock = CPU_Mode ? CLOCK_PAL : CLOCK_NTSC, fps = CPU_Mode ? 50.0 : 60.0, lines = CPU_Mode ? 312.0 : 262.0;
+	CPL_Z80 = Round_Double(((clock / 15.0) / fps) / lines);
+	CPL_M68K = Round_Double(((clock / 7.0) / fps) / lines);
+	CPL_MSH2 = Round_Double(((((clock / 7.0) * 3.0) / fps) / lines) * (double) MSH2_Speed / 100.0);
+	CPL_SSH2 = Round_Double(((((clock / 7.0) * 3.0) / fps) / lines) * (double) SSH2_Speed / 100.0);
+	if (CPU_Mode)
+	{
+		VDP_Num_Lines = 312;
+		VDP_Status |= 0x0001;
+		_32X_VDP.Mode &= ~0x8000;
+		CD_Access_Timer = 2080;
+		Timer_Step = 136752;
+	}
+	else
+	{
+		VDP_Num_Lines = 262;
+		VDP_Status &= 0xFFFE;
+		_32X_VDP.Mode |= 0x8000;
+		CD_Access_Timer = 2096;
+		Timer_Step = 135708;
+	}
+	Gens64_Set_CPL_M68K();	// the 68000 speed
+	if (Sound_Enable)
+		restart_sound_chips();
+	if (Game_Mode)
+		Core_Info(CPU_Mode ? "Europe system (50 FPS)" : "USA system (60 FPS)");
+	else
+		Core_Info(CPU_Mode ? "Japan system (50 FPS)" : "Japan system (60 FPS)");
+	Gui_Set_Window_Title_Game();
+	Gui_Update_Menu();
+}
+
+// Change_Country_Order: the chosen one goes first
+void Gui_Change_Country_Order(int num)
+{
+	static const char *names[3] = { "USA", "JAP", "EUR" };
+	int sav = Country_Order[num];
+	if (num == 1)
+		Country_Order[1] = Country_Order[0];
+	else if (num == 2)
+	{
+		Country_Order[2] = Country_Order[1];
+		Country_Order[1] = Country_Order[0];
+	}
+	Country_Order[0] = sav;
+	if (Country == -1)
+		Gui_Change_Country(-1);
+	char text[128];
+	snprintf(text, sizeof(text), "Country detec.order : %s %s %s", names[Country_Order[0] % 3], names[Country_Order[1] % 3],
+		names[Country_Order[2] % 3]);
+	Core_Info(text);
+	Gui_Update_Menu();
+}
+
+// ---------------------------------------------------------------------------------------------------
+// the 68000
+
+const int M68K_Speed_Presets[7] = { 100, 150, 200, 300, 500, 700, 1300 };
+
+static bool m68k_locked(void)
+{
+	if (MainMovie.File && (MainMovie.Status == MOVIE_PLAYING || MainMovie.Status == MOVIE_RECORDING))
+	{
+		Core_Info("Not while a movie is playing or recording");
+		return true;
+	}
+	return false;
+}
+
+void Gui_M68K_Speed(int pct)
+{
+	if (!m68k_locked())
+		Gens64_Set_M68K_Settings(pct, Ram_2MB_Setting, false);
+	Gui_Update_Menu();
+}
+
+void Gui_M68K_Ram_2MB(void)
+{
+	if (!m68k_locked())
+		Gens64_Set_M68K_Settings(M68K_Speed_Setting, !Ram_2MB_Setting, false);
+	Gui_Update_Menu();
+}
+
+// M68KSpeedProc: the speed in %, with its clock in MHz
+struct Speed_Dialog { Fl_Window *win; Fl_Int_Input *in; Fl_Box *mhz; Fl_Button *ok; int result; };
+
+static void speed_changed(Fl_Widget *, void *v)
+{
+	Speed_Dialog *d = (Speed_Dialog *) v;
+	int pct = atoi(d->in->value());
+	char text[64];
+	if (pct >= 50 && pct <= 2000)
+	{
+		snprintf(text, sizeof(text), "%.2f MHz", M68K_MHz(pct));
+		d->ok->activate();
+	}
+	else
+	{
+		snprintf(text, sizeof(text), "50 - 2000 %%");
+		d->ok->deactivate();
+	}
+	d->mhz->copy_label(text);
+}
+static void speed_ok(Fl_Widget *, void *v) { Speed_Dialog *d = (Speed_Dialog *) v; d->result = atoi(d->in->value()); d->win->hide(); }
+static void speed_cancel(Fl_Widget *, void *v) { Speed_Dialog *d = (Speed_Dialog *) v; d->result = 0; d->win->hide(); }
+
+void Gui_M68K_Speed_Custom(void)
+{
+	if (m68k_locked())
+		return;
+	Speed_Dialog d;
+	d.win = new Fl_Double_Window(320, 110, "68000 Speed");
+	d.in = new Fl_Int_Input(110, 14, 80, 26, "Speed (%):");
+	char text[16];
+	snprintf(text, sizeof(text), "%d", M68K_Speed_Setting);
+	d.in->value(text);
+	d.in->when(FL_WHEN_CHANGED);
+	d.in->callback(speed_changed, &d);
+	d.mhz = new Fl_Box(196, 14, 116, 26);
+	d.mhz->align(FL_ALIGN_LEFT | FL_ALIGN_INSIDE);
+	d.ok = new Fl_Return_Button(130, 70, 85, 28, "OK");
+	d.ok->callback(speed_ok, &d);
+	Fl_Button *cancel = new Fl_Button(225, 70, 85, 28, "Cancel");
+	cancel->callback(speed_cancel, &d);
+	d.win->callback(speed_cancel, &d);
+	d.win->end();
+	speed_changed(NULL, &d);
+	d.result = 0;
+	d.win->set_modal();
+	d.win->show();
+	Theme_Window_Shown(d.win);
+	while (d.win->shown())
+		Fl::wait();
+	delete d.win;
+	if (d.result > 0)
+		Gui_M68K_Speed(d.result);
+}
+
+// ---------------------------------------------------------------------------------------------------
+// resets of one CPU (ID_CPU_RESET68K ...): the movie is closed, as in Gens.exe
+
+static bool reset_start(void)
+{
+	if (!Game)
+		return false;
+	if (MainMovie.File)
+		CloseMovieFile(&MainMovie);
+	MainMovie.Status = 0;
+	return true;
+}
+
+void Gui_Reset_CPU(int which)
+{
+	if (!reset_start())
+		return;
+	switch (which)
+	{
+	case GUI_RESET_68K:
+		Paused = 0;
+		main68k_reset();
+		if (Genesis_Started) Core_Info("68000 CPU reseted");
+		else if (SegaCD_Started) Core_Info("Main 68000 CPU reseted");
+		break;
+	case GUI_RESET_SUB68K:
+		if (SegaCD_Started)
+		{
+			Paused = 0;
+			sub68k_reset();
+			Core_Info("Sub 68000 CPU reseted");
+		}
+		break;
+	case GUI_RESET_MSH2:
+	case GUI_RESET_SSH2:
+		if (_32X_Started)
+		{
+			Paused = 0;
+			SH2_Reset(which == GUI_RESET_MSH2 ? &M_SH2 : &S_SH2, 1);
+			Core_Info(which == GUI_RESET_MSH2 ? "Master SH2 reseted" : "Slave SH2 reseted");
+		}
+		break;
+	case GUI_RESET_Z80:
+		z80_Reset(&M_Z80);
+		Core_Info("CPU Z80 reseted");
+		break;
+	}
+	reset_counters();
+	Gui_Update_Menu();
+}
+
+void Gui_SegaCD_Synchro(void)
+{
+	SegaCD_Accurate = !SegaCD_Accurate;
+	if (SegaCD_Started)
+	{
+		Update_Frame = SegaCD_Accurate ? Do_SegaCD_Frame_Cycle_Accurate : Do_SegaCD_Frame;
+		Update_Frame_Fast = SegaCD_Accurate ? Do_SegaCD_Frame_No_VDP_Cycle_Accurate : Do_SegaCD_Frame_No_VDP;
+	}
+	Core_Info(SegaCD_Accurate ? "SegaCD perfect synchro mode (slower)" : "SegaCD normal mode");
+	Gui_Update_Menu();
+}
+
+// ---------------------------------------------------------------------------------------------------
+// Sound
+
+void Gui_Sound_Chip(int which)
+{
+	const char *on = "", *off = "";
+	bool now = false;
+	switch (which)
+	{
+	case GUI_SOUND_Z80: Z80_State ^= 1; now = Z80_State & 1; on = "Z80 Enabled"; off = "Z80 Disabled"; break;
+	case GUI_SOUND_YM2612: now = YM2612_Enable = !YM2612_Enable; on = "YM2612 Enabled"; off = "YM2612 Disabled"; break;
+	case GUI_SOUND_PSG: now = PSG_Enable = !PSG_Enable; on = "PSG Enabled"; off = "PSG Disabled"; break;
+	case GUI_SOUND_DAC: now = DAC_Enable = !DAC_Enable; on = "DAC Enabled"; off = "DAC Disabled"; break;
+	case GUI_SOUND_PCM: now = PCM_Enable = !PCM_Enable; on = "PCM Sound Enabled"; off = "PCM Sound Disabled"; break;
+	case GUI_SOUND_PWM: now = PWM_Enable = !PWM_Enable; on = "PWM Sound Enabled"; off = "PWM Sound Disabled"; break;
+	case GUI_SOUND_CDDA: now = CDDA_Enable = !CDDA_Enable; on = "CD Audio Enabled"; off = "CD Audio Sound Disabled"; break;
+	case GUI_SOUND_DAC_HQ: now = DAC_Improv = !DAC_Improv; on = "High Quality DAC sound"; off = "Normal DAC sound"; break;
+	case GUI_SOUND_YM2612_HQ:
+		now = YM2612_Improv = !YM2612_Improv;
+		on = "High Quality YM2612 emulation";
+		off = "Normal YM2612 emulation";
+		{
+			unsigned char Reg_1[0x200];
+			YM2612_Save(Reg_1);
+			YM2612_Init((CPU_Mode ? CLOCK_PAL : CLOCK_NTSC) / 7, Sound_Rate, YM2612_Improv);
+			YM2612_Restore(Reg_1);
+		}
+		break;
+	}
+	Core_Info(now ? on : off);
+	Gui_Update_Menu();
+}
+
+// Volume Control (VolumeProc): the sliders change the volume at once; Cancel puts it back
+static Fl_Double_Window *volume_win;
+static unsigned short volume_before[7];
+static unsigned short *volumes[7] = { &MastVol, &YM2612Vol, &PSGVol, &DACVol, &PCMVol, &CDDAVol, &PWMVol };
+
+static void volume_slider(Fl_Widget *w, void *v)
+{
+	*volumes[(intptr_t) v] = (unsigned short) (256 - (int) ((Fl_Slider *) w)->value());
+}
+
+static void volume_close(Fl_Widget *, void *v)
+{
+	if (v)	// Cancel
+		for (int i = 0; i < 7; i++)
+			*volumes[i] = volume_before[i];
+	volume_win->hide();
+	Fl::delete_widget(volume_win);
+	volume_win = NULL;
+}
+
+void Gui_Volume_Control(void)
+{
+	if (volume_win)
+	{
+		volume_win->show();
+		return;
+	}
+	static const char *names[7] = { "Master", "YM2612", "PSG", "DAC", "PCM", "CDDA", "PWM" };
+	const int W = 7 * 62 + 20, H = 290;
+	volume_win = new Fl_Double_Window(W, H, "Volume Control");
+	for (int i = 0; i < 7; i++)
+	{
+		volume_before[i] = *volumes[i];
+		Fl_Slider *s = new Fl_Slider(10 + i * 62 + 16, 14, 26, 200);
+		s->type(FL_VERT_NICE_SLIDER);
+		s->bounds(0, 256);	// top: the loudest (256), as the trackbars of Gens.exe
+		s->step(1);
+		int v = *volumes[i] > 256 ? 256 : *volumes[i];
+		s->value(256 - v);
+		s->callback(volume_slider, (void *) (intptr_t) i);
+		Fl_Box *l = new Fl_Box(10 + i * 62, 218, 58, 20, names[i]);
+		l->labelsize(12);
+	}
+	Fl_Return_Button *ok = new Fl_Return_Button(W - 190, H - 40, 85, 28, "OK");
+	ok->callback(volume_close, NULL);
+	Fl_Button *cancel = new Fl_Button(W - 95, H - 40, 85, 28, "Cancel");
+	cancel->callback(volume_close, (void *) 1);
+	volume_win->callback(volume_close, NULL);
+	volume_win->end();
+	volume_win->show();	// not modal: the emulation goes on, the change is heard at once
+	Theme_Window_Shown(volume_win);
+}
+
+// ---------------------------------------------------------------------------------------------------
+// gens.cfg: the keys Load_Config_Core reads, written back (Save_Config of win32_config.cpp)
+
+void Cpu_Sound_Save_Config(void (*set)(const char *section, const char *key, const char *value))
+{
+	char v[32];
+#define SET_INT(s, k, x) (snprintf(v, sizeof(v), "%d", (int) (x)), set(s, k, v))
+	SET_INT("CPU", "Country", Country);
+	SET_INT("CPU", "Prefered Country 1", Country_Order[0]);
+	SET_INT("CPU", "Prefered Country 2", Country_Order[1]);
+	SET_INT("CPU", "Prefered Country 3", Country_Order[2]);
+	SET_INT("CPU", "Perfect synchro between main and sub CPU (Sega CD)", SegaCD_Accurate);
+	SET_INT("CPU", "68000 Speed", M68K_Speed_Setting);
+	SET_INT("CPU", "68000 RAM 2MB", Ram_2MB_Setting);
+	SET_INT("Sound", "Z80 State", Z80_State & 1);
+	SET_INT("Sound", "YM2612 State", YM2612_Enable);
+	SET_INT("Sound", "PSG State", PSG_Enable);
+	SET_INT("Sound", "DAC State", DAC_Enable);
+	SET_INT("Sound", "PCM State", PCM_Enable);
+	SET_INT("Sound", "PWM State", PWM_Enable);
+	SET_INT("Sound", "CDDA State", CDDA_Enable);
+	SET_INT("Sound", "YM2612 Improvement", YM2612_Improv);
+	SET_INT("Sound", "DAC Improvement", DAC_Improv);
+	SET_INT("Sound", "Master Volume", MastVol);
+	SET_INT("Sound", "YM2612 Volume", YM2612Vol);
+	SET_INT("Sound", "PSG Volume", PSGVol);
+	SET_INT("Sound", "DAC Volume", DACVol);
+	SET_INT("Sound", "PCM Volume", PCMVol);
+	SET_INT("Sound", "CDDA Volume", CDDAVol);
+	SET_INT("Sound", "PWM Volume", PWMVol);
+#undef SET_INT
+}

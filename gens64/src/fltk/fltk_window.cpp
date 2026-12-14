@@ -24,6 +24,12 @@
 #include "movie.h"
 #include "sound_core.h"
 #include "Mem_M68k.h"
+#include "ym2612.h"
+#include "psg.h"
+#include "pcm.h"
+#include "pwm.h"
+#include "Cpu_Z80.h"
+#include "Cd_sys.h"
 
 extern char track;	// movie.cpp: the players being recorded
 
@@ -80,12 +86,6 @@ public:
 			}
 			fl_draw_image(&rgb[0], dst_x, dst_y, dst_w, dst_h, 3);
 		}
-		else if (!Game)
-		{
-			fl_color(fl_rgb_color(0x60, 0x60, 0x68));
-			fl_font(FL_HELVETICA_BOLD, (int) (28 * k));
-			fl_draw(GENS_NAME, x(), y(), w(), h(), FL_ALIGN_CENTER);
-		}
 		if (Game && Show_LED && SegaCD_Started)
 			draw_led(dst_x, dst_y, k);
 		Gui_Draw_Movie_Overlay(dst_x, dst_y, dst_w, dst_h, k);
@@ -116,9 +116,9 @@ private:
 	{
 		static const unsigned char colors[4][3] = { { 255, 255, 255 }, { 64, 96, 255 }, { 0, 255, 0 }, { 255, 0, 0 } };
 		int ci = (style >> 1) & 3;
-		int size = (int) ((style & 0x10 ? 14 : 9) * k);
-		if (size < 10)
-			size = 10;
+		int size = (int) ((style & 0x10 ? 7 : 4.5) * k);
+		if (size < 8)
+			size = 8;
 		fl_font(FL_HELVETICA_BOLD, size);
 		int tx = X + (int) (6 * k), ty = Y + H - (int) (6 * k) - fl_descent();
 		Fl_Color fg = fl_rgb_color(colors[ci][0], colors[ci][1], colors[ci][2]);
@@ -209,6 +209,14 @@ static void cb_load(Fl_Widget *, void *) { Gui_Load_State(-1); }
 static void cb_size(Fl_Widget *, void *v) { Gui_Set_Scale((int) (intptr_t) v); Gui_Update_Menu(); }
 static void cb_rate(Fl_Widget *, void *v) { Gui_Set_Sound_Rate((int) (intptr_t) v); }
 static void cb_theme(Fl_Widget *, void *v) { Theme_Set_Dark(v != NULL); Gui_Update_Menu(); }
+static void cb_country(Fl_Widget *, void *v) { Gui_Change_Country((int) (intptr_t) v); }
+static void cb_country_order(Fl_Widget *, void *v) { Gui_Change_Country_Order((int) (intptr_t) v); }
+static void cb_m68k_speed(Fl_Widget *, void *v) { if (v) Gui_M68K_Speed((int) (intptr_t) v); else Gui_M68K_Speed_Custom(); }
+static void cb_m68k_ram(Fl_Widget *, void *) { Gui_M68K_Ram_2MB(); }
+static void cb_reset(Fl_Widget *, void *v) { Gui_Reset_CPU((int) (intptr_t) v); }
+static void cb_segacd_synchro(Fl_Widget *, void *) { Gui_SegaCD_Synchro(); }
+static void cb_chip(Fl_Widget *, void *v) { Gui_Sound_Chip((int) (intptr_t) v); }
+static void cb_volume(Fl_Widget *, void *) { Gui_Volume_Control(); }
 static void cb_sram(Fl_Widget *, void *v) { Gui_SegaCD_SRAM_Size((int) (intptr_t) v); }
 static void cb_options(Fl_Widget *, void *v)
 {
@@ -367,7 +375,54 @@ static void build_menu(void)
 		item(label, NULL, cb_size, i, R | (window_scale == i ? FL_MENU_VALUE : 0));
 	}
 
+	// CPU (as Gens.exe, without Debug and netplay)
+	static const char *countries[] = { "&Auto detect", "&Japan (NTSC)", "&USA (NTSC)", "&Europe (PAL)", "Japan (&PAL)" };
+	for (int c = -1; c <= 3; c++)
+	{
+		sprintf(label, "&CPU/&Country/%s", countries[c + 1]);
+		item(label, NULL, cb_country, c, R | (Country == c ? FL_MENU_VALUE : 0) | (c == 3 ? D : 0));
+	}
+	static const char *order_names[3] = { "&USA (NTSC)", "&Japan (NTSC)", "&Europe (PAL)" };
+	for (int i = 0; i < 3; i++)
+	{
+		sprintf(label, "&CPU/&Country/&Auto detection order/%d. %s", i + 1, order_names[Country_Order[i] % 3]);
+		item(label, NULL, cb_country_order, i);
+	}
+	bool preset = false;
+	for (int k = 0; k < 7; k++)
+	{
+		int pc = M68K_Speed_Presets[k];
+		if (pc == M68K_Speed_Setting)
+			preset = true;
+		sprintf(label, pc == 100 ? "&CPU/68000 &Speed/%d%% (%.2f MHz, normal)" : "&CPU/68000 &Speed/%d%% (%.2f MHz)", pc, M68K_MHz(pc));
+		item(label, NULL, cb_m68k_speed, pc, R | (pc == M68K_Speed_Setting ? FL_MENU_VALUE : 0) | (k == 6 ? D : 0));
+	}
+	if (preset)
+		strcpy(label, "&CPU/68000 &Speed/&Custom...");
+	else
+		sprintf(label, "&CPU/68000 &Speed/&Custom: %d%% (%.2f MHz)...", M68K_Speed_Setting, M68K_MHz(M68K_Speed_Setting));
+	item(label, NULL, cb_m68k_speed, 0, R | (!preset ? FL_MENU_VALUE : 0));
+	item("&CPU/68000 RAM &2 MB (debug)", NULL, cb_m68k_ram, 0, T | (Ram_2MB_Setting ? FL_MENU_VALUE : 0) | D);
 	item("&CPU/&Hard Reset", "ResetKey", cb_cmd, GUI_HARD_RESET, game);
+	if (SegaCD_Started)
+	{
+		item("&CPU/Reset &main 68000", NULL, cb_reset, GUI_RESET_68K, game);
+		item("&CPU/Reset &sub 68000", NULL, cb_reset, GUI_RESET_SUB68K, game);
+	}
+	else if (_32X_Started)
+	{
+		item("&CPU/Reset &68000", NULL, cb_reset, GUI_RESET_68K, game);
+		item("&CPU/Reset master SH2", NULL, cb_reset, GUI_RESET_MSH2, game);
+		item("&CPU/Reset slave SH2", NULL, cb_reset, GUI_RESET_SSH2, game);
+	}
+	else
+		item("&CPU/Reset &68000", NULL, cb_reset, GUI_RESET_68K, game);
+	bool cd_menu = !Genesis_Started && !_32X_Started;
+	item("&CPU/Reset &Z80", NULL, cb_reset, GUI_RESET_Z80, game | (cd_menu ? D : 0));
+	if (cd_menu)
+		item("&CPU/&Perfect SegaCD Synchro", NULL, cb_segacd_synchro, 0, T | (SegaCD_Accurate ? FL_MENU_VALUE : 0) | D);
+	else
+		menubar->mode(menubar->find_index("&CPU/Reset &Z80"), menubar->mode(menubar->find_index("&CPU/Reset &Z80")) | D);
 	item("&CPU/&Pause", "PauseKey0", cb_cmd, GUI_PAUSE, game | T | (Gui_Paused() ? FL_MENU_VALUE : 0));
 
 	item("&Sound/&Enable", NULL, cb_cmd, GUI_SOUND_ENABLE, T | (Sound_Enable ? FL_MENU_VALUE : 0) | D);
@@ -378,7 +433,22 @@ static void build_menu(void)
 		item(label, NULL, cb_rate, r, R | (Sound_Rate == r ? FL_MENU_VALUE : 0));
 	}
 	item("&Sound/&Stereo", NULL, cb_cmd, GUI_SOUND_STEREO, T | (Sound_Stereo ? FL_MENU_VALUE : 0));
-	item("&Sound/S&often Filter", NULL, cb_cmd, GUI_SOUND_SOFTEN, T | (Sound_Soften ? FL_MENU_VALUE : 0));
+	item("&Sound/S&often Filter", NULL, cb_cmd, GUI_SOUND_SOFTEN, T | (Sound_Soften ? FL_MENU_VALUE : 0) | D);
+	item("&Sound/&Volume Control...", NULL, cb_volume, 0, D);
+	item("&Sound/&Z80", NULL, cb_chip, GUI_SOUND_Z80, T | ((Z80_State & 1) ? FL_MENU_VALUE : 0));
+	item("&Sound/&YM2612", NULL, cb_chip, GUI_SOUND_YM2612, T | (YM2612_Enable ? FL_MENU_VALUE : 0));
+	item("&Sound/&PSG", NULL, cb_chip, GUI_SOUND_PSG, T | (PSG_Enable ? FL_MENU_VALUE : 0));
+	int last_chip = item("&Sound/&DAC", NULL, cb_chip, GUI_SOUND_DAC, T | (DAC_Enable ? FL_MENU_VALUE : 0));
+	if (!Genesis_Started && !_32X_Started)
+	{
+		item("&Sound/P&CM", NULL, cb_chip, GUI_SOUND_PCM, T | (PCM_Enable ? FL_MENU_VALUE : 0));
+		last_chip = item("&Sound/CDD&A", NULL, cb_chip, GUI_SOUND_CDDA, T | (CDDA_Enable ? FL_MENU_VALUE : 0));
+	}
+	if (!Genesis_Started && !SegaCD_Started)
+		last_chip = item("&Sound/P&WM", NULL, cb_chip, GUI_SOUND_PWM, T | (PWM_Enable ? FL_MENU_VALUE : 0));
+	menubar->mode(last_chip, menubar->mode(last_chip) | D);
+	item("&Sound/YM2612 High &Quality", NULL, cb_chip, GUI_SOUND_YM2612_HQ, T | (YM2612_Improv ? FL_MENU_VALUE : 0));
+	item("&Sound/DAC &High Quality", NULL, cb_chip, GUI_SOUND_DAC_HQ, T | (DAC_Improv ? FL_MENU_VALUE : 0));
 
 	// Tools > Movie (Tools_Movies of Gens.exe) and the counters over the picture
 	const int M = FL_MENU_INACTIVE;

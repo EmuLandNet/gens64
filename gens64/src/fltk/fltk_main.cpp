@@ -515,6 +515,8 @@ int main(int argc, char **argv)
 	init_core();
 	Gui_Create_Window(Gui_Window_Scale);
 	Gui_Show_Window(1, argv);	// FLTK's own options (-display, -geometry, ...) are not taken
+	if (!Gui_Batch)
+		Gui_Info(GENS_NAME, 3000, true);	// in place of "Gens Initialized" of Gens.exe
 	if (Sound_Enable && !Sound_Out_Active() && !Gui_Batch)
 		Gui_Info("No sound output", 4000, true);
 

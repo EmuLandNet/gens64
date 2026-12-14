@@ -213,6 +213,7 @@ void Save_Config_Gui(const char *Conf_File)
 	ini.load(Conf_File);
 	ini_now = &ini;
 	Options_Save_Config(ini_set);
+	Cpu_Sound_Save_Config(ini_set);
 	Hotkeys_Save(ini_set);
 
 	ini.set("General", "Rom path", Rom_Dir);

@@ -72,6 +72,23 @@ bool Gui_Copy_Config_To(const char *name);	// fltk_config.cpp: gens.cfg with the
 #define PATH_SEP "/"
 #endif
 
+// ---- fltk_cpu_sound.cpp: the CPU and Sound menus ----
+enum { GUI_RESET_68K, GUI_RESET_SUB68K, GUI_RESET_MSH2, GUI_RESET_SSH2, GUI_RESET_Z80 };
+enum { GUI_SOUND_Z80, GUI_SOUND_YM2612, GUI_SOUND_PSG, GUI_SOUND_DAC, GUI_SOUND_PCM, GUI_SOUND_PWM, GUI_SOUND_CDDA,
+	GUI_SOUND_YM2612_HQ, GUI_SOUND_DAC_HQ };
+extern const int M68K_Speed_Presets[7];
+void Gui_Change_Country(int num);	// -1 auto, 0 Japan NTSC, 1 USA, 2 Europe, 3 Japan PAL
+void Gui_Change_Country_Order(int num);
+void Gui_Set_Window_Title_Game(void);
+void Gui_M68K_Speed(int pct);
+void Gui_M68K_Speed_Custom(void);
+void Gui_M68K_Ram_2MB(void);
+void Gui_Reset_CPU(int which);		// GUI_RESET_*
+void Gui_SegaCD_Synchro(void);
+void Gui_Sound_Chip(int which);		// GUI_SOUND_*
+void Gui_Volume_Control(void);
+void Cpu_Sound_Save_Config(void (*set)(const char *section, const char *key, const char *value));
+
 // ---- fltk_files.cpp ----
 void Gui_Open_File(const char *filename);		// a ROM, movie, savestate, SRAM, BRAM, config (GensOpenFile)
 void Gui_Open_Dropped(const char *text, int len);
