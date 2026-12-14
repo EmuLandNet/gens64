@@ -1,0 +1,8 @@
+LZMA SDK 19.00 by Igor Pavlov (public domain): the C files of the 7z decoder only, for the archives of
+gens-fltk (gens64/src/hostlib/host_archives.cpp). Taken from the tag 19.00 of github.com/kornelski/7z
+(a mirror of the 7-Zip sources); unchanged. The files shared with libchdr's copy (LzmaDec.c, Alloc.c,
+CpuArch.c, Bra86.c, BraIA64.c, Delta.c) are byte for byte the same as third_party/libchdr/deps/lzma-19.00.
+
+LZMA SDK is placed in the public domain. Anyone is free to copy, modify, publish, use, compile, sell,
+or distribute the original LZMA SDK code, either in source code form or as a compiled binary, for any
+purpose, commercial or non-commercial, and by any means.

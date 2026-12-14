@@ -42,9 +42,21 @@ add_custom_command(OUTPUT ${GENS_DARK_BOXES}
           ${FLTK_DIR_SRC}/src/fl_plastic.cxx ${FLTK_DIR_SRC}/src/fl_oxy.cxx
   COMMENT "FLTK boxes of the dark theme" VERBATIM)
 
+# archives (host_archives.cpp): zip through Gens' minizip (zlib), 7z through the 7z decoder of the LZMA SDK
+# 19.00 (third_party/lzma-sdk-19.00, public domain; its LzmaDec etc. are not libchdr's: those are renamed)
+set(SDK7Z ${PROJECT_SOURCE_DIR}/third_party/lzma-sdk-19.00/C)
+add_library(gens_7z STATIC ${SDK7Z}/7zAlloc.c ${SDK7Z}/7zArcIn.c ${SDK7Z}/7zBuf.c ${SDK7Z}/7zBuf2.c ${SDK7Z}/7zCrc.c
+  ${SDK7Z}/7zCrcOpt.c ${SDK7Z}/7zDec.c ${SDK7Z}/7zFile.c ${SDK7Z}/7zStream.c ${SDK7Z}/Alloc.c ${SDK7Z}/Bcj2.c
+  ${SDK7Z}/Bra.c ${SDK7Z}/Bra86.c ${SDK7Z}/BraIA64.c ${SDK7Z}/CpuArch.c ${SDK7Z}/Delta.c ${SDK7Z}/Lzma2Dec.c
+  ${SDK7Z}/LzmaDec.c ${SDK7Z}/Ppmd7.c ${SDK7Z}/Ppmd7Dec.c ${R}/src/win32/unzip.c)
+target_include_directories(gens_7z PRIVATE ${SDK7Z} ${R}/src/core ${PROJECT_SOURCE_DIR}/third_party/zlib-1.1.3)
+target_compile_definitions(gens_7z PRIVATE _7ZIP_ST)
+target_compile_options(gens_7z PRIVATE -O2 -w)
+set(GENS_FLTK_HOSTLIB src/hostlib/host_threads.cpp src/hostlib/host_archives.cpp src/hostlib/host_no_cd_drive.cpp)
+
 set(GENS_FLTK_SOURCES src/fltk/fltk_main.cpp src/fltk/fltk_window.cpp src/fltk/fltk_host.cpp
   src/fltk/fltk_theme.cpp src/fltk/fltk_config.cpp src/fltk/fltk_sound.cpp src/fltk/fltk_hotkeys.cpp src/fltk/fltk_movie.cpp src/fltk/fltk_files.cpp src/fltk/fltk_input.cpp src/fltk/fltk_options.cpp
-  ${GENS_DARK_BOXES} ${GENS_HOSTLIB_SOURCES})
+  ${GENS_DARK_BOXES} ${GENS_FLTK_HOSTLIB})
 if(WIN32)
   add_executable(gens-fltk WIN32 ${GENS_FLTK_SOURCES})
   gens64_compile_options(gens-fltk)
@@ -55,14 +67,15 @@ if(WIN32)
   foreach(d ${dirs})
     target_compile_options(gens-fltk PRIVATE "SHELL:-iquote ${d}")
   endforeach()
-  target_link_libraries(gens-fltk PRIVATE gens_core ${GENS_IMAGE_LIBS} fltk::fltk SDL3::SDL3-static winmm dwmapi)
+  target_link_libraries(gens-fltk PRIVATE gens_core gens_7z ${GENS_IMAGE_LIBS} fltk::fltk SDL3::SDL3-static winmm dwmapi)
   target_link_options(gens-fltk PRIVATE -static -static-libgcc -static-libstdc++ -Wl,--stack,8388608)
 else()
   add_executable(gens-fltk ${GENS_FLTK_SOURCES})
   gens64_linux_options(gens-fltk)
-  target_link_libraries(gens-fltk PRIVATE gens_core gens_zlib fltk::fltk SDL3::SDL3-static Threads::Threads)
+  target_link_libraries(gens-fltk PRIVATE gens_core gens_7z gens_zlib fltk::fltk SDL3::SDL3-static Threads::Threads)
 endif()
 target_include_directories(gens-fltk PRIVATE ${R}/src/fltk ${R}/src/hostlib)
+set_source_files_properties(src/hostlib/host_archives.cpp PROPERTIES INCLUDE_DIRECTORIES "${SDK7Z};${PROJECT_SOURCE_DIR}/third_party/zlib-1.1.3" COMPILE_DEFINITIONS _7ZIP_ST)
 set_target_properties(gens-fltk PROPERTIES RUNTIME_OUTPUT_DIRECTORY ${PROJECT_BINARY_DIR})
 # FLTK's sources: C++ of today, without the force-included compatibility header of the old code
 set_source_files_properties(${GENS_DARK_BOXES} src/fltk/fltk_theme.cpp src/fltk/fltk_sound.cpp PROPERTIES COMPILE_OPTIONS "-std=gnu++17")

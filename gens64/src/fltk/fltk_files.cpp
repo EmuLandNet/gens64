@@ -1,7 +1,7 @@
 // gens64: files dropped on the window of gens-fltk (WM_DROPFILES of Gens.exe): the type is guessed as
 // GuessFileType of G_main.cpp (the signature of the file, then its extension) and the file is opened as
 // GensOpenFile does: a ROM, a movie, a savestate, SRAM, BRAM, a configuration. Lua scripts, RAM watches
-// and GYM come with those tools. Archives (zip, 7z) are not opened yet (Gui_Open_Rom neither).
+// and GYM come with those tools. Files in zip / 7z archives too (hostlib/host_archives.cpp).
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -10,6 +10,10 @@
 #include <vector>
 
 #include <FL/Fl.H>
+#include <FL/Fl_Double_Window.H>
+#include <FL/Fl_Hold_Browser.H>
+#include <FL/Fl_Button.H>
+#include <FL/Fl_Return_Button.H>
 
 #include "fltk_gui.h"
 #include "gens.h"
@@ -20,6 +24,8 @@
 #include "Mem_M68k.h"
 #include "Mem_S68k.h"
 #include "vdp_io.h"
+#include "hashlog.h"
+#include "host_archives.h"
 
 enum File_Type
 {
@@ -85,29 +91,42 @@ static File_Type guess_type(const char *filename, const char *ext)
 	return FILETYPE_UNKNOWN;
 }
 
-// GensOpenFile (G_main.cpp)
-void Gui_Open_File(const char *filename)
+// GensOpenFile (G_main.cpp): a file in an archive is unpacked first (Core_Obtain_File, the category "drop")
+void Gui_Open_File(const char *dropped)
 {
-	const char *slash = strrchr(filename, '/');
+	char logical[1024], physical[1024];
+	if (!Core_Obtain_File(dropped, logical, physical, "drop", drop_ignore, sizeof(drop_ignore) / sizeof(*drop_ignore)))
+		return;
+	const char *filename = physical;
+	const char *slash = strrchr(logical, '/');
+	const char *bar = strrchr(logical, '|');
+	if (bar > slash)
+		slash = bar;
 #ifdef _WIN32
-	const char *bslash = strrchr(filename, '\\');
+	const char *bslash = strrchr(logical, '\\');
 	if (bslash > slash)
 		slash = bslash;
 #endif
-	const char *ext = strrchr(slash ? slash : filename, '.');
+	const char *ext = strrchr(slash ? slash : logical, '.');
 	ext = ext ? ext + 1 : "";
 	for (const char *ig : drop_ignore)
 		if (same(ext, ig))
+		{
+			Core_Release_Temp_Files("drop", NULL);
 			return;
+		}
 	char text[1100];
-	const char *base = slash ? slash + 1 : filename;
-	switch (guess_type(filename, ext))
+	const char *base = slash ? slash + 1 : logical;
+	File_Type type = guess_type(filename, ext);
+	if (type == FILETYPE_MOVIE || type == FILETYPE_ROM)
+		Core_Release_Temp_Files("drop", NULL);	// they open archives themselves, by the logical name
+	switch (type)
 	{
 	case FILETYPE_MOVIE:
-		Gui_Play_Movie(filename, false);
+		Gui_Play_Movie(logical, false);
 		break;
 	case FILETYPE_ROM:
-		Gui_Open_Rom(filename);
+		Gui_Open_Rom(logical);
 		break;
 	case FILETYPE_SAVESTATE:
 		if (Game)
@@ -159,6 +178,74 @@ void Gui_Open_File(const char *filename)
 	default:
 		break;
 	}
+	Core_Release_Temp_Files("drop", NULL);
+}
+
+// ArchiveFileChooser of Gens.exe: which file of an archive to open
+static void cb_choose(Fl_Widget *w, void *v)
+{
+	int *result = (int *) v;
+	Fl_Window *win = w->window();
+	if (!strcmp(w->label() ? w->label() : "", "Cancel"))
+		*result = -1;
+	else if (Fl_Hold_Browser *b = (Fl_Hold_Browser *) win->user_data())
+	{
+		*result = b->value() - 1;
+		if (*result < 0)
+			return;	// nothing chosen yet
+	}
+	win->hide();
+}
+
+static void cb_choose_list(Fl_Widget *w, void *v)
+{
+	if (Fl::event_clicks())	// a double click: open
+	{
+		Fl::event_clicks(0);
+		*(int *) v = ((Fl_Hold_Browser *) w)->value() - 1;
+		if (*(int *) v >= 0)
+			w->window()->hide();
+	}
+}
+
+static void cb_choose_close(Fl_Widget *w, void *) { w->hide(); }
+
+static int choose_in_archive(const char *type, const std::vector<std::string> &names)
+{
+	if (Gens64_Batch())
+		return 0;
+	int result = -1;
+	char title[64];
+	snprintf(title, sizeof(title), "Choose File in %s Archive", type);
+	Fl_Double_Window *win = new Fl_Double_Window(480, 360);
+	win->copy_label(title);
+	Fl_Hold_Browser *list = new Fl_Hold_Browser(10, 10, 460, 300);
+	for (const std::string &n : names)
+		list->add(n.c_str());
+	list->value(1);
+	list->callback(cb_choose_list, &result);
+	list->when(FL_WHEN_CHANGED | FL_WHEN_NOT_CHANGED);
+	win->user_data(list);
+	Fl_Return_Button *ok = new Fl_Return_Button(290, 320, 85, 28, "OK");
+	ok->callback(cb_choose, &result);
+	Fl_Button *cancel = new Fl_Button(385, 320, 85, 28, "Cancel");
+	cancel->callback(cb_choose, &result);
+	win->resizable(list);
+	win->end();
+	win->callback(cb_choose_close);
+	win->set_modal();
+	win->show();
+	Theme_Window_Shown(win);
+	Sound_Out_Clear();
+	while (win->shown())
+		Fl::wait();
+	delete win;
+	return result;
+}
+
+void Gui_Init_Archives(void)
+{
+	Host_Archive_Choose = choose_in_archive;
 }
 
 // the text of FL_PASTE after a drop: one file a line, as URIs ("file:///home/a%20b.gen", X11) or paths

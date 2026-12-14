@@ -69,7 +69,7 @@ int Gui_Open_Rom(const char *name)
 		Fl_Native_File_Chooser fc;
 		fc.title("Open ROM");
 		fc.type(Fl_Native_File_Chooser::BROWSE_FILE);
-		fc.filter("Genesis / 32X / Sega CD\t*.{bin,smd,gen,md,32x,iso,cue,chd,raw}\nAll files\t*");
+		fc.filter("Genesis / 32X / Sega CD\t*.{bin,smd,gen,md,32x,iso,cue,chd,raw,zip,7z}\nAll files\t*");
 		if (Rom_Dir[0])
 			fc.directory(Rom_Dir);
 		if (fc.show() != 0)
@@ -511,6 +511,7 @@ int main(int argc, char **argv)
 	Gui_Batch = arg_flag(argc, argv, "-batch");
 
 	Input_Init();
+	Gui_Init_Archives();
 	init_core();
 	Gui_Create_Window(Gui_Window_Scale);
 	Gui_Show_Window(1, argv);	// FLTK's own options (-display, -geometry, ...) are not taken

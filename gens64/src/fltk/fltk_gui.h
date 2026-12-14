@@ -74,7 +74,8 @@ bool Gui_Copy_Config_To(const char *name);	// fltk_config.cpp: gens.cfg with the
 
 // ---- fltk_files.cpp ----
 void Gui_Open_File(const char *filename);		// a ROM, movie, savestate, SRAM, BRAM, config (GensOpenFile)
-void Gui_Open_Dropped(const char *text, int len);	// the text of a drop: URIs or paths, one a line
+void Gui_Open_Dropped(const char *text, int len);
+void Gui_Init_Archives(void);			// the chooser of a file in an archive	// the text of a drop: URIs or paths, one a line
 bool Gui_Load_Config(const char *filename);
 void Gui_Unix_Path(char *p, bool dir);		// fltk_main.cpp: a path of gens.cfg for this system		// fltk_config.cpp: Load_Config_Core + Load_Config_Gui
 

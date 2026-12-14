@@ -2,6 +2,7 @@
 // messages over it, the keyboard as the controllers. Stage 1 of the interface (docs/architecture.md):
 // the picture is scaled in software (nearest pixel); the OpenGL output and the filters come later.
 #include <stdio.h>
+#include <ctype.h>
 #include <string>
 #include <string.h>
 #include <vector>
@@ -259,6 +260,49 @@ static int item(const char *label, const char *hotkey, Fl_Callback *cb, intptr_t
 	return menubar->add(label, hotkey ? Hotkeys_Shortcut(hotkey) : 0, cb, (void *) data, flags);
 }
 
+// the name of a file of a history in the menu: without the folders; a file in an archive
+// ("games/Sonic.zip|Sonic.gen") is shown by the archive's name, with the file's name after it only when it
+// is not the same name ("Pack.7z > Sonic.gen"); long names are cut in the middle, the end kept
+static std::string base_name(const std::string &p)
+{
+	size_t s = p.find_last_of("/\\");
+	return s == std::string::npos ? p : p.substr(s + 1);
+}
+
+static std::string stem(const std::string &n)
+{
+	size_t d = n.find_last_of('.');
+	std::string s = d == std::string::npos ? n : n.substr(0, d);
+	for (char &c : s)
+		c = (char) tolower((unsigned char) c);
+	return s;
+}
+
+static std::string history_label(const char *path)
+{
+	const size_t MAX = 56;
+	std::string p = path, text;
+	size_t bar = p.find('|');
+	if (bar == std::string::npos)
+		text = base_name(p);
+	else
+	{
+		std::string arc = base_name(p.substr(0, bar)), inner = base_name(p.substr(p.find_last_of('|') + 1));
+		text = stem(arc) == stem(inner) ? arc : arc + " \xE2\x80\xBA " + inner;
+	}
+	if (text.size() > MAX)
+	{
+		size_t head = MAX * 2 / 3, tail = MAX - head - 1;
+		while (head > 0 && (text[head] & 0xC0) == 0x80)	// not inside a character of UTF-8
+			head--;
+		size_t from = text.size() - tail;
+		while (from < text.size() && (text[from] & 0xC0) == 0x80)
+			from++;
+		text = text.substr(0, head) + "\xE2\x80\xA6" + text.substr(from);
+	}
+	return text;
+}
+
 // a label for Fl_Menu_::add: '/', '\\' and a leading '_' are escaped with '\\'; '&' (the underlined
 // key of a label) is doubled
 static void menu_label(char *dst, const char *path, const char *text)
@@ -284,19 +328,14 @@ static void build_menu(void)
 	menubar->clear();
 
 	item("&File/&Open ROM...", "OpenROMKey", cb_cmd, GUI_OPEN_ROM);
-	// the ROM history: the file names (as Gens.exe); archives ("file.zip|name") cannot be opened yet
+	// the ROM history: short names (history_label)
 	int n = 0, last = -1;
 	for (int i = 0; i < MAX_RECENT_ROMS; i++)
 	{
 		if (!Recent_Rom[i][0])
 			continue;
-		const char *name = Recent_Rom[i];
-		const char *base = name;
-		for (const char *p = name; *p; p++)
-			if (*p == '/' || *p == '\\')
-				base = p + 1;
-		menu_label(label, "&File/ROM &History/", base);
-		last = item(label, i == 0 ? "OpenMostRecentROM" : NULL, cb_recent, i, strchr(name, '|') ? I : 0);
+		menu_label(label, "&File/ROM &History/", history_label(Recent_Rom[i]).c_str());
+		last = item(label, i == 0 ? "OpenMostRecentROM" : NULL, cb_recent, i);
 		n++;
 	}
 	if (n)
@@ -350,11 +389,7 @@ static void build_menu(void)
 	{
 		if (!Recent_Movie[i][0])
 			break;
-		const char *base = Recent_Movie[i];
-		for (const char *p = Recent_Movie[i]; *p; p++)
-			if (*p == '/' || *p == '\\')
-				base = p + 1;
-		menu_label(label, "&Tools/&Movie/&Movie History/", base);
+		menu_label(label, "&Tools/&Movie/&Movie History/", history_label(Recent_Movie[i]).c_str());
 		last = item(label, i == 0 ? "OpenMostRecentMovie" : NULL, cb_recent_movie, i);
 		n++;
 	}
