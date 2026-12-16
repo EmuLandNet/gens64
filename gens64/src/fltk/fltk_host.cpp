@@ -177,5 +177,6 @@ extern "C" void Core_Ram_Search_Reset(void) { Ram_Tools_Reset(); }
 void Draw_Sprite_Boxes(void);	// win32/sprite_boxing.cpp (portable)
 extern "C" void Core_Draw_Sprite_Boxes(void) { Draw_Sprite_Boxes(); }
 extern "C" void Core_GYM_Write(char v0, char v1, char v2) {}
-extern "C" void Core_Trace_Access(int what) {}
-extern "C" void Core_Trace_Exec(int cd) {}
+// the debuggers (fltk_debugger.cpp): every instruction and access of the 68000 comes here
+extern "C" void Core_Trace_Access(int what) { if (Debugger_M68k_Active) Debugger_Trace_Access(what); }
+extern "C" void Core_Trace_Exec(int cd) { if (!cd && Debugger_M68k_Active) Debugger_Trace_Exec(); }

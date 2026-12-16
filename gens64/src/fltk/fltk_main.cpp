@@ -93,6 +93,7 @@ int Gui_Open_Rom(const char *name)
 	Gui_Redraw_Screen();
 	if (loaded > 0)
 		Ram_Tools_Rom_Loaded();
+		Debugger_New_Game();
 	return loaded;
 }
 
@@ -299,6 +300,8 @@ void Gui_Open_Recent_Rom(int n)
 	Gui_Open_Rom(name);
 }
 
+bool Gui_Running(void) { return running; }
+
 void Gui_Command(int command)
 {
 	if (command == GUI_OPEN_RECENT_MOVIE)
@@ -350,6 +353,8 @@ void Gui_Command(int command)
 	case GUI_RAM_DUMP: Gui_Ram_Dump(); break;
 	case GUI_VDP_RAM: Gui_Vdp_Ram(); break;
 	case GUI_VDP_SPRITES: Gui_Vdp_Sprites(); break;
+	case GUI_M68K_DEBUG: Gui_M68k_Debug(); break;
+	case GUI_Z80_DEBUG: Gui_Z80_Debug(); break;
 	case GUI_HARD_RESET: Gui_Hard_Reset(); break;
 	case GUI_PAUSE: toggle_pause(); break;
 	case GUI_TOGGLE_FAST_FORWARD: fast_forward_toggle = !fast_forward_toggle; break;

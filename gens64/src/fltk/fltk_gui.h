@@ -110,7 +110,7 @@ enum { GUI_FULL_SCREEN = 200, GUI_VSYNC, GUI_INTEGER_SCALE, GUI_ASPECT, GUI_SPRI
 	GUI_SHADERS, GUI_SHADER_PREV, GUI_SHADER_NEXT, GUI_GRAPHICS_LAST = GUI_SHADER_NEXT };
 enum { GUI_PINK_BG = 300, GUI_SPRITE_BOXING, GUI_RIPPING_RESET };
 enum { GUI_LAYER_FIRST = 400, GUI_LATENCY_FIRST = 450 };
-enum { GUI_RAM_SEARCH = 500, GUI_RAM_WATCH, GUI_RAM_DUMP, GUI_VDP_RAM, GUI_VDP_SPRITES };	// + the layer (Gui_Layer_Toggle), + the frames
+enum { GUI_RAM_SEARCH = 500, GUI_RAM_WATCH, GUI_RAM_DUMP, GUI_VDP_RAM, GUI_VDP_SPRITES, GUI_M68K_DEBUG, GUI_Z80_DEBUG };	// + the layer (Gui_Layer_Toggle), + the frames
 void Gui_Graphics_Command(int command);
 void Gui_Ripping_Command(int command);
 void Gui_Set_Frame_Skip(int f);
@@ -140,6 +140,15 @@ void Gui_Ram_Dump(void);
 void Gui_Vdp_Ram(void);
 void Gui_Vdp_Sprites(void);
 void Viewers_Frame(void);
+// ---- fltk_debugger.cpp: the 68000 and Z80 debuggers (Gens r57shell mod) ----
+void Gui_M68k_Debug(void);
+void Gui_Z80_Debug(void);
+extern bool Debugger_M68k_Active;		// the 68000 window was opened (the hooks go to it)
+void Debugger_Trace_Exec(void);			// Core_Trace_Exec of the 68000
+void Debugger_Trace_Access(int what);		// Core_Trace_Access
+void Debugger_New_Game(void);
+void Gui_Debugger_Stopped(bool stopped);	// at a breakpoint: the menu and keys of the main window off (fltk_window.cpp)
+bool Gui_Running(void);				// not quitting (fltk_main.cpp)
 void Ram_Tools_Save_Config(void (*set)(const char *section, const char *key, const char *value));
 
 // ---- fltk_shaders.cpp: the slang shaders (librashader) ----

@@ -390,7 +390,9 @@ static void build_menu(void)
 	item("&Tools/RAM &Watch", "RamWatchKey", cb_cmd, GUI_RAM_WATCH);
 	item("&Tools/RAM &Dump", NULL, cb_cmd, GUI_RAM_DUMP, game);
 	item("&Tools/&VDP RAM", NULL, cb_cmd, GUI_VDP_RAM, game);
-	item("&Tools/VDP S&prites", NULL, cb_cmd, GUI_VDP_SPRITES, game | D);
+	item("&Tools/VDP S&prites", NULL, cb_cmd, GUI_VDP_SPRITES, game);
+	item("&Tools/M&68k Debug", NULL, cb_cmd, GUI_M68K_DEBUG, game);
+	item("&Tools/&z80 Debug", NULL, cb_cmd, GUI_Z80_DEBUG, game | D);
 	item("&Tools/&Frame Counter", "ShowFrameCounterKey", cb_cmd, GUI_SHOW_FRAME_COUNTER, T | (FrameCounterEnabled ? FL_MENU_VALUE : 0));
 	item("&Tools/&Lag Counter", "ShowLagCounterKey", cb_cmd, GUI_SHOW_LAG_COUNTER, T | (LagCounterEnabled ? FL_MENU_VALUE : 0));
 	item("&Tools/Counters in &Frames", "ToggleCounterTimeUnitKey", cb_cmd, GUI_TOGGLE_TIME_UNIT, T | (FrameCounterFrames ? FL_MENU_VALUE : 0));
@@ -434,6 +436,16 @@ static void build_menu(void)
 	item("&Help/&About", NULL, cb_about, 0);
 }
 
+void Gui_Debugger_Stopped(bool stopped)
+{
+	if (!menubar)
+		return;
+	if (stopped)
+		menubar->deactivate();
+	else
+		menubar->activate();
+}
+
 void Gui_Update_Menu(void)
 {
 	if (!menubar)
@@ -475,6 +487,9 @@ public:
 		// the window takes the keyboard focus itself (the keys of the controllers are read through
 		// Fl::event_key, which keeps their state); the keys go on to the menu as shortcuts
 		if (e == FL_FOCUS || e == FL_UNFOCUS)
+			return 1;
+		// stopped at a debugger breakpoint (in the middle of an instruction): no commands
+		if (Debugger_Stopped && (e == FL_KEYDOWN || e == FL_SHORTCUT || e == FL_DND_RELEASE || e == FL_PASTE))
 			return 1;
 		if (e == FL_KEYDOWN || e == FL_KEYUP)
 			return Hotkeys_Handle(e);	// the rest goes on to the menu as shortcuts
