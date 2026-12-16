@@ -1211,6 +1211,7 @@ void Ram_Tools_Frame(void)	// Core_Ram_Search_Update: a frame, a state loaded
 			sw_table->redraw();
 	}
 	watch_frame();
+	Viewers_Frame();
 }
 
 void Ram_Tools_Reset(void)	// Core_Ram_Search_Reset: a game started or closed

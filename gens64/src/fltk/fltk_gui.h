@@ -110,7 +110,7 @@ enum { GUI_FULL_SCREEN = 200, GUI_VSYNC, GUI_INTEGER_SCALE, GUI_ASPECT, GUI_SPRI
 	GUI_SHADERS, GUI_SHADER_PREV, GUI_SHADER_NEXT, GUI_GRAPHICS_LAST = GUI_SHADER_NEXT };
 enum { GUI_PINK_BG = 300, GUI_SPRITE_BOXING, GUI_RIPPING_RESET };
 enum { GUI_LAYER_FIRST = 400, GUI_LATENCY_FIRST = 450 };
-enum { GUI_RAM_SEARCH = 500, GUI_RAM_WATCH };	// + the layer (Gui_Layer_Toggle), + the frames
+enum { GUI_RAM_SEARCH = 500, GUI_RAM_WATCH, GUI_RAM_DUMP, GUI_VDP_RAM, GUI_VDP_SPRITES };	// + the layer (Gui_Layer_Toggle), + the frames
 void Gui_Graphics_Command(int command);
 void Gui_Ripping_Command(int command);
 void Gui_Set_Frame_Skip(int f);
@@ -135,6 +135,11 @@ void Ram_Tools_Reset(void);
 void Ram_Tools_Rom_Loaded(void);
 bool Ram_Tools_Ask_Save(void);
 void Ram_Tools_Load_Config(void);
+// ---- fltk_viewers.cpp: RAM Dump, VDP RAM, VDP Sprites (Gens r57shell mod) ----
+void Gui_Ram_Dump(void);
+void Gui_Vdp_Ram(void);
+void Gui_Vdp_Sprites(void);
+void Viewers_Frame(void);
 void Ram_Tools_Save_Config(void (*set)(const char *section, const char *key, const char *value));
 
 // ---- fltk_shaders.cpp: the slang shaders (librashader) ----

@@ -387,7 +387,10 @@ static void build_menu(void)
 	menubar->mode(menubar->find_index("&Tools/&Movie/&Tracks"), FL_SUBMENU | movie | D);
 	item("&Tools/&Movie/&Stop Movie", "StopMovieKey", cb_cmd, GUI_STOP_MOVIE, file);
 	item("&Tools/RAM &Search", "RamSearchKey", cb_cmd, GUI_RAM_SEARCH, game);
-	item("&Tools/RAM &Watch", "RamWatchKey", cb_cmd, GUI_RAM_WATCH, D);
+	item("&Tools/RAM &Watch", "RamWatchKey", cb_cmd, GUI_RAM_WATCH);
+	item("&Tools/RAM &Dump", NULL, cb_cmd, GUI_RAM_DUMP, game);
+	item("&Tools/&VDP RAM", NULL, cb_cmd, GUI_VDP_RAM, game);
+	item("&Tools/VDP S&prites", NULL, cb_cmd, GUI_VDP_SPRITES, game | D);
 	item("&Tools/&Frame Counter", "ShowFrameCounterKey", cb_cmd, GUI_SHOW_FRAME_COUNTER, T | (FrameCounterEnabled ? FL_MENU_VALUE : 0));
 	item("&Tools/&Lag Counter", "ShowLagCounterKey", cb_cmd, GUI_SHOW_LAG_COUNTER, T | (LagCounterEnabled ? FL_MENU_VALUE : 0));
 	item("&Tools/Counters in &Frames", "ToggleCounterTimeUnitKey", cb_cmd, GUI_TOGGLE_TIME_UNIT, T | (FrameCounterFrames ? FL_MENU_VALUE : 0));

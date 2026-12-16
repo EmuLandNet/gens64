@@ -60,7 +60,7 @@ target_compile_options(gens_7z PRIVATE -O2 -w)
 set(GENS_FLTK_HOSTLIB src/hostlib/host_threads.cpp src/hostlib/host_archives.cpp src/hostlib/host_no_cd_drive.cpp)
 
 set(GENS_FLTK_SOURCES src/fltk/fltk_main.cpp src/fltk/fltk_window.cpp src/fltk/fltk_host.cpp
-  src/fltk/fltk_theme.cpp src/fltk/fltk_config.cpp src/fltk/fltk_sound.cpp src/fltk/fltk_hotkeys.cpp src/fltk/fltk_movie.cpp src/fltk/fltk_files.cpp src/fltk/fltk_input.cpp src/fltk/fltk_options.cpp src/fltk/fltk_cpu_sound.cpp src/fltk/fltk_video.cpp src/fltk/fltk_graphics.cpp src/fltk/fltk_shaders.cpp src/fltk/ram_search_engine.cpp src/fltk/fltk_ram_tools.cpp src/win32/sprite_boxing.cpp
+  src/fltk/fltk_theme.cpp src/fltk/fltk_config.cpp src/fltk/fltk_sound.cpp src/fltk/fltk_hotkeys.cpp src/fltk/fltk_movie.cpp src/fltk/fltk_files.cpp src/fltk/fltk_input.cpp src/fltk/fltk_options.cpp src/fltk/fltk_cpu_sound.cpp src/fltk/fltk_video.cpp src/fltk/fltk_graphics.cpp src/fltk/fltk_shaders.cpp src/fltk/ram_search_engine.cpp src/fltk/fltk_ram_tools.cpp src/fltk/fltk_viewers.cpp src/win32/sprite_boxing.cpp
   ${GENS_DARK_BOXES} ${GENS_FLTK_HOSTLIB})
 if(WIN32)
   add_executable(gens-fltk WIN32 ${GENS_FLTK_SOURCES})

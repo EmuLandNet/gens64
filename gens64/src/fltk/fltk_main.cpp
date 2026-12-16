@@ -347,6 +347,9 @@ void Gui_Command(int command)
 		break;
 	case GUI_RAM_SEARCH: Gui_Ram_Search(); break;
 	case GUI_RAM_WATCH: Gui_Ram_Watch(); break;
+	case GUI_RAM_DUMP: Gui_Ram_Dump(); break;
+	case GUI_VDP_RAM: Gui_Vdp_Ram(); break;
+	case GUI_VDP_SPRITES: Gui_Vdp_Sprites(); break;
 	case GUI_HARD_RESET: Gui_Hard_Reset(); break;
 	case GUI_PAUSE: toggle_pause(); break;
 	case GUI_TOGGLE_FAST_FORWARD: fast_forward_toggle = !fast_forward_toggle; break;
