@@ -93,6 +93,8 @@ static Hotkey hotkeys[] =
 	{ "StretchKey", "Integer Scaling On/Off", HK_SHIFT, 0x71, cmd, GUI_INTEGER_SCALE },		// Shift+F2
 	{ "VSyncKey", "VSync On/Off", HK_SHIFT, 0x72, cmd, GUI_VSYNC },				// Shift+F3
 	{ "MotionBlurKey", "Fast Blur On/Off", HK_SHIFT, 0x78, cmd, GUI_FAST_BLUR },			// Shift+F9
+	{ "RamSearchKey", "Ram Search", HK_NONE, 0, cmd, GUI_RAM_SEARCH },
+	{ "RamWatchKey", "Ram Watch", HK_NONE, 0, cmd, GUI_RAM_WATCH },
 	{ "PrevRenderKey", "Previous Shader Preset", HK_NONE, 0x78, cmd, GUI_SHADER_PREV },		// F9
 	{ "NextRenderKey", "Next Shader Preset", HK_NONE, 0x79, cmd, GUI_SHADER_NEXT },		// F10
 	{ "ShowFPSKey", "Show Framerate On/Off", HK_SHIFT, 0x79, cmd, GUI_SHOW_FPS },			// Shift+F10

@@ -91,6 +91,7 @@ void Load_Config_Gui(const char *Conf_File)
 	Options_Load_Config();
 	Graphics_Load_Config();
 	Shaders_Load_Config();
+	Ram_Tools_Load_Config();
 }
 
 // ---------------------------------------------------------------------------------------------------
@@ -220,6 +221,7 @@ void Save_Config_Gui(const char *Conf_File)
 	Cpu_Sound_Save_Config(ini_set);
 	Graphics_Save_Config(ini_set);
 	Shaders_Save_Config(ini_set);
+	Ram_Tools_Save_Config(ini_set);
 	Hotkeys_Save(ini_set);
 
 	ini.set("General", "Rom path", Rom_Dir);

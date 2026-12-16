@@ -41,7 +41,8 @@
 // [Options] of Gens.exe shown by gens-fltk (G_main.cpp: the same defaults)
 int Fast_Blur = 0, Show_FPS = 0, FPS_Style = 0, Show_Message = 1, Message_Style = 0x10, Show_LED = 1, Auto_Pause = 0;
 // paths of tools gens-fltk does not have yet: read and written back as they are
-static char Dump_Dir[1024], Dump_GYM_Dir[1024], Watch_Dir[1024], Lua_Path[1024];
+static char Dump_Dir[1024], Dump_GYM_Dir[1024], Lua_Path[1024];
+char Watch_Dir[1024];	// also RAM Watch (fltk_ram_tools.cpp)
 char ScrShot_Dir[1024];	// fltk_graphics.cpp: screenshots
 static bool paths_changed = false;	// the directories / BIOS dialogs were confirmed: their keys are written
 

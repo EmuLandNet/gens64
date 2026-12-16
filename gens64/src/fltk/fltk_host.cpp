@@ -172,8 +172,8 @@ extern "C" void Core_Lua_Restart_All(void) {}
 extern "C" void Core_Lua_Enable_Stop(int enable) {}
 extern "C" void Core_Lua_Save_State(int stateNumber, const char *Name) {}
 extern "C" void Core_Lua_Load_State(int stateNumber, const char *Name) {}
-extern "C" void Core_Ram_Search_Update(void) {}
-extern "C" void Core_Ram_Search_Reset(void) {}
+extern "C" void Core_Ram_Search_Update(void) { Ram_Tools_Frame(); }
+extern "C" void Core_Ram_Search_Reset(void) { Ram_Tools_Reset(); }
 void Draw_Sprite_Boxes(void);	// win32/sprite_boxing.cpp (portable)
 extern "C" void Core_Draw_Sprite_Boxes(void) { Draw_Sprite_Boxes(); }
 extern "C" void Core_GYM_Write(char v0, char v1, char v2) {}

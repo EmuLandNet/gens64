@@ -169,8 +169,11 @@ void Gui_Open_File(const char *dropped)
 				Core_Info(text);
 			}
 		break;
+	case FILETYPE_WATCH:	// as Gens.exe: the list replaced, the RAM Watch window shown
+		if (Ram_Watch_Load_File(true, filename))
+			Gui_Ram_Watch();
+		break;
 	case FILETYPE_SCRIPT:
-	case FILETYPE_WATCH:
 	case FILETYPE_GYM:
 		snprintf(text, sizeof(text), "%s: not supported by gens-fltk yet", base);
 		Core_Info(text);

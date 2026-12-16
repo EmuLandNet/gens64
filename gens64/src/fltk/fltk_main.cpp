@@ -91,6 +91,8 @@ int Gui_Open_Rom(const char *name)
 	Paused = 0;
 	Gui_Update_Menu();
 	Gui_Redraw_Screen();
+	if (loaded > 0)
+		Ram_Tools_Rom_Loaded();
 	return loaded;
 }
 
@@ -339,7 +341,12 @@ void Gui_Command(int command)
 			Recent_Rom[i][0] = 0;
 		Gui_Update_Menu();
 		break;
-	case GUI_QUIT: running = false; break;
+	case GUI_QUIT:
+		if (Ram_Tools_Ask_Save())	// the watches changed: save them? (Cancel: no quitting)
+			running = false;
+		break;
+	case GUI_RAM_SEARCH: Gui_Ram_Search(); break;
+	case GUI_RAM_WATCH: Gui_Ram_Watch(); break;
 	case GUI_HARD_RESET: Gui_Hard_Reset(); break;
 	case GUI_PAUSE: toggle_pause(); break;
 	case GUI_TOGGLE_FAST_FORWARD: fast_forward_toggle = !fast_forward_toggle; break;

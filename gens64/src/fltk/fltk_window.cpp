@@ -4,6 +4,7 @@
 #include <stdio.h>
 #include <ctype.h>
 #include <string>
+#include <algorithm>
 #include <string.h>
 #include <vector>
 
@@ -385,6 +386,8 @@ static void build_menu(void)
 		T | ((track & 4) ? FL_MENU_VALUE : 0) | (MainMovie.TriplePlayerHack ? 0 : M));
 	menubar->mode(menubar->find_index("&Tools/&Movie/&Tracks"), FL_SUBMENU | movie | D);
 	item("&Tools/&Movie/&Stop Movie", "StopMovieKey", cb_cmd, GUI_STOP_MOVIE, file);
+	item("&Tools/RAM &Search", "RamSearchKey", cb_cmd, GUI_RAM_SEARCH, game);
+	item("&Tools/RAM &Watch", "RamWatchKey", cb_cmd, GUI_RAM_WATCH, D);
 	item("&Tools/&Frame Counter", "ShowFrameCounterKey", cb_cmd, GUI_SHOW_FRAME_COUNTER, T | (FrameCounterEnabled ? FL_MENU_VALUE : 0));
 	item("&Tools/&Lag Counter", "ShowLagCounterKey", cb_cmd, GUI_SHOW_LAG_COUNTER, T | (LagCounterEnabled ? FL_MENU_VALUE : 0));
 	item("&Tools/Counters in &Frames", "ToggleCounterTimeUnitKey", cb_cmd, GUI_TOGGLE_TIME_UNIT, T | (FrameCounterFrames ? FL_MENU_VALUE : 0));
@@ -496,6 +499,61 @@ public:
 };
 
 static void window_close(Fl_Widget *, void *) { Gui_Command(GUI_QUIT); }
+
+// a tool window opened the first time: beside the main window, to its right if the screen has room,
+// else to its left (as RamSearchProc / RamWatchProc of Gens.exe); a window placed there before moves
+// the next one further out, or below the main window when the screen ends
+void Gui_Place_Tool_Window(Fl_Window *w)
+{
+	static std::vector<Fl_Window *> placed;
+	if (!main_win)
+		return;
+	int sx, sy, sw, sh;
+	Fl::screen_work_area(sx, sy, sw, sh, main_win->x(), main_win->y());
+	auto free_at = [&](int x, int y) -> bool {
+		if (x < sx || x + w->w() > sx + sw || y < sy)
+			return false;
+		if (x < main_win->x() + main_win->w() && main_win->x() < x + w->w() && y < main_win->y() + main_win->h()
+			&& main_win->y() < y + w->h())
+			return false;
+		for (Fl_Window *o : placed)
+			if (o != w && o->shown() && x < o->x() + o->w() && o->x() < x + w->w() && y < o->y() + o->h() && o->y() < y + w->h())
+				return false;
+		return true;
+	};
+	int y = main_win->y();
+	std::vector<std::pair<int, int>> tries;
+	tries.push_back(std::make_pair(main_win->x() + main_win->w() + 12, y));
+	for (Fl_Window *o : placed)
+		if (o->shown())
+		{
+			tries.push_back(std::make_pair(o->x() + o->w() + 12, o->y()));
+			tries.push_back(std::make_pair(o->x() - w->w() - 12, o->y()));
+		}
+	tries.push_back(std::make_pair(main_win->x() - w->w() - 12, y));
+	tries.push_back(std::make_pair(main_win->x(), main_win->y() + main_win->h() + 40));
+	int x = tries[0].first;
+	bool found = false;
+	for (auto &t : tries)
+		if (free_at(t.first, t.second))
+		{
+			x = t.first;
+			y = t.second;
+			found = true;
+			break;
+		}
+	if (!found)	// no free room: over the others, a little lower each time
+	{
+		x = x > sx + sw - w->w() ? sx + sw - w->w() : x;
+		x = x < sx ? sx : x;
+		y = main_win->y() + 40 * (int) placed.size();
+	}
+	if (y + w->h() > sy + sh)
+		y = sy + sh - w->h() > sy ? sy + sh - w->h() : sy;
+	w->position(x, y);
+	if (std::find(placed.begin(), placed.end(), w) == placed.end())
+		placed.push_back(w);
+}
 
 void Gui_Create_Window(int scale)
 {

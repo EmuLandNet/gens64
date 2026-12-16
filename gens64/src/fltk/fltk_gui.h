@@ -109,7 +109,8 @@ enum { GUI_FULL_SCREEN = 200, GUI_VSYNC, GUI_INTEGER_SCALE, GUI_ASPECT, GUI_SPRI
 	GUI_FRAMESKIP_AUTO, GUI_FRAMESKIP_DEC, GUI_FRAMESKIP_INC, GUI_SCREENSHOT, GUI_SCREENSHOT_CLIPBOARD,
 	GUI_SHADERS, GUI_SHADER_PREV, GUI_SHADER_NEXT, GUI_GRAPHICS_LAST = GUI_SHADER_NEXT };
 enum { GUI_PINK_BG = 300, GUI_SPRITE_BOXING, GUI_RIPPING_RESET };
-enum { GUI_LAYER_FIRST = 400, GUI_LATENCY_FIRST = 450 };	// + the layer (Gui_Layer_Toggle), + the frames
+enum { GUI_LAYER_FIRST = 400, GUI_LATENCY_FIRST = 450 };
+enum { GUI_RAM_SEARCH = 500, GUI_RAM_WATCH };	// + the layer (Gui_Layer_Toggle), + the frames
 void Gui_Graphics_Command(int command);
 void Gui_Ripping_Command(int command);
 void Gui_Set_Frame_Skip(int f);
@@ -123,6 +124,18 @@ void Gui_Color_Adjust(void);
 void Gui_Screenshot(bool clipboard);
 void Graphics_Load_Config(void);
 void Graphics_Save_Config(void (*set)(const char *section, const char *key, const char *value));
+
+// ---- fltk_ram_tools.cpp: RAM Search, RAM Watch ----
+void Gui_Place_Tool_Window(Fl_Window *w);	// beside the main window (fltk_window.cpp)
+void Gui_Ram_Search(void);
+void Gui_Ram_Watch(void);
+bool Ram_Watch_Load_File(bool clear, const char *name);
+void Ram_Tools_Frame(void);
+void Ram_Tools_Reset(void);
+void Ram_Tools_Rom_Loaded(void);
+bool Ram_Tools_Ask_Save(void);
+void Ram_Tools_Load_Config(void);
+void Ram_Tools_Save_Config(void (*set)(const char *section, const char *key, const char *value));
 
 // ---- fltk_shaders.cpp: the slang shaders (librashader) ----
 extern char Shader_Dir[1024];		// [FLTK] Shaders path; empty: "shaders" beside the program
