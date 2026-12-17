@@ -712,6 +712,10 @@ int Gl_Screen::handle(int e)
 	// the keys go to the main window (hotkeys, controllers), as from the widget of the processor
 	if (e == FL_KEYDOWN || e == FL_KEYUP || e == FL_SHORTCUT || e == FL_FOCUS || e == FL_UNFOCUS)
 		return 0;
+	// files dropped: the OpenGL picture is a window of its own, where X11 delivers the drop (FLTK sends
+	// FL_DND_RELEASE and FL_PASTE to the widget under the mouse): to the main window, which opens them
+	if ((e >= FL_DND_ENTER && e <= FL_DND_RELEASE) || e == FL_PASTE)
+		return video_parent ? video_parent->handle(e) : 0;
 	int r = screen_handle(e);
 	return r ? r : Fl_Gl_Window::handle(e);
 }
