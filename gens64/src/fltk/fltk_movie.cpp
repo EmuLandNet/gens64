@@ -792,8 +792,12 @@ void Gui_Open_Recent_Movie(int n)
 // ---------------------------------------------------------------------------------------------------
 // over the picture (DrawInformationOnTheScreen): X, Y, W, H the picture on the screen, k its scale
 
+static bool boxes_pass;	// Gui_Draw_Movie_Overlay: the black boxes first, then the texts over them
+
 static void draw_text(const char *text, double x, double y, double k, Fl_Color c, int X, int Y)
 {
+	if (boxes_pass)
+		return;
 	fl_color(FL_BLACK);
 	int tx = X + (int) (x * k), ty = Y + (int) (y * k);
 	for (int dx = -1; dx <= 1; dx++)
@@ -805,9 +809,12 @@ static void draw_text(const char *text, double x, double y, double k, Fl_Color c
 }
 
 // the black under the counters and the input (Gens.exe drew them as 6x7 / 4x7 cells, black around the
-// glyphs): x, y, w, h in the picture's own pixels; at least as wide as the text drawn
-static void black_box(int X, int Y, double x, double y, double w, double h, double sx, double sy, const char *text)
+// glyphs): x in the picture's own pixels, y as for draw_text; the height of the font's line (the text
+// drawn there), at least w pixels of the picture wide and as wide as the text
+static void black_box(int X, int Y, double x, double y, double w, double sx, double sy, const char *text)
 {
+	if (!boxes_pass)
+		return;
 	int bw = (int) (w * sx + 0.5);
 	if (text)
 	{
@@ -815,8 +822,8 @@ static void black_box(int X, int Y, double x, double y, double w, double h, doub
 		if (tw > bw)
 			bw = tw;
 	}
-	// one screen pixel more on the left and below: the outline of the text
-	fl_rectf(X + (int) (x * sx) - 1, Y + (int) (y * sy), bw + 1, (int) (h * sy + 0.5) + 1, FL_BLACK);
+	// one screen pixel more around: the outline of the text
+	fl_rectf(X + (int) (x * sx) - 1, Y + (int) (y * sy) - 1, bw + 2, fl_height() + 2, FL_BLACK);
 }
 
 void Gui_Draw_Movie_Overlay(int X, int Y, int W, int H, double k)
@@ -848,6 +855,9 @@ void Gui_Draw_Movie_Overlay(int X, int Y, int W, int H, double k)
 		}
 	}
 
+	for (int pass = 0; pass < 2; pass++)
+	{
+	boxes_pass = pass == 0;
 	char text[96];
 	if (FrameCounterEnabled)
 	{
@@ -875,7 +885,7 @@ void Gui_Draw_Movie_Overlay(int X, int Y, int W, int H, double k)
 				x -= 64;
 		}
 		// red on a lag frame; the total of a movie that is not playing in red too
-		black_box(X, Y, x, py, 6.0 * strlen(text), 8, sx, sy, text);
+		black_box(X, Y, x, py + 1, 6.0 * strlen(text), sx, sy, text);
 		const char *slash = strchr(text, '/');
 		Fl_Color c = Lag_Frame ? FL_RED : FL_WHITE;
 		if (slash)
@@ -898,7 +908,7 @@ void Gui_Draw_Movie_Overlay(int X, int Y, int W, int H, double k)
 		else
 			sprintf(text, "%u:%02u:%02u", LagCount / (fps * 60), (LagCount / fps) % 60, LagCount % fps);
 		double x = px - (right && !IS_FULL_X_RESOLUTION ? 64 : 0);
-		black_box(X, Y, x, py + 7, 6.0 * strlen(text), 8, sx, sy, text);
+		black_box(X, Y, x, py + 8, 6.0 * strlen(text), sx, sy, text);
 		draw_text(text, x * sx / sy, py + 8, sy, FL_RED, X, Y + asc);
 	}
 	if (ShowInputEnabled)
@@ -923,7 +933,7 @@ void Gui_Draw_Movie_Overlay(int X, int Y, int W, int H, double k)
 		Fl_Color c2 = team ? fl_rgb_color(0x00, 0xFF, 0x00) : fl_rgb_color(0xFF, 0x80, 0x00);
 		Fl_Color c3 = fl_rgb_color(0xFF, 0x00, 0x00);
 		double x0 = px - (right && !IS_FULL_X_RESOLUTION ? 64 : 0);
-		black_box(X, Y, x0, py - 7, 48, 7, sx, sy, NULL);
+		black_box(X, Y, x0, py - 6, 48, sx, sy, NULL);
 		for (int i = 0; i < 12; i++)
 		{
 			double x = (x0 + i * 4) * sx / sy * 1.0;
@@ -936,4 +946,6 @@ void Gui_Draw_Movie_Overlay(int X, int Y, int W, int H, double k)
 				draw_text(glyphs[i], x, py - 6, sy, c3, X, Y + asc);
 		}
 	}
+	}
+	boxes_pass = false;
 }

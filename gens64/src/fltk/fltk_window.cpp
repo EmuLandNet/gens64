@@ -452,6 +452,7 @@ static void build_menu(void)
 	item("&Tools/&Frame Counter", "ShowFrameCounterKey", cb_cmd, GUI_SHOW_FRAME_COUNTER, T | (FrameCounterEnabled ? FL_MENU_VALUE : 0));
 	item("&Tools/&Lag Counter", "ShowLagCounterKey", cb_cmd, GUI_SHOW_LAG_COUNTER, T | (LagCounterEnabled ? FL_MENU_VALUE : 0));
 	item("&Tools/Counters in &Frames", "ToggleCounterTimeUnitKey", cb_cmd, GUI_TOGGLE_TIME_UNIT, T | (FrameCounterFrames ? FL_MENU_VALUE : 0));
+	item("&Tools/Show &Input", "ShowInputKey", cb_cmd, GUI_SHOW_INPUT, T | (ShowInputEnabled ? FL_MENU_VALUE : 0));
 	static const struct { const char *name; int pos; } places[] = { { "Top &Left", FRAME_COUNTER_TOP_LEFT },
 		{ "Top &Right", FRAME_COUNTER_TOP_RIGHT }, { "&Bottom Left", FRAME_COUNTER_BOTTOM_LEFT },
 		{ "Bottom R&ight", FRAME_COUNTER_BOTTOM_RIGHT } };
@@ -460,7 +461,6 @@ static void build_menu(void)
 		sprintf(label, "&Tools/Counter &Position/%s", pl.name);
 		item(label, NULL, cb_counter_pos, pl.pos, R | (FrameCounterPosition == pl.pos ? FL_MENU_VALUE : 0));
 	}
-	item("&Tools/Show &Input", "ShowInputKey", cb_cmd, GUI_SHOW_INPUT, T | (ShowInputEnabled ? FL_MENU_VALUE : 0));
 	item("&Tools/&Reset Lag Counter", "LagResetKey", cb_cmd, GUI_LAG_RESET, game);
 
 	// Options (Options menu of Gens.exe; Current CD Drive: gens-fltk reads no CD drive)
