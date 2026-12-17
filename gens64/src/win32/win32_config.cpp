@@ -1035,8 +1035,13 @@ int Load_Config(char *File_Name, void *Game_Active)
 					WARNINGBOX("Error opening movie backup.","ERROR");
 				else 
 				{
+					// gens64: the length of the backup (LastFrame was 0 here: only the header was copied)
+					fseek(MainMovie.File,0,SEEK_END);
+					long size = ftell(MainMovie.File);
+					MainMovie.LastFrame = size > 64 ? (unsigned int)((size - 64) / 3) : 0;
 					strcpy(MainMovie.FileName,SpliceMovie);
 					BackupMovieFile(&MainMovie);
+					MainMovie.LastFrame = 0;
 					strcpy(MainMovie.FileName,"");
 					fclose(MainMovie.File);
 					remove(Str_Tmp);

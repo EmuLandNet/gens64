@@ -17,6 +17,7 @@ static SDL_AudioStream *stream;
 static bool sdl_audio;		// SDL_INIT_AUDIO done
 static int stream_rate, stream_channels;
 static short out_buf[882 * 2];
+static int out_bytes = 0;	// the last frame put out (Sound_Out_Repeat)
 
 static inline int clamp16(int v) { return v < -0x8000 ? -0x8000 : v > 0x7FFF ? 0x7FFF : v; }
 
@@ -69,6 +70,7 @@ const char *Sound_Out_Error(void) { return SDL_GetError(); }
 
 void Sound_Out_Clear(void)
 {
+	out_bytes = 0;
 	if (stream)
 		SDL_ClearAudioStream(stream);
 }
@@ -117,5 +119,14 @@ void Sound_Out_Frame(bool play)
 	}
 	memset(Seg_L, 0, sizeof(int) * n);
 	memset(Seg_R, 0, sizeof(int) * n);
-	SDL_PutAudioStreamData(stream, out_buf, (int) ((d - out_buf) * sizeof(short)));
+	out_bytes = (int) ((d - out_buf) * sizeof(short));
+	SDL_PutAudioStreamData(stream, out_buf, out_bytes);
+}
+
+// Slow Mode: the sound of the last frame again for the frames not emulated (as Write_Sound_Buffer of
+// Gens.exe, which repeated the last segment)
+void Sound_Out_Repeat(void)
+{
+	if (stream && out_bytes > 0)
+		SDL_PutAudioStreamData(stream, out_buf, out_bytes);
 }

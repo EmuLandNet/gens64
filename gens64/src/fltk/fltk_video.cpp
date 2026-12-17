@@ -667,9 +667,15 @@ static int screen_handle(int e)
 			Gui_Toggle_Full_Screen();
 			return 1;
 		}
-		if (Fl::event_button() == FL_RIGHT_MOUSE && Gui_Full_Screen())
+		if (Fl::event_button() == FL_RIGHT_MOUSE)
 		{
-			Gui_Popup_Menu();
+			// full screen: the whole menu (the menu bar is hidden); in a window the context menu of Gens.exe
+			if (Debugger_Stopped)
+				return 1;	// at a breakpoint: no commands
+			if (Gui_Full_Screen())
+				Gui_Popup_Menu();
+			else
+				Gui_Context_Menu();
 			return 1;
 		}
 		return 1;

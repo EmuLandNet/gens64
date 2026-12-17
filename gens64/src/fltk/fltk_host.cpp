@@ -24,6 +24,7 @@
 #include "pcm.h"
 #include "pwm.h"
 #include "Cd_sys.h"
+#include "luascript.h"
 
 
 // ---- messages and questions ----
@@ -100,7 +101,7 @@ extern "C" void Core_Pause_Screen(void)
 }
 
 // the hotkeys are the shortcuts of the menu: FLTK delivers them in its event loop
-extern "C" void Core_Check_Hotkeys(void) {}
+extern "C" void Core_Check_Hotkeys(void) { Input_Check_Autos(); }	// Check_Misc_Key
 extern "C" void Core_Read_Controllers(void) { Gui_Read_Keyboard(); }
 
 // the FPS counter of the status: none yet
@@ -167,6 +168,8 @@ extern "C" void Core_Sound_Frame_Done(void) {}	// the WAV / AVI dumps: not yet
 extern "C" void Core_Dumps_Stop(void) {}
 extern "C" void Core_CC_Close(void) {}
 extern "C" void Core_Lua_Event(int calltype) {}
+// the memory hooks of Lua for the tracers (win32/tracer.cpp): no Lua yet
+void CallRegisteredLuaMemHook(unsigned int address, int size, unsigned int value, LuaMemHookType hookType) {}
 extern "C" void Core_Lua_Stop_All(void) {}
 extern "C" void Core_Lua_Restart_All(void) {}
 extern "C" void Core_Lua_Enable_Stop(int enable) {}
@@ -178,5 +181,18 @@ void Draw_Sprite_Boxes(void);	// win32/sprite_boxing.cpp (portable)
 extern "C" void Core_Draw_Sprite_Boxes(void) { Draw_Sprite_Boxes(); }
 extern "C" void Core_GYM_Write(char v0, char v1, char v2) {}
 // the debuggers (fltk_debugger.cpp): every instruction and access of the 68000 comes here
-extern "C" void Core_Trace_Access(int what) { if (Debugger_M68k_Active) Debugger_Trace_Access(what); }
-extern "C" void Core_Trace_Exec(int cd) { if (!cd && Debugger_M68k_Active) Debugger_Trace_Exec(); }
+// and to Trace / Hook RAM (fltk_tracer.cpp)
+extern "C" void Core_Trace_Access(int what)
+{
+	if (Tracer_Active())
+		Tracer_Access(what);
+	if (Debugger_M68k_Active)
+		Debugger_Trace_Access(what);
+}
+extern "C" void Core_Trace_Exec(int cd)
+{
+	if (Tracer_Active())
+		Tracer_Exec(cd);
+	if (!cd && Debugger_M68k_Active)
+		Debugger_Trace_Exec();
+}

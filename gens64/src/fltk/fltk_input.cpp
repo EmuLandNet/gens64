@@ -16,6 +16,9 @@
 #include "fltk_gui.h"
 #include "core_config.h"
 #include "io.h"
+#include "movie.h"
+#include "core_host.h"
+#include "luascript.h"
 
 int LeftRightEnabled = 0;	// [Input] LeftRightEnabled: Left+Right / Up+Down allowed
 int BackgroundInput = 0;	// [Input] Allow Background Input: joypads (and their hotkeys) without the focus
@@ -335,7 +338,143 @@ static Pad_Vars pads[8] = { PAD_VARS(1), PAD_VARS(2), PAD_VARS(1B), PAD_VARS(1C)
 
 static unsigned int up(int key) { return Input_Key_Pressed(key) ? 0 : 1; }	// active low
 
-// Update_Controllers of G_dinput.cpp (without the auto fire / auto hold: they come with their hotkeys)
+// ---------------------------------------------------------------------------------------------------
+// auto fire / auto hold (G_dinput.cpp: Check_Misc_Key, Update_Controllers): a button pressed while the
+// Auto-Fire or Auto-Hold modifier is held toggles its auto fire (pressed every other frame) or auto
+// hold (pressed); Clear Auto-Fire and Auto-Hold clears all of them
+
+struct Auto_Button
+{
+	unsigned int last = 1;	// active low, as the controller
+	bool just = false, fire = false, fire2 = false, hold = false;
+};
+static Auto_Button autos[8][12];
+
+static unsigned int &pad_button(Pad_Vars &v, int b)
+{
+	switch (b)
+	{
+	case PAD_START: return v.Start;
+	case PAD_MODE: return v.Mode;
+	case PAD_A: return v.A;
+	case PAD_B: return v.B;
+	case PAD_C: return v.C;
+	case PAD_X: return v.X;
+	case PAD_Y: return v.Y;
+	case PAD_Z: return v.Z;
+	case PAD_UP: return v.Up;
+	case PAD_DOWN: return v.Down;
+	case PAD_LEFT: return v.Left;
+	default: return v.Right;
+	}
+}
+
+static bool auto_alternator(void)
+{
+	return ((FrameCount - LagCountPersistent) % 2) == 0;
+}
+
+// Check_Misc_Key: every pass of the main loop, and while a movie plays (Core_Check_Hotkeys)
+void Input_Check_Autos(void)
+{
+	bool fire_key = Hotkeys_Held(HOTKEY_AUTO_FIRE), hold_key = Hotkeys_Held(HOTKEY_AUTO_HOLD);
+	bool clear_key = Hotkeys_Held(HOTKEY_AUTO_CLEAR);
+	for (int i = 0; i < 8; i++)
+		for (int b = 0; b < 12; b++)
+		{
+			Auto_Button &a = autos[i][b];
+			unsigned int now = up(Keys_Def[i].key[b]);
+			a.just = a.last && !now;
+			a.last = now;
+		}
+	if (fire_key || hold_key)
+	{
+		bool alt = auto_alternator();
+		for (int i = 0; i < 8; i++)
+			for (int b = 0; b < 12; b++)
+			{
+				Auto_Button &a = autos[i][b];
+				if (!a.just)
+					continue;
+				if (hold_key)
+				{
+					a.hold = !a.hold;
+					a.fire = a.fire2 = false;
+				}
+				if (fire_key)
+				{
+					bool fired = a.fire || a.fire2;
+					a.hold = a.fire = a.fire2 = false;
+					if (alt)
+						a.fire = !fired;
+					else
+						a.fire2 = !fired;
+				}
+			}
+	}
+	if (clear_key)
+		for (int i = 0; i < 8; i++)
+			for (int b = 0; b < 12; b++)
+				autos[i][b].fire = autos[i][b].fire2 = autos[i][b].hold = false;
+}
+
+// ---------------------------------------------------------------------------------------------------
+// the input of players 1, 1B, 1C, 2 (and X Y Z Mode of 1 and 2) in one number, as GetCurrentInputCondensed
+// of Gens.exe (frame search, frame advance skipping lag frames, Lua)
+
+long long Input_Get_Condensed(void)
+{
+	long long a = Controller_1_Up | (Controller_1_Down << 1) | (Controller_1_Left << 2) | (Controller_1_Right << 3) |
+		(Controller_1_A << 4) | (Controller_1_B << 5) | (Controller_1_C << 6) | (Controller_1_Start << 7);
+	long long b = Controller_1B_Up | (Controller_1B_Down << 1) | (Controller_1B_Left << 2) | (Controller_1B_Right << 3) |
+		(Controller_1B_A << 4) | (Controller_1B_B << 5) | (Controller_1B_C << 6) | (Controller_1B_Start << 7);
+	long long c = Controller_1C_Up | (Controller_1C_Down << 1) | (Controller_1C_Left << 2) | (Controller_1C_Right << 3) |
+		(Controller_1C_A << 4) | (Controller_1C_B << 5) | (Controller_1C_C << 6) | (Controller_1C_Start << 7);
+	long long d = Controller_2_Up | (Controller_2_Down << 1) | (Controller_2_Left << 2) | (Controller_2_Right << 3) |
+		(Controller_2_A << 4) | (Controller_2_B << 5) | (Controller_2_C << 6) | (Controller_2_Start << 7);
+	long long e = Controller_1_X | (Controller_1_Y << 1) | (Controller_1_Z << 2) | (Controller_1_Mode << 3) |
+		(Controller_2_X << 4) | (Controller_2_Y << 5) | (Controller_2_Z << 6) | (Controller_2_Mode << 7);
+	return a | (b << 8) | (c << 16) | (d << 24) | (e << 32) | (long long) 0xFFFFFF0000000000ULL;
+}
+
+static void set_condensed(long long in)
+{
+#define BIT(v, n) v = (in & (1LL << (n))) ? 1 : 0
+	BIT(Controller_1_Up, 0); BIT(Controller_1_Down, 1); BIT(Controller_1_Left, 2); BIT(Controller_1_Right, 3);
+	BIT(Controller_1_A, 4); BIT(Controller_1_B, 5); BIT(Controller_1_C, 6); BIT(Controller_1_Start, 7);
+	BIT(Controller_1B_Up, 8); BIT(Controller_1B_Down, 9); BIT(Controller_1B_Left, 10); BIT(Controller_1B_Right, 11);
+	BIT(Controller_1B_A, 12); BIT(Controller_1B_B, 13); BIT(Controller_1B_C, 14); BIT(Controller_1B_Start, 15);
+	BIT(Controller_1C_Up, 16); BIT(Controller_1C_Down, 17); BIT(Controller_1C_Left, 18); BIT(Controller_1C_Right, 19);
+	BIT(Controller_1C_A, 20); BIT(Controller_1C_B, 21); BIT(Controller_1C_C, 22); BIT(Controller_1C_Start, 23);
+	BIT(Controller_2_Up, 24); BIT(Controller_2_Down, 25); BIT(Controller_2_Left, 26); BIT(Controller_2_Right, 27);
+	BIT(Controller_2_A, 28); BIT(Controller_2_B, 29); BIT(Controller_2_C, 30); BIT(Controller_2_Start, 31);
+	BIT(Controller_1_X, 32); BIT(Controller_1_Y, 33); BIT(Controller_1_Z, 34); BIT(Controller_1_Mode, 35);
+	BIT(Controller_2_X, 36); BIT(Controller_2_Y, 37); BIT(Controller_2_Z, 38); BIT(Controller_2_Mode, 39);
+#undef BIT
+}
+
+static long long last_condensed = ~0LL, next_condensed = ~0LL, next_mask = ~0LL;
+static bool next_set = false;
+
+long long Input_Last_Condensed(void) { return last_condensed; }
+
+// the input of the next frame read from the controllers (SetNextInputCondensed): the bits of mask
+void Input_Set_Next_Condensed(long long input, long long mask)
+{
+	if (!next_set)
+	{
+		next_condensed = input;
+		next_mask = mask;
+		next_set = true;
+	}
+	else
+	{
+		next_condensed = (input & mask) | (next_condensed & ~mask);
+		next_mask |= mask;
+	}
+}
+
+// Update_Controllers of G_dinput.cpp
 void Gui_Read_Keyboard(void)
 {
 	Input_Update();
@@ -382,4 +521,30 @@ void Gui_Read_Keyboard(void)
 			v.RightReally = r;
 		}
 	}
+
+	// auto fire / auto hold
+	bool alt = auto_alternator();
+	for (int i = 0; i < 8; i++)
+		for (int b = 0; b < 12; b++)
+		{
+			const Auto_Button &a = autos[i][b];
+			bool fire_frame = alt ? a.fire : a.fire2;
+			if (fire_frame != a.hold)
+			{
+				unsigned int &x = pad_button(pads[i], b);
+				x = !x;
+			}
+		}
+
+	Core_Lua_Event(LUACALL_BEFOREEMULATION);	// as CallRegisteredLuaFunctions
+
+	if (next_set)
+	{
+		if (next_mask == ~0LL)
+			set_condensed(next_condensed);
+		else
+			set_condensed((next_condensed & next_mask) | (Input_Get_Condensed() & ~next_mask));
+		next_set = false;
+	}
+	last_condensed = Input_Get_Condensed();
 }

@@ -692,11 +692,12 @@ void Gui_Input_Options(void)
 	d.port[1]->value((Controller_2_Type & 0x10) ? 1 : 0);
 
 	frame(10, 390, 300, 104, "Options");
-	Fl_Check_Button *bg = check(20, 410, 280, "Allow Background Input (joypads)", BackgroundInput);
-	Fl_Check_Button *lr = check(20, 434, 280, "Allow L+R/U+D", LeftRightEnabled);
+	Fl_Check_Button *bg = check(20, 406, 280, "Allow Background Input (joypads)", BackgroundInput);
+	Fl_Check_Button *lr = check(20, 428, 280, "Allow L+R/U+D", LeftRightEnabled);
+	Fl_Check_Button *sl = check(20, 450, 280, "Frame Advance skips lag frames", frameadvSkipLag);
 	char pads[64];
 	snprintf(pads, sizeof(pads), "Joypads connected: %d", Input_Pad_Count());
-	Fl_Box *np = new Fl_Box(20, 460, 280, 24);
+	Fl_Box *np = new Fl_Box(20, 470, 280, 22);
 	np->copy_label(pads);
 	np->align(FL_ALIGN_LEFT | FL_ALIGN_INSIDE);
 	Fl_Group::current()->end();
@@ -755,6 +756,7 @@ void Gui_Input_Options(void)
 		Controller_2D_Type = d.type[7]->value() & 1;
 		LeftRightEnabled = lr->value();
 		BackgroundInput = bg->value();
+		frameadvSkipLag = sl->value() != 0;
 		Make_IO_Table();
 	}
 	else

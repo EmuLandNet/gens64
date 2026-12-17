@@ -314,6 +314,16 @@ void Gui_Command(int command)
 		Gui_Movie_Command(command);
 		return;
 	}
+	if (command == GUI_TRACE || command == GUI_HOOK_RAM)
+	{
+		Gui_Tracer_Command(command);
+		return;
+	}
+	if (command >= GUI_SLOW_MODE && command <= GUI_TAS_LAST)
+	{
+		Gui_Tas_Command(command);
+		return;
+	}
 	if (command >= GUI_FULL_SCREEN && command <= GUI_GRAPHICS_LAST)
 	{
 		Gui_Graphics_Command(command);
@@ -354,6 +364,7 @@ void Gui_Command(int command)
 	case GUI_VDP_RAM: Gui_Vdp_Ram(); break;
 	case GUI_VDP_SPRITES: Gui_Vdp_Sprites(); break;
 	case GUI_M68K_DEBUG: Gui_M68k_Debug(); break;
+	case GUI_GAME_GENIE: Gui_Game_Genie(); break;
 	case GUI_Z80_DEBUG: Gui_Z80_Debug(); break;
 	case GUI_HARD_RESET: Gui_Hard_Reset(); break;
 	case GUI_PAUSE: toggle_pause(); break;
@@ -389,6 +400,7 @@ void Gui_Unix_Path(char *p, bool dir)
 }
 
 static char cfg_name[1100];
+const char *Gui_Config_Name(void) { return cfg_name; }
 
 // a configuration file: gens.cfg at the start, Options > Load Config, a dropped .cfg (Load_Config of
 // win32_config.cpp); false if the file cannot be read
@@ -554,6 +566,8 @@ int main(int argc, char **argv)
 		Gui_Info(GENS_NAME, 3000, true);	// in place of "Gens Initialized" of Gens.exe
 	if (Sound_Enable && !Sound_Out_Active() && !Gui_Batch)
 		Gui_Info("No sound output", 4000, true);
+	if (!Gui_Batch)
+		Tas_Startup();
 
 	// as ParseCmdLine: the hash log first, so that it covers every emulated frame
 	if (hashlog && !HashLog_Open(hashlog))
@@ -615,6 +629,7 @@ int main(int argc, char **argv)
 		Fl::check();	// the events (menu, keys) before the frame
 		Input_Update();
 		Hotkeys_Poll();
+		Input_Check_Autos();	// Check_Misc_Key
 		// Pause in background (Auto_Pause): paused while another window has the focus (not a dialog of
 		// gens-fltk: those are modal and keep the emulation waiting anyway)
 		{
@@ -640,20 +655,52 @@ int main(int argc, char **argv)
 		if (!running || !Game)
 			continue;
 
-		if (frame_advance_due())
+		// the frame advance key; with "Frame Adv. - Skip Lag" the lag frames after a frame advanced are
+		// run too, up to the frame that takes input (G_main.cpp, WinMain)
 		{
-			if (Paused)
-			{
-				// Update_Emulation_One: one frame, drawn, with its sound
-				Core_Emulate_Frame(1);
-				Sound_Out_Frame(Sound_Out_Active());
-				Gui_Redraw_Screen();
-			}
+			static bool released_was, pressed_was, just_pressed, last_paused;
+			bool held = Game && Hotkeys_Held(HOTKEY_FRAME_ADVANCE);
+			bool released = released_was && !held;	// Check_Skip_Key_Released
+			released_was = held;
+			bool skip_lag = Tas_Skip_Lag_Enabled();
+			bool skipping = skip_lag && skipLagNow && !Paused;
+			if (skipping)
+				Tas_Skip_Lag_Step();
 			else
 			{
-				Paused = 1;
-				Sound_Out_Clear();
-				Gui_Update_Menu();
+				skipLagNow = false;
+				if (skip_lag && (released || just_pressed) && !last_paused && frameadvSkipLag_Rewind_State_Buffer_Valid)
+				{
+					skipLagNow = true;	// lag skip checking from the next pass
+					Paused = 0;		// so that the pause key can pause it again
+				}
+				else if (frame_advance_due())
+				{
+					if (Paused)
+					{
+						if (skip_lag)
+							Tas_Skip_Lag_Save();
+						// Update_Emulation_One: one frame, drawn, with its sound
+						Core_Emulate_Frame(1);
+						Sound_Out_Frame(Sound_Out_Active());
+						Gui_Redraw_Screen();
+						last_paused = false;
+					}
+					else
+					{
+						Paused = 1;
+						Sound_Out_Clear();
+						Gui_Update_Menu();
+						last_paused = true;
+					}
+				}
+			}
+			just_pressed = !pressed_was && held;	// Check_Skip_Key_Pressed
+			pressed_was = held;
+			if (skipping || skipLagNow)
+			{
+				next = now_s();
+				continue;
 			}
 		}
 		if (Paused)
@@ -663,11 +710,23 @@ int main(int argc, char **argv)
 			continue;
 		}
 
-		bool fast = fast_forward_toggle || Hotkeys_Held(HOTKEY_FAST_FORWARD);
+		// Seek to Frame (Update_Emulation): far from the frame no waiting and 1 frame of 11 drawn, nearer
+		// no waiting and all drawn, the last 100 frames as usual; paused after the frame sought
+		int seek = Tas_Seek_Mode();
+		if (seek == SEEK_NEAR)
+		{
+			Core_Emulate_Frame(1);
+			Sound_Out_Frame(false);
+			Sound_Out_Clear();
+			Gui_Redraw_Screen();
+			next = now_s();
+			continue;
+		}
+		bool fast = fast_forward_toggle || Hotkeys_Held(HOTKEY_FAST_FORWARD) || seek == SEEK_FAR;
 		if (fast)
 		{
-			// TurboMode of Gens.exe: no waiting, one frame of 9 drawn, no sound
-			bool draw = ++skipped > 8;
+			// TurboMode of Gens.exe: no waiting, one frame of 9 drawn (of 11 seeking), no sound
+			bool draw = ++skipped > (seek == SEEK_FAR ? 10 : 8);
 			if (draw)
 				skipped = 0;
 			Core_Emulate_Frame(draw ? 1 : 0);
@@ -686,6 +745,17 @@ int main(int argc, char **argv)
 				Fl::wait(0.001);
 			if (!running || Paused || !Game)
 				continue;
+			// Slow Mode: one frame emulated in SlowDownSpeed + 1, its sound repeated meanwhile
+			static int slow_wait = 0;
+			if (!SlowDownMode)
+				slow_wait = 0;
+			else if (slow_wait > 0)
+			{
+				slow_wait--;
+				Sound_Out_Repeat();
+				continue;
+			}
+			slow_wait = SlowDownMode ? SlowDownSpeed : 0;
 			// Frame Skip: fixed, or auto: frames not drawn while the sound runs short (behind)
 			bool draw = Gui_Frame_Render(Sound_Out_Queued_Frames() < 1.0);
 			Core_Emulate_Frame(draw ? 1 : 0);
@@ -702,7 +772,7 @@ int main(int argc, char **argv)
 		if (draw)
 			Gui_Redraw_Screen();
 		// no sound output: the clock (60 Hz NTSC, 50 Hz PAL); events are handled while waiting
-		next += CPU_Mode ? 1.0 / 50 : 1.0 / 60;
+		next += (CPU_Mode ? 1.0 / 50 : 1.0 / 60) * (SlowDownMode ? SlowDownSpeed + 1 : 1);	// Slow Mode
 		double t = now_s();
 		if (t - next > 0.1)
 			next = t;	// far behind (a dialog, a slow machine): start again from now
@@ -714,6 +784,7 @@ int main(int argc, char **argv)
 		Save_Config_Gui(cfg_name);
 	if (Game)
 		Free_Rom(Game);	// writes the SRAM / BRAM of the game, as when closing it
+	Tracer_Close();
 	Sound_Out_Close();
 	Input_Quit();
 #ifdef _WIN32

@@ -36,6 +36,7 @@ static Hotkey hotkeys[] =
 {
 	{ "OpenROMKey", "Open ROM", HK_CTRL, 'O', cmd, GUI_OPEN_ROM },
 	{ "CloseROMKey", "Close ROM", HK_CTRL, 'C', cmd, GUI_CLOSE_ROM },
+	{ "GameGenieKey", "Game Genie Setup", HK_CTRL, 'G', cmd, GUI_GAME_GENIE },
 	{ "PauseKey0", "Pause/Unpause", HK_NONE, 0x1B, cmd, GUI_PAUSE },	// VK_ESCAPE
 	{ "PauseKey", "Pause/Unpause (key 2)", HK_NONE, 0x13, cmd, GUI_PAUSE },	// VK_PAUSE
 	{ "ResetKey", "Reset Game", HK_CTRL | HK_SHIFT, 'R', cmd, GUI_HARD_RESET },
@@ -87,6 +88,21 @@ static Hotkey hotkeys[] =
 	{ "Track3Key", "Toggle Player Track 3", HK_CTRL | HK_SHIFT, '3', cmd, GUI_TRACK_3 },
 	{ "PrevTrackKey", "Previous Player Track", HK_SHIFT, 0xBC, cmd, GUI_PREV_TRACK },		// Shift+,
 	{ "NextTrackKey", "Next Player Track", HK_SHIFT, 0xBE, cmd, GUI_NEXT_TRACK },		// Shift+.
+	{ "SpliceInputKey", "Splice Input", HK_SHIFT, 'S', cmd, GUI_SPLICE },
+	{ "SeekToFrameKey", "Seek To Frame", HK_NONE, 0, cmd, GUI_SEEK_FRAME },
+	{ "Save11Key", "Save Backup State", HK_NONE, 0, slot_save, 10 },
+	// TAS (Slow Mode, frame search, auto fire / auto hold, tracer)
+	{ "SlowDownKey", "Decrease Speed", HK_NONE, 0xBD, cmd, GUI_SLOW_SPEED_DOWN },		// VK_OEM_MINUS
+	{ "SpeedUpKey", "Increase Speed", HK_NONE, 0xBB, cmd, GUI_SLOW_SPEED_UP },		// VK_OEM_PLUS
+	{ "ToggleSlowKey", "Toggle Slow Mode", HK_NONE, 0, cmd, GUI_SLOW_MODE },
+	{ "FrameSearchNextKey", "Frame Search", HK_NONE, 0, cmd, GUI_FRAME_SEARCH_NEXT },
+	{ "FrameSearchPrevKey", "Frame Search Prev", HK_NONE, 0, cmd, GUI_FRAME_SEARCH_PREV },
+	{ "FrameSearchEndKey", "Frame Search Result", HK_NONE, 0, cmd, GUI_FRAME_SEARCH_END },
+	{ "AutoFireKey", "Auto-Fire Modifier", HK_NONE, 0, NULL, HOTKEY_AUTO_FIRE },
+	{ "AutoHoldKey", "Auto-Hold Modifier", HK_NONE, 0, NULL, HOTKEY_AUTO_HOLD },
+	{ "AutoClearKey", "Clear Auto-Fire and Auto-Hold", HK_NONE, 0xC0, NULL, HOTKEY_AUTO_CLEAR },	// VK_OEM_3
+	{ "TraceKey", "Instruction Tracing On/Off", HK_CTRL | HK_SHIFT, 0xBF, cmd, GUI_TRACE },	// VK_OEM_2
+	{ "HookKey", "Memory Hooking On/Off", HK_CTRL | HK_SHIFT, 0xBE, cmd, GUI_HOOK_RAM },	// VK_OEM_PERIOD
 	// Graphics
 	{ "FullscreenKey", "Fullscreen Mode On/Off", HK_NONE, 0x7A, cmd, GUI_FULL_SCREEN },		// F11
 	{ "FullscreenKey2", "Fullscreen Mode On/Off (key 2)", HK_ALT, 0x0D, cmd, GUI_FULL_SCREEN },	// Alt+Enter

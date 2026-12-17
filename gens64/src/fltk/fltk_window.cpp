@@ -209,6 +209,7 @@ static void build_menu(void)
 	else
 		item("&File/ROM &History", NULL, NULL, 0, I);
 	item("&File/&Close ROM", "CloseROMKey", cb_cmd, GUI_CLOSE_ROM, game | D);
+	item("&File/&Game Genie", "GameGenieKey", cb_cmd, GUI_GAME_GENIE, D);
 	item("&File/&Save State", "LoadCurrentKey", cb_save, 0, game);
 	item("&File/&Load State", "SaveCurrentKey", cb_load, 0, game);
 	item("&File/Save State &As...", "SaveAsKey", cb_cmd, GUI_SAVE_STATE_AS, game);
@@ -378,6 +379,8 @@ static void build_menu(void)
 	item("&Tools/&Movie/&Watch From Beginning", "WatchFromBeginningKey", cb_cmd, GUI_WATCH_FROM_BEGINNING, movie | D);
 	item("&Tools/&Movie/Record &New Movie...", "RecordMovieKey", cb_cmd, GUI_RECORD_MOVIE, T | (MainMovie.Status == MOVIE_RECORDING ? FL_MENU_VALUE : 0));
 	item("&Tools/&Movie/&Resume Record from Now", "Resume RecordMovieKey", cb_cmd, GUI_RESUME_RECORD, movie | D);
+	item("&Tools/&Movie/&Input Splice", "SpliceInputKey", cb_cmd, GUI_SPLICE, file | T | (SpliceFrame ? FL_MENU_VALUE : 0));
+	item("&Tools/&Movie/Seek to &Frame", "SeekToFrameKey", cb_cmd, GUI_SEEK_FRAME, file | T | (SeekFrame ? FL_MENU_VALUE : 0));
 	item("&Tools/&Movie/Read-&Only", "ToggleReadOnlyKey", cb_cmd, GUI_TOGGLE_READ_ONLY, file | T | (MainMovie.File && MainMovie.ReadOnly ? FL_MENU_VALUE : 0));
 	item("&Tools/&Movie/&Tracks/&All Players", "AllTracksKey", cb_cmd, GUI_TRACK_ALL);
 	item("&Tools/&Movie/&Tracks/Player &1", "Track1Key", cb_cmd, GUI_TRACK_1, T | ((track & 1) ? FL_MENU_VALUE : 0));
@@ -386,6 +389,22 @@ static void build_menu(void)
 		T | ((track & 4) ? FL_MENU_VALUE : 0) | (MainMovie.TriplePlayerHack ? 0 : M));
 	menubar->mode(menubar->find_index("&Tools/&Movie/&Tracks"), FL_SUBMENU | movie | D);
 	item("&Tools/&Movie/&Stop Movie", "StopMovieKey", cb_cmd, GUI_STOP_MOVIE, file);
+	menubar->mode(menubar->find_index("&Tools/&Movie"), FL_SUBMENU | D);
+	// Tracer tools, Slow Mode (TAS_Tools of Gens.exe)
+	item("&Tools/&Tracer tools/&Trace", "TraceKey", cb_cmd, GUI_TRACE, T | (trace_map ? FL_MENU_VALUE : 0));
+	item("&Tools/&Tracer tools/&Hook RAM", "HookKey", cb_cmd, GUI_HOOK_RAM, T | (hook_trace ? FL_MENU_VALUE : 0));
+	menubar->mode(menubar->find_index("&Tools/&Tracer tools"), FL_SUBMENU | D);
+	item("&Tools/S&low Mode/Speed &Up", "SpeedUpKey", cb_cmd, GUI_SLOW_SPEED_UP, SlowDownMode ? 0 : I);
+	item("&Tools/S&low Mode/Slow &Down", "SlowDownKey", cb_cmd, GUI_SLOW_SPEED_DOWN,
+		((SlowDownMode == 0 || SlowDownSpeed < 31) ? 0 : I) | D);
+	item("&Tools/S&low Mode/&Slow Mode Enabled", "ToggleSlowKey", cb_cmd, GUI_SLOW_MODE, T | (SlowDownMode ? FL_MENU_VALUE : 0));
+	static const int slow_speeds[] = { 1, 2, 3, 4, 5, 9, 15, 31 };
+	for (int s : slow_speeds)
+	{
+		sprintf(label, "&Tools/S&low Mode/%d%%", Tas_Slow_Percent(s));
+		item(label, NULL, cb_cmd, GUI_SLOW_SPEED_FIRST + s, R | (SlowDownSpeed == s ? FL_MENU_VALUE : 0));
+	}
+	menubar->mode(menubar->find_index("&Tools/S&low Mode"), FL_SUBMENU | D);
 	item("&Tools/RAM &Search", "RamSearchKey", cb_cmd, GUI_RAM_SEARCH, game);
 	item("&Tools/RAM &Watch", "RamWatchKey", cb_cmd, GUI_RAM_WATCH);
 	item("&Tools/RAM &Dump", NULL, cb_cmd, GUI_RAM_DUMP, game);
@@ -633,6 +652,53 @@ void Gui_Toggle_Full_Screen(void)
 	main_win->resize(main_win->x(), main_win->y(), main_win->w(), main_win->h());
 	Gui_Update_Menu();
 	Gui_Redraw_Screen();
+}
+
+// the context menu of the window (right button; Build_Context_Menu of Gens.exe, without Lua and AVI yet)
+void Gui_Context_Menu(void)
+{
+	std::vector<Fl_Menu_Item> m;
+	auto add = [&](const char *text, int cmd, int flags = 0) {
+		Fl_Menu_Item it = { text, 0, NULL, (void *) (intptr_t) cmd, flags, 0, 0, 0, 0 };
+		m.push_back(it);
+	};
+	auto divider = [&]() { if (!m.empty()) m.back().flags |= FL_MENU_DIVIDER; };
+	if (!Game)
+	{
+		add("&Load Last ROM", GUI_OPEN_RECENT_ROM, Recent_Rom[0][0] ? 0 : FL_MENU_INACTIVE);
+		add("&Open ROM...", GUI_OPEN_ROM);
+	}
+	else
+	{
+		if (!MainMovie.Status)
+		{
+			add("&Load Last Movie", GUI_OPEN_RECENT_MOVIE, Recent_Movie[0][0] ? 0 : FL_MENU_INACTIVE);
+			add("&Open Movie...", GUI_PLAY_MOVIE);
+			add("Record &New Movie...", GUI_RECORD_MOVIE);
+			divider();
+			add("&Open ROM...", GUI_OPEN_ROM);
+		}
+		else
+		{
+			add("&Watch Movie From Beginning", GUI_WATCH_FROM_BEGINNING);
+			add("&Resume Record from Now", GUI_RESUME_RECORD);
+			add("&Stop Movie", GUI_STOP_MOVIE, MainMovie.File ? 0 : FL_MENU_INACTIVE);
+			add("Record &New Movie...", GUI_RECORD_MOVIE,
+				FL_MENU_TOGGLE | (MainMovie.Status == MOVIE_RECORDING ? FL_MENU_VALUE : 0));
+			divider();
+			add("&Open ROM...", GUI_OPEN_ROM);
+			add("&Open Movie...", GUI_PLAY_MOVIE);
+		}
+		divider();
+		add(Paused ? "&Unpause Emulation" : "&Pause Emulation", GUI_PAUSE);
+		add("&Hard Reset", GUI_HARD_RESET);
+	}
+	Fl_Menu_Item end = { 0 };
+	m.push_back(end);
+	Sound_Out_Clear();
+	const Fl_Menu_Item *r = m[0].popup(Fl::event_x(), Fl::event_y());
+	if (r)
+		Gui_Command((int) (intptr_t) r->user_data());
 }
 
 // the menu as a popup (full screen, right button)

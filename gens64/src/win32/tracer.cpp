@@ -7,7 +7,14 @@
 #include "Mem_S68k.h"
 #include "vdp_io.h"
 #include "luascript.h"
+#ifndef GENS64_FLTK
 #include "m68k_debugwindow.h"	// gens64: 68000 debugger (Gens r57shell mod)
+#else
+// gens64: gens-fltk calls its debuggers itself (fltk_host.cpp: Core_Trace_*)
+#define M68kDW_TracePC(pc) ((void) 0)
+#define M68kDW_TraceRead(start, stop) ((void) 0)
+#define M68kDW_TraceWrite(start, stop) ((void) 0)
+#endif
 
 #define uint32 unsigned int
 /* gens64: under MSVC these globals have C++ linkage (?Debug@@3HA, ?Current_PC@@3IA) and are

@@ -53,7 +53,7 @@ void Gui_Graphics_Command(int command)
 	case GUI_SPRITE_LIMIT: Sprite_Over = !Sprite_Over; message_on("Sprite limit", Sprite_Over); break;
 	case GUI_FAST_BLUR: Fast_Blur = !Fast_Blur; message_on("Fast blur", Fast_Blur); break;
 	case GUI_SHOW_FPS: Show_FPS = !Show_FPS; break;
-	case GUI_FRAMESKIP_AUTO: Frame_Skip = -1; Core_Info("Frame skip set to Auto"); break;
+	case GUI_FRAMESKIP_AUTO: Frame_Skip = -1; Core_Info("Frame skip set to Auto"); Tas_Seek_Cancel(); break;
 	case GUI_FRAMESKIP_DEC:
 	case GUI_FRAMESKIP_INC:
 	{
@@ -69,6 +69,7 @@ void Gui_Graphics_Command(int command)
 		else
 			snprintf(text, sizeof(text), "Frame skip set to %d", f);
 		Core_Info(text);
+		Tas_Seek_Cancel();	// Set_Frame_Skip
 		break;
 	}
 	case GUI_SCREENSHOT: Gui_Screenshot(false); return;
@@ -84,6 +85,7 @@ void Gui_Graphics_Command(int command)
 void Gui_Set_Frame_Skip(int f)
 {
 	Frame_Skip = f;
+	Tas_Seek_Cancel();
 	Gui_Update_Menu();
 }
 

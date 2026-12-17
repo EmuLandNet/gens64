@@ -60,7 +60,7 @@ target_compile_options(gens_7z PRIVATE -O2 -w)
 set(GENS_FLTK_HOSTLIB src/hostlib/host_threads.cpp src/hostlib/host_archives.cpp src/hostlib/host_no_cd_drive.cpp)
 
 set(GENS_FLTK_SOURCES src/fltk/fltk_main.cpp src/fltk/fltk_window.cpp src/fltk/fltk_host.cpp
-  src/fltk/fltk_theme.cpp src/fltk/fltk_config.cpp src/fltk/fltk_sound.cpp src/fltk/fltk_hotkeys.cpp src/fltk/fltk_movie.cpp src/fltk/fltk_files.cpp src/fltk/fltk_input.cpp src/fltk/fltk_options.cpp src/fltk/fltk_cpu_sound.cpp src/fltk/fltk_video.cpp src/fltk/fltk_graphics.cpp src/fltk/fltk_shaders.cpp src/fltk/ram_search_engine.cpp src/fltk/fltk_ram_tools.cpp src/fltk/fltk_viewers.cpp src/fltk/fltk_debugger.cpp src/win32/sprite_boxing.cpp
+  src/fltk/fltk_theme.cpp src/fltk/fltk_config.cpp src/fltk/fltk_sound.cpp src/fltk/fltk_hotkeys.cpp src/fltk/fltk_movie.cpp src/fltk/fltk_files.cpp src/fltk/fltk_input.cpp src/fltk/fltk_options.cpp src/fltk/fltk_cpu_sound.cpp src/fltk/fltk_video.cpp src/fltk/fltk_graphics.cpp src/fltk/fltk_shaders.cpp src/fltk/ram_search_engine.cpp src/fltk/fltk_ram_tools.cpp src/fltk/fltk_viewers.cpp src/fltk/fltk_debugger.cpp src/fltk/fltk_tas.cpp src/fltk/fltk_tracer.cpp src/fltk/fltk_ggenie.cpp src/win32/tracer.cpp src/win32/tracer_cd.cpp src/win32/sprite_boxing.cpp
   ${GENS_DARK_BOXES} ${GENS_FLTK_HOSTLIB})
 if(WIN32)
   add_executable(gens-fltk WIN32 ${GENS_FLTK_SOURCES})
@@ -83,6 +83,8 @@ endif()
 target_include_directories(gens-fltk PRIVATE ${R}/src/fltk ${R}/src/hostlib)
 # librashader: the C headers only (the library is loaded at run time, fltk_shaders.cpp)
 set_source_files_properties(src/fltk/fltk_shaders.cpp PROPERTIES INCLUDE_DIRECTORIES "${PROJECT_SOURCE_DIR}/third_party/librashader-0.12.1/include")
+# the tracers of Gens.exe without its debugger windows (fltk_tracer.cpp)
+set_source_files_properties(src/win32/tracer.cpp src/win32/tracer_cd.cpp PROPERTIES COMPILE_DEFINITIONS GENS64_FLTK)
 set_source_files_properties(src/hostlib/host_archives.cpp PROPERTIES INCLUDE_DIRECTORIES "${SDK7Z};${PROJECT_SOURCE_DIR}/third_party/zlib-1.1.3" COMPILE_DEFINITIONS _7ZIP_ST)
 set_target_properties(gens-fltk PROPERTIES RUNTIME_OUTPUT_DIRECTORY ${PROJECT_BINARY_DIR})
 # the slang shader presets (shaders/, a subset of libretro/slang-shaders) beside the program

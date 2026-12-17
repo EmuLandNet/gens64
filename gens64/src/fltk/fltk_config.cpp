@@ -92,6 +92,7 @@ void Load_Config_Gui(const char *Conf_File)
 	Graphics_Load_Config();
 	Shaders_Load_Config();
 	Ram_Tools_Load_Config();
+	Tas_Load_Config();
 }
 
 // ---------------------------------------------------------------------------------------------------
@@ -222,6 +223,7 @@ void Save_Config_Gui(const char *Conf_File)
 	Graphics_Save_Config(ini_set);
 	Shaders_Save_Config(ini_set);
 	Ram_Tools_Save_Config(ini_set);
+	Tas_Save_Config(ini_set);
 	Hotkeys_Save(ini_set);
 
 	ini.set("General", "Rom path", Rom_Dir);
@@ -256,6 +258,18 @@ void Save_Config_Gui(const char *Conf_File)
 
 	if (!ini.save(Conf_File))
 		fprintf(stderr, "gens-fltk: cannot write %s\n", Conf_File);
+}
+
+// one key written now (an Input Splice in progress survives a crash, as in Gens.exe)
+const char *Gui_Config_Name(void);
+void Gui_Config_Set_Now(const char *section, const char *key, const char *value)
+{
+	if (Gui_Batch || !Gui_Config_Name()[0])
+		return;
+	Ini_File ini;
+	ini.load(Gui_Config_Name());
+	ini.set(section, key, value);
+	ini.save(Gui_Config_Name());
 }
 
 // Save Config As: gens.cfg as it is (the keys of the emulation and of Gens.exe), with the settings of now

@@ -103,6 +103,7 @@ bool Video_Get_Frame(std::vector<unsigned char> &rgb, int &w, int &h);	// MD_Scr
 bool Gui_Full_Screen(void);		// fltk_window.cpp
 void Gui_Toggle_Full_Screen(void);
 void Gui_Popup_Menu(void);
+void Gui_Context_Menu(void);	// the right button in a window (Build_Context_Menu)
 
 // ---- fltk_graphics.cpp: the Graphics menu ----
 enum { GUI_FULL_SCREEN = 200, GUI_VSYNC, GUI_INTEGER_SCALE, GUI_ASPECT, GUI_SPRITE_LIMIT, GUI_FAST_BLUR, GUI_SHOW_FPS,
@@ -195,6 +196,41 @@ void Gui_Update_Menu(void);	// the menu from the emulator's state (checked, acti
 void Gui_Info(const char *text, int ms, bool immediate);
 // the controllers of the players from the keyboard (Update_Controllers of Gens.exe)
 void Gui_Read_Keyboard(void);
+void Input_Check_Autos(void);		// auto fire / auto hold toggles (Check_Misc_Key)
+long long Input_Get_Condensed(void);	// GetCurrentInputCondensed
+long long Input_Last_Condensed(void);	// the input of the last frame read (GetLastInputCondensed)
+void Input_Set_Next_Condensed(long long input, long long mask);	// SetNextInputCondensed
+
+// ---- fltk_tas.cpp: Slow Mode, Seek to Frame, Input Splice, Frame Search, skipping lag frames ----
+enum { GUI_SLOW_MODE = 600, GUI_SLOW_SPEED_UP, GUI_SLOW_SPEED_DOWN, GUI_SPLICE, GUI_SEEK_FRAME,
+	GUI_FRAME_SEARCH_NEXT, GUI_FRAME_SEARCH_PREV, GUI_FRAME_SEARCH_END, GUI_TRACE, GUI_HOOK_RAM,
+	GUI_SLOW_SPEED_FIRST = 650, GUI_TAS_LAST = GUI_SLOW_SPEED_FIRST + 31 };
+extern int SlowDownMode, SlowDownSpeed;
+extern unsigned int SeekFrame, SpliceFrame;
+extern bool frameadvSkipLag, frameadvSkipLagForceDisable;
+enum { SEEK_NONE, SEEK_FAR, SEEK_NEAR };
+int Tas_Seek_Mode(void);		// before a frame of the main loop
+void Tas_Seek_Cancel(void);
+int Tas_Slow_Percent(int speed);
+bool Tas_Skip_Lag_Enabled(void);
+void Tas_Skip_Lag_Save(void);
+void Tas_Skip_Lag_Step(void);
+void Gui_Tas_Command(int command);
+void Tas_Load_Config(void);
+void Tas_Save_Config(void (*set)(const char *section, const char *key, const char *value));
+void Tas_Startup(void);			// a splice left from the last session
+
+// ---- fltk_ggenie.cpp: File > Game Genie ----
+enum { GUI_GAME_GENIE = 700 };
+void Gui_Game_Genie(void);
+
+// ---- fltk_tracer.cpp: Tools > Tracer tools (Trace, Hook RAM) ----
+extern bool trace_map, hook_trace;
+void Gui_Tracer_Command(int command);	// GUI_TRACE, GUI_HOOK_RAM
+bool Tracer_Active(void);
+void Tracer_Exec(int cd);
+void Tracer_Access(int what);
+void Tracer_Close(void);
 
 // ---- fltk_config.cpp: gens.cfg (shared with Gens.exe: only its own keys are written) ----
 extern int Gui_Window_Scale;		// Graphics > Window Size
@@ -202,10 +238,11 @@ extern int Disable_Blue_Screen;		// [Options] (Pause_Screen)
 extern int Frame_Advance_Delay;		// [General] Frame Advance Delay Factor
 extern bool Gui_Batch;			// -batch: no sound output, no waiting, no dialogs
 void Load_Config_Gui(const char *Conf_File);	// after Load_Config_Core
+void Gui_Config_Set_Now(const char *section, const char *key, const char *value);	// written into gens.cfg now
 void Save_Config_Gui(const char *Conf_File);
 
 // ---- fltk_hotkeys.cpp ----
-enum { HOTKEY_FAST_FORWARD = 1, HOTKEY_FRAME_ADVANCE };
+enum { HOTKEY_FAST_FORWARD = 1, HOTKEY_FRAME_ADVANCE, HOTKEY_AUTO_FIRE, HOTKEY_AUTO_HOLD, HOTKEY_AUTO_CLEAR };
 void Hotkeys_Load(void);		// from [Input] (Ini_Load done)
 int Hotkeys_Handle(int event);		// FL_KEYDOWN / FL_KEYUP: 1 if a hotkey took it
 bool Hotkeys_Held(int which);		// HOTKEY_*: the key is held now
@@ -231,6 +268,7 @@ const char *Sound_Out_Error(void);
 void Sound_Out_Clear(void);
 double Sound_Out_Queued_Frames(void);
 void Sound_Out_Frame(bool play);	// the samples of the frame out (play) or only cleared
+void Sound_Out_Repeat(void);		// the samples of the last frame again (Slow Mode)
 
 // ---- fltk_theme.cpp ----
 void Theme_Init(void);	// after the first window is shown (FLTK reads the system colours then)
