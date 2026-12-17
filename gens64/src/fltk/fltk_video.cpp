@@ -764,6 +764,22 @@ void Video_Flush(void)
 
 bool Video_Uses_OpenGL(void) { return use_gl(); }
 
+// the mouse in the pixels of the game (input.get of Lua: xmouse, ymouse; outside the picture too)
+void Video_Mouse(int &x, int &y)
+{
+	x = y = 0;
+	if (!video_parent)
+		return;
+	int mx, my;
+	Fl::get_mouse(mx, my);
+	Pic_Rect r = picture_rect(area_x, area_y, area_w, area_h);
+	mx -= video_parent->x_root() + r.x;
+	my -= video_parent->y_root() + r.y;
+	int xres = IS_FULL_X_RESOLUTION ? 320 : 256, yres = IS_FULL_Y_RESOLUTION ? 240 : 224;
+	x = mx * xres / (r.w > 0 ? r.w : 1);
+	y = my * yres / (r.h > 0 ? r.h : 1);
+}
+
 // the intro effect when no game runs (Intro_Style 2, Update_Crazy_Effect every 20 ms, as Gens.exe);
 // stops with a game, without the focus and without OpenGL
 static void intro_tick(void *)

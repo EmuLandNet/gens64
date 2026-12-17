@@ -390,7 +390,44 @@ static void build_menu(void)
 	menubar->mode(menubar->find_index("&Tools/&Movie/&Tracks"), FL_SUBMENU | movie | D);
 	item("&Tools/&Movie/&Stop Movie", "StopMovieKey", cb_cmd, GUI_STOP_MOVIE, file);
 	menubar->mode(menubar->find_index("&Tools/&Movie"), FL_SUBMENU | D);
-	// Tracer tools, Slow Mode (TAS_Tools of Gens.exe)
+	// Lua Scripting, Tracer tools, Slow Mode (TAS_Tools of Gens.exe)
+	item("&Tools/&Lua Scripting/&New Lua Script Window...", "OpenNewLuaScriptWindow", cb_cmd, GUI_LUA_NEW);
+	int last_lua = item("&Tools/&Lua Scripting/&Close All Lua Windows", "CloseLuaScriptWindows", cb_cmd, GUI_LUA_CLOSE_ALL,
+		Lua_Window_Count() ? 0 : I);
+	if (Lua_Window_Count())
+	{
+		menubar->mode(last_lua, menubar->mode(last_lua) | D);
+		for (int i = 0; i < Lua_Window_Count(); i++)
+		{
+			menu_label(label, "&Tools/&Lua Scripting/", Lua_Window_Title(i));
+			last_lua = item(label, NULL, cb_cmd, GUI_LUA_WINDOW_FIRST + i);
+		}
+	}
+	bool lua_divider = false;
+	for (int i = 0; i < MAX_RECENT_SCRIPTS; i++)
+	{
+		const char *path = Recent_Scripts[i];
+		if (!*path || Lua_Script_Open(path))
+			continue;
+		// only the end of the path: the last two folders and the file
+		const char *p = path + strlen(path);
+		int slashes = 0;
+		while (p > path && slashes < 3)
+		{
+			p--;
+			if (*p == '/' || *p == '\\')
+				slashes++;
+		}
+		if (slashes == 3)
+			p++;
+		if (!lua_divider)
+		{
+			menubar->mode(last_lua, menubar->mode(last_lua) | D);
+			lua_divider = true;
+		}
+		menu_label(label, "&Tools/&Lua Scripting/", p);
+		item(label, i == 0 ? "OpenMostRecentLua" : NULL, cb_cmd, GUI_LUA_RECENT_FIRST + i);
+	}
 	item("&Tools/&Tracer tools/&Trace", "TraceKey", cb_cmd, GUI_TRACE, T | (trace_map ? FL_MENU_VALUE : 0));
 	item("&Tools/&Tracer tools/&Hook RAM", "HookKey", cb_cmd, GUI_HOOK_RAM, T | (hook_trace ? FL_MENU_VALUE : 0));
 	menubar->mode(menubar->find_index("&Tools/&Tracer tools"), FL_SUBMENU | D);
@@ -617,6 +654,14 @@ void Gui_Show_Window(int argc, char **argv)
 
 bool Gui_Window_Shown(void) { return main_win && main_win->shown(); }
 
+Fl_Window *Gui_Main_Window(void) { return main_win; }
+
+void Gui_Main_Window_Focus(void)
+{
+	if (main_win && main_win->shown())
+		main_win->show();	// raises it and gives it the focus
+}
+
 bool Gui_Window_Active(void)
 {
 	Fl_Widget *f = Fl::focus();
@@ -654,7 +699,7 @@ void Gui_Toggle_Full_Screen(void)
 	Gui_Redraw_Screen();
 }
 
-// the context menu of the window (right button; Build_Context_Menu of Gens.exe, without Lua and AVI yet)
+// the context menu of the window (right button; Build_Context_Menu of Gens.exe, without AVI yet)
 void Gui_Context_Menu(void)
 {
 	std::vector<Fl_Menu_Item> m;
@@ -689,6 +734,9 @@ void Gui_Context_Menu(void)
 			add("&Open ROM...", GUI_OPEN_ROM);
 			add("&Open Movie...", GUI_PLAY_MOVIE);
 		}
+		divider();
+		add("&Load Last Lua", GUI_LUA_RECENT_FIRST, Recent_Scripts[0][0] ? 0 : FL_MENU_INACTIVE);
+		add("&Open Lua...", GUI_LUA_NEW);
 		divider();
 		add(Paused ? "&Unpause Emulation" : "&Pause Emulation", GUI_PAUSE);
 		add("&Hard Reset", GUI_HARD_RESET);

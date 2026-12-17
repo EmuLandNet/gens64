@@ -174,6 +174,12 @@ void Gui_Open_File(const char *dropped)
 			Gui_Ram_Watch();
 		break;
 	case FILETYPE_SCRIPT:
+	{
+		const char *err = GensOpenScript(logical, NULL, false);
+		if (err)
+			Core_Info(err);
+		break;
+	}
 	case FILETYPE_GYM:
 		snprintf(text, sizeof(text), "%s: not supported by gens-fltk yet", base);
 		Core_Info(text);

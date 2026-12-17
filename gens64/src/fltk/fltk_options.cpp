@@ -41,7 +41,8 @@
 // [Options] of Gens.exe shown by gens-fltk (G_main.cpp: the same defaults)
 int Fast_Blur = 0, Show_FPS = 0, FPS_Style = 0, Show_Message = 1, Message_Style = 0x10, Show_LED = 1, Auto_Pause = 0;
 // paths of tools gens-fltk does not have yet: read and written back as they are
-static char Dump_Dir[1024], Dump_GYM_Dir[1024], Lua_Path[1024];
+static char Dump_Dir[1024], Dump_GYM_Dir[1024];
+char Lua_Dir[1024];	// [General] Lua path (the scripts: fltk_lua.cpp)
 char Watch_Dir[1024];	// also RAM Watch (fltk_ram_tools.cpp)
 char ScrShot_Dir[1024];	// fltk_graphics.cpp: screenshots
 static bool paths_changed = false;	// the directories / BIOS dialogs were confirmed: their keys are written
@@ -61,8 +62,8 @@ void Options_Load_Config(void)
 	Ini_Get_String("General", "Patch path", Rom_Dir, Patch_Dir, sizeof(Patch_Dir));
 	Ini_Get_String("General", "IPS Patch path", Rom_Dir, IPS_Dir, sizeof(IPS_Dir));
 	Ini_Get_String("General", "Watch path", Rom_Dir, Watch_Dir, sizeof(Watch_Dir));
-	Ini_Get_String("General", "Lua path", Rom_Dir, Lua_Path, sizeof(Lua_Path));
-	char *dirs[] = { Dump_Dir, Dump_GYM_Dir, ScrShot_Dir, Patch_Dir, IPS_Dir, Watch_Dir, Lua_Path };
+	Ini_Get_String("General", "Lua path", Rom_Dir, Lua_Dir, sizeof(Lua_Dir));
+	char *dirs[] = { Dump_Dir, Dump_GYM_Dir, ScrShot_Dir, Patch_Dir, IPS_Dir, Watch_Dir, Lua_Dir };
 	for (char *p : dirs)
 		Gui_Unix_Path(p, true);
 	paths_changed = false;
@@ -120,7 +121,7 @@ void Options_Save_Config(void (*set)(const char *section, const char *key, const
 		set("General", "IPS Patch path", IPS_Dir);
 		set("General", "Movie path", Movie_Dir);
 		set("General", "Watch path", Watch_Dir);
-		set("General", "Lua path", Lua_Path);
+		set("General", "Lua path", Lua_Dir);
 		set("General", "Genesis Bios", Genesis_Bios);
 		set("General", "USA CD Bios", US_CD_Bios);
 		set("General", "EUROPE CD Bios", EU_CD_Bios);
@@ -860,7 +861,7 @@ void Gui_Directories(void)
 	static char shaders[1024];
 	snprintf(shaders, sizeof(shaders), "%s", Shader_Folder().c_str());
 	char *values[] = { State_Dir, SRAM_Dir, BRAM_Dir, Dump_Dir, Dump_GYM_Dir, ScrShot_Dir, Patch_Dir, IPS_Dir, Movie_Dir,
-		Watch_Dir, Lua_Path, shaders };
+		Watch_Dir, Lua_Dir, shaders };
 	if (path_dialog("Directories Configuration", labels, values, 12, true))
 	{
 		std::string def = Shader_Folder();

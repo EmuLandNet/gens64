@@ -8,7 +8,7 @@
 // the main window is off and its keys are ignored; closing the debugger window resumes.
 // Differences from Gens.exe (marked "gens64"):
 // - the disassembly scrolls with the mouse wheel too;
-// - the hooks of the Z80 core (z80_trace_*) are set only while the z80 Debug window is open.
+// - the hooks of the Z80 core (z80_trace_*) are set only while the z80 Debug window or a Lua window is open.
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -40,6 +40,7 @@
 #include "Mem_Z80.h"
 #include "Star_68k.h"
 #include "z80.h"
+#include "luascript.h"
 
 extern "C" {
 	char *M68KDisasm2(unsigned short (*NW)(), unsigned int (*NL)(), unsigned int hook_pc);	// M68KD.c
@@ -469,9 +470,7 @@ public:
 	}
 	void opened(bool on) override
 	{
-		z80_trace_pc = on ? z80_hook_pc : NULL;
-		z80_trace_read = on ? z80_hook_read : NULL;
-		z80_trace_write = on ? z80_hook_write : NULL;
+		Debugger_Update_Z80_Hooks();
 	}
 };
 
@@ -479,20 +478,33 @@ static M68k_Debugger m68k_dbg;
 static Z80_Debugger z80_dbg;
 bool Debugger_M68k_Active = false;	// the 68000 window is open (fltk_host.cpp: the hooks go there)
 
+// the hooks of the Z80 core: the debugger and the memory hooks of Lua (z80_debugwindow.cpp of Gens.exe)
 static void z80_hook_pc(unsigned int pc)
 {
 	if (z80_dbg.open())
 		z80_dbg.trace_pc_common(pc);
+	CallRegisteredLuaMemHook(pc, 1, 0, LUAMEMHOOK_EXEC_Z80);
 }
 static void z80_hook_read(unsigned int adr, unsigned int size)
 {
 	if (z80_dbg.open())
 		z80_dbg.trace_access(adr, adr + size - 1, false);
+	CallRegisteredLuaMemHook(adr, size, 0, LUAMEMHOOK_READ_Z80);
 }
 static void z80_hook_write(unsigned int adr, unsigned int size)
 {
 	if (z80_dbg.open())
 		z80_dbg.trace_access(adr, adr + size - 1, true);
+	CallRegisteredLuaMemHook(adr, size, 0, LUAMEMHOOK_WRITE_Z80);
+}
+
+// gens64: the Z80 core calls its hooks only while the z80 Debug window or a Lua window is open
+void Debugger_Update_Z80_Hooks(void)
+{
+	bool on = z80_dbg.open() || Lua_Window_Count() > 0;
+	z80_trace_pc = on ? z80_hook_pc : NULL;
+	z80_trace_read = on ? z80_hook_read : NULL;
+	z80_trace_write = on ? z80_hook_write : NULL;
 }
 
 // ---- the window: drawing and events ----
@@ -930,6 +942,24 @@ void Debugger_Trace_Access(int what)
 	case CORE_TRACE_write_byte: m68k_dbg.trace_access(a, a, true); break;
 	case CORE_TRACE_write_word: m68k_dbg.trace_access(a, (a + 1) & 0xFFFFFF, true); break;
 	case CORE_TRACE_write_dword: m68k_dbg.trace_access(a, (a + 3) & 0xFFFFFF, true); break;
+	}
+}
+
+// gens.breakpoint / z80.breakpoint of Lua: stop in the debugger (opened if needed) at the instruction now
+void Debugger_Lua_Break(bool z80, const char *why)
+{
+	if (z80)
+	{
+		Gui_Z80_Debug();
+		z80_dbg.set_why(why);
+		z80_dbg.breakpoint(z80_dbg.last_pc);
+	}
+	else
+	{
+		Gui_M68k_Debug();
+		m68k_dbg.set_why(why);
+		m68k_dbg.last_pc = hook_pc & 0xFFFFFF;	// the window may have just been opened: nothing traced yet
+		m68k_dbg.breakpoint(m68k_dbg.last_pc);
 	}
 }
 

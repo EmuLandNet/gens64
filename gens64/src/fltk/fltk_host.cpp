@@ -167,14 +167,49 @@ extern "C" void Core_Sound_Frame_Done(void) {}	// the WAV / AVI dumps: not yet
 // ---- not yet: dumps, netplay, the tools ----
 extern "C" void Core_Dumps_Stop(void) {}
 extern "C" void Core_CC_Close(void) {}
-extern "C" void Core_Lua_Event(int calltype) {}
-// the memory hooks of Lua for the tracers (win32/tracer.cpp): no Lua yet
-void CallRegisteredLuaMemHook(unsigned int address, int size, unsigned int value, LuaMemHookType hookType) {}
-extern "C" void Core_Lua_Stop_All(void) {}
-extern "C" void Core_Lua_Restart_All(void) {}
-extern "C" void Core_Lua_Enable_Stop(int enable) {}
-extern "C" void Core_Lua_Save_State(int stateNumber, const char *Name) {}
-extern "C" void Core_Lua_Load_State(int stateNumber, const char *Name) {}
+// Lua (fltk_lua.cpp; the Lua of Gens.exe, win32/luascript.cpp), as win32_host.cpp
+extern "C" void Core_Lua_Event(int calltype) { CallRegisteredLuaFunctions((LuaCallID) calltype); }
+extern "C" void Core_Lua_Stop_All(void) { StopAllLuaScripts(); }
+extern "C" void Core_Lua_Restart_All(void) { RestartAllLuaScripts(); }
+extern "C" void Core_Lua_Enable_Stop(int enable) { EnableStopAllLuaScripts(enable != 0); }
+
+// the data the scripts keep with a savestate: <state>.luasav
+extern "C" void Core_Lua_Save_State(int stateNumber, const char *Name)
+{
+	LuaSaveData saveData;
+	CallRegisteredLuaSaveFunctions(stateNumber, saveData);
+	char luaSaveFilename[512];
+	strncpy(luaSaveFilename, Name, 512);
+	luaSaveFilename[512 - (1 + 7)] = '\0';
+	strcat(luaSaveFilename, ".luasav");
+	if (saveData.recordList)
+	{
+		FILE *f = fopen(luaSaveFilename, "wb");
+		if (f)
+		{
+			saveData.ExportRecords(f);
+			fclose(f);
+		}
+	}
+	else
+		remove(luaSaveFilename);
+}
+
+extern "C" void Core_Lua_Load_State(int stateNumber, const char *Name)
+{
+	LuaSaveData saveData;
+	char luaSaveFilename[512];
+	strncpy(luaSaveFilename, Name, 512);
+	luaSaveFilename[512 - (1 + 7)] = '\0';
+	strcat(luaSaveFilename, ".luasav");
+	FILE *f = fopen(luaSaveFilename, "rb");
+	if (f)
+	{
+		saveData.ImportRecords(f);
+		fclose(f);
+	}
+	CallRegisteredLuaLoadFunctions(stateNumber, saveData);
+}
 extern "C" void Core_Ram_Search_Update(void) { Ram_Tools_Frame(); }
 extern "C" void Core_Ram_Search_Reset(void) { Ram_Tools_Reset(); }
 void Draw_Sprite_Boxes(void);	// win32/sprite_boxing.cpp (portable)
@@ -184,14 +219,14 @@ extern "C" void Core_GYM_Write(char v0, char v1, char v2) {}
 // and to Trace / Hook RAM (fltk_tracer.cpp)
 extern "C" void Core_Trace_Access(int what)
 {
-	if (Tracer_Active())
+	if (Tracer_Active() || Lua_Window_Count())	// the tracers call the memory hooks of Lua too
 		Tracer_Access(what);
 	if (Debugger_M68k_Active)
 		Debugger_Trace_Access(what);
 }
 extern "C" void Core_Trace_Exec(int cd)
 {
-	if (Tracer_Active())
+	if (Tracer_Active() || Lua_Window_Count())
 		Tracer_Exec(cd);
 	if (!cd && Debugger_M68k_Active)
 		Debugger_Trace_Exec();

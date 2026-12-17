@@ -101,6 +101,26 @@ static Hotkey hotkeys[] =
 	{ "AutoFireKey", "Auto-Fire Modifier", HK_NONE, 0, NULL, HOTKEY_AUTO_FIRE },
 	{ "AutoHoldKey", "Auto-Hold Modifier", HK_NONE, 0, NULL, HOTKEY_AUTO_HOLD },
 	{ "AutoClearKey", "Clear Auto-Fire and Auto-Hold", HK_NONE, 0xC0, NULL, HOTKEY_AUTO_CLEAR },	// VK_OEM_3
+	// Lua
+	{ "OpenNewLuaScriptWindow", "New Lua Script Window", HK_NONE, 0, cmd, GUI_LUA_NEW },
+	{ "CloseLuaScriptWindows", "Close Lua Script Windows", HK_NONE, 0, cmd, GUI_LUA_CLOSE_ALL },
+	{ "OpenMostRecentLua", "Open Most Recent Lua Script", HK_NONE, 0, cmd, GUI_LUA_RECENT_FIRST },
+	{ "LuaHotkey1", "Lua Custom Hotkey 1", HK_NONE, 0, cmd, GUI_LUA_HOTKEY_FIRST + 0 },
+	{ "LuaHotkey2", "Lua Custom Hotkey 2", HK_NONE, 0, cmd, GUI_LUA_HOTKEY_FIRST + 1 },
+	{ "LuaHotkey3", "Lua Custom Hotkey 3", HK_NONE, 0, cmd, GUI_LUA_HOTKEY_FIRST + 2 },
+	{ "LuaHotkey4", "Lua Custom Hotkey 4", HK_NONE, 0, cmd, GUI_LUA_HOTKEY_FIRST + 3 },
+	{ "LuaHotkey5", "Lua Custom Hotkey 5", HK_NONE, 0, cmd, GUI_LUA_HOTKEY_FIRST + 4 },
+	{ "LuaHotkey6", "Lua Custom Hotkey 6", HK_NONE, 0, cmd, GUI_LUA_HOTKEY_FIRST + 5 },
+	{ "LuaHotkey7", "Lua Custom Hotkey 7", HK_NONE, 0, cmd, GUI_LUA_HOTKEY_FIRST + 6 },
+	{ "LuaHotkey8", "Lua Custom Hotkey 8", HK_NONE, 0, cmd, GUI_LUA_HOTKEY_FIRST + 7 },
+	{ "LuaHotkey9", "Lua Custom Hotkey 9", HK_NONE, 0, cmd, GUI_LUA_HOTKEY_FIRST + 8 },
+	{ "LuaHotkey10", "Lua Custom Hotkey 10", HK_NONE, 0, cmd, GUI_LUA_HOTKEY_FIRST + 9 },
+	{ "LuaHotkey11", "Lua Custom Hotkey 11", HK_NONE, 0, cmd, GUI_LUA_HOTKEY_FIRST + 10 },
+	{ "LuaHotkey12", "Lua Custom Hotkey 12", HK_NONE, 0, cmd, GUI_LUA_HOTKEY_FIRST + 11 },
+	{ "LuaHotkey13", "Lua Custom Hotkey 13", HK_NONE, 0, cmd, GUI_LUA_HOTKEY_FIRST + 12 },
+	{ "LuaHotkey14", "Lua Custom Hotkey 14", HK_NONE, 0, cmd, GUI_LUA_HOTKEY_FIRST + 13 },
+	{ "LuaHotkey15", "Lua Custom Hotkey 15", HK_NONE, 0, cmd, GUI_LUA_HOTKEY_FIRST + 14 },
+	{ "LuaHotkey16", "Lua Custom Hotkey 16", HK_NONE, 0, cmd, GUI_LUA_HOTKEY_FIRST + 15 },
 	{ "TraceKey", "Instruction Tracing On/Off", HK_CTRL | HK_SHIFT, 0xBF, cmd, GUI_TRACE },	// VK_OEM_2
 	{ "HookKey", "Memory Hooking On/Off", HK_CTRL | HK_SHIFT, 0xBE, cmd, GUI_HOOK_RAM },	// VK_OEM_PERIOD
 	// Graphics
@@ -188,6 +208,8 @@ static int vk_to_fl(int vk)
 	}
 	return 0;
 }
+
+int Hotkeys_Vk_To_Fl(int vk) { return vk_to_fl(vk); }
 
 static int mod_to_fl(int mod)
 {

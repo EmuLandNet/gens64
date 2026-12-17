@@ -769,7 +769,7 @@ union luai_Cast { double l_d; long l_l; };
 //  "The specified module could not be found."
 // Unfortunately, the useful error appears in an ugly modal dialog that's impossible to extract text from,
 // but it's better than leaving the user completely clueless.
-#ifdef loadlib_c
+#if defined(loadlib_c) && defined(_WIN32)	/* gens64: Windows only (gens-fltk on Linux) */
 #include <windows.h>
 #define LoadLibraryA(path) (SetErrorMode(0), LoadLibraryA(path)); SetErrorMode(SEM_FAILCRITICALERRORS)
 #endif

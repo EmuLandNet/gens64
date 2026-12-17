@@ -453,6 +453,21 @@ static void set_condensed(long long in)
 #undef BIT
 }
 
+// PeekInputCondensed: the keys of players 1, 1B, 1C, 2 now, without the auto fire and the movie
+long long Input_Peek_Condensed(void)
+{
+	Input_Update();
+#define K(n, b) ((long long) up(Keys_Def[n].key[PAD_##b]))
+#define PAD8(n) (K(n, UP) | (K(n, DOWN) << 1) | (K(n, LEFT) << 2) | (K(n, RIGHT) << 3) | (K(n, A) << 4) | \
+	(K(n, B) << 5) | (K(n, C) << 6) | (K(n, START) << 7))
+	long long a = PAD8(0), b = PAD8(2), c = PAD8(3), d = PAD8(1);
+	long long e = K(0, X) | (K(0, Y) << 1) | (K(0, Z) << 2) | (K(0, MODE) << 3) | (K(1, X) << 4) | (K(1, Y) << 5) |
+		(K(1, Z) << 6) | (K(1, MODE) << 7);
+#undef PAD8
+#undef K
+	return a | (b << 8) | (c << 16) | (d << 24) | (e << 32) | (long long) 0xFFFFFF0000000000ULL;
+}
+
 static long long last_condensed = ~0LL, next_condensed = ~0LL, next_mask = ~0LL;
 static bool next_set = false;
 

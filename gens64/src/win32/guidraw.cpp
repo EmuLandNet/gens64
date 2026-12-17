@@ -28,7 +28,9 @@
 //DrawBoxCWH draws a rectangle defined by point x,y (upper-left corner), width w, and height h
 //DrawEccoOct draws an octogon defined by point x,y (midpoint), and radius r, according to an algorithm used in Ecco 2
 
+#ifndef GENS64_FLTK
 #include <windows.h>
+#endif
 #include "guidraw.h"
 #include "drawutil.h"
 #include "math.h"

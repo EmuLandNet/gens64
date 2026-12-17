@@ -104,6 +104,10 @@ bool Gui_Full_Screen(void);		// fltk_window.cpp
 void Gui_Toggle_Full_Screen(void);
 void Gui_Popup_Menu(void);
 void Gui_Context_Menu(void);	// the right button in a window (Build_Context_Menu)
+void Video_Mouse(int &x, int &y);	// the mouse in game pixels (fltk_video.cpp)
+void Video_Flush(void);			// the picture drawn now
+Fl_Window *Gui_Main_Window(void);
+void Gui_Main_Window_Focus(void);	// the main window to the front, with the keys
 
 // ---- fltk_graphics.cpp: the Graphics menu ----
 enum { GUI_FULL_SCREEN = 200, GUI_VSYNC, GUI_INTEGER_SCALE, GUI_ASPECT, GUI_SPRITE_LIMIT, GUI_FAST_BLUR, GUI_SHOW_FPS,
@@ -220,6 +224,28 @@ void Tas_Load_Config(void);
 void Tas_Save_Config(void (*set)(const char *section, const char *key, const char *value));
 void Tas_Startup(void);			// a splice left from the last session
 
+// ---- fltk_lua.cpp: Tools > Lua Scripting ----
+enum { GUI_LUA_NEW = 750, GUI_LUA_CLOSE_ALL, GUI_LUA_WINDOW_FIRST = 760, GUI_LUA_RECENT_FIRST = 780,
+	GUI_LUA_HOTKEY_FIRST = 800, GUI_LUA_LAST = GUI_LUA_HOTKEY_FIRST + 15 };
+extern char Lua_Dir[1024];
+#ifndef MAX_RECENT_SCRIPTS
+#define MAX_RECENT_SCRIPTS 15
+#endif
+extern char Recent_Scripts[MAX_RECENT_SCRIPTS][1024];
+void Gui_Lua_Command(int command);
+int Lua_Window_Count(void);
+const char *Lua_Window_Title(int i);
+bool Lua_Script_Open(const char *path);
+void Lua_Load_Config(void);
+void Lua_Save_Config(void (*set)(const char *section, const char *key, const char *value));
+void Lua_Quit(void);
+const char *GensOpenScript(const char *filename, const char *extraDirToCheck, bool makeSubservient);
+bool Gui_Main_Loop_Step(bool allow_sleep, bool allow_emulate);	// fltk_main.cpp (Step_Gens_MainLoop)
+extern bool TurboMode;			// fast forward now
+long long Input_Peek_Condensed(void);	// PeekInputCondensed (fltk_input.cpp)
+void Debugger_Lua_Break(bool z80, const char *why);
+void Debugger_Update_Z80_Hooks(void);	// after a z80 Debug or Lua window opened or closed	// gens.breakpoint, z80.breakpoint (fltk_debugger.cpp)
+
 // ---- fltk_ggenie.cpp: File > Game Genie ----
 enum { GUI_GAME_GENIE = 700 };
 void Gui_Game_Genie(void);
@@ -256,6 +282,7 @@ void Hotkeys_Get_Default(int i, int &di, int &mod, int &vk);
 void Hotkeys_Set(int i, int di, int mod, int vk);
 const char *Hotkeys_Text(int di, int mod, int vk);		// "Ctrl Shift R"
 int Hotkeys_Fl_To_Vk(int fl);
+int Hotkeys_Vk_To_Fl(int vk);		// a virtual key of Windows -> FLTK (0: none)
 void Hotkeys_Save(void (*set)(const char *section, const char *key, const char *value));
 
 // ---- fltk_sound.cpp ----

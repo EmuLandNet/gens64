@@ -2,7 +2,11 @@
 #include "core_state.h"
 #include "gens.h"
 #include "save.h"
+#ifndef GENS64_FLTK
 #include "g_main.h"
+#else
+#include "lua_host.h"	// gens64: gens-fltk (src/fltk): its stand-ins for the Windows parts used here
+#endif
 #include "misc.h"
 #include "guidraw.h"
 #include "movie.h"
@@ -13,9 +17,11 @@
 #include "Cpu_68k.h"
 #include "io.h"
 #include "ym2612.h"
+#ifndef GENS64_FLTK
 #include "resource.h"
 #include "m68k_debugwindow.h"	// gens64: gens.breakpoint, z80.breakpoint (Gens r57shell mod)
 #include "z80_debugwindow.h"
+#endif
 #include <assert.h>
 #include <vector>
 #include <map>
@@ -611,7 +617,9 @@ static int doPopup(lua_State* L, const char* deftype, const char* deficon)
 
 	static const char * const titles [] = {"Notice", "Question", "Warning", "Error"};
 	const char* answer = "ok";
-#ifdef _WIN32
+#if defined(GENS64_FLTK)
+	answer = Lua_Host_Popup(luaStateToUIDMap[L], str, titles[iicon], itype, iicon);
+#elif defined(_WIN32)
 	static const int etypes [] = {MB_OK, MB_YESNO, MB_YESNOCANCEL, MB_OKCANCEL, MB_ABORTRETRYIGNORE};
 	static const int eicons [] = {MB_ICONINFORMATION, MB_ICONQUESTION, MB_ICONWARNING, MB_ICONERROR};
 	DialogsOpen++;
@@ -665,6 +673,7 @@ const char *prompt_default = new char[1]; /* gens64: MSVC accepted new char[] */
 int prompt_maxlength;
 char *prompt_result = new char[1]; /* gens64: MSVC accepted new char[] */
 
+#ifndef GENS64_FLTK
 LRESULT CALLBACK LuaPromptProc(HWND hDlg, UINT uMsg, WPARAM wParam, LPARAM lParam)
 {
 	RECT r;
@@ -753,8 +762,23 @@ LRESULT CALLBACK LuaPromptProc(HWND hDlg, UINT uMsg, WPARAM wParam, LPARAM lPara
 	return false;
 }
 
+#endif // GENS64_FLTK
+
 static int doPrompt(lua_State* L, const char *defstr, const char *defvalue, const int deflength)
 {
+#ifdef GENS64_FLTK
+	{
+		std::string result;
+		const char *text = (const char *) (lua_type(L,1) == LUA_TSTRING ? lua_tostring(L,1) : defstr);
+		const char *def = (const char *) (lua_type(L,2) == LUA_TSTRING ? lua_tostring(L,2) : defvalue);
+		int maxlength = lua_type(L,3) == LUA_TNUMBER ? lua_tointeger(L,3) : deflength;
+		if (Lua_Host_Prompt(luaStateToUIDMap[L], text, def, maxlength, result))
+			lua_pushstring(L, result.c_str());
+		else
+			lua_pushnil(L);
+		return 1;
+	}
+#else
 	prompt_str = (const char *) (lua_type(L,1) == LUA_TSTRING ? lua_tostring(L,1) : defstr);
 	prompt_default = (const char *) (lua_type(L,2) == LUA_TSTRING ? lua_tostring(L,2) : defvalue);
 	prompt_maxlength = lua_type(L,3) == LUA_TNUMBER ? lua_tointeger(L,3) : deflength;
@@ -775,6 +799,7 @@ static int doPrompt(lua_State* L, const char *defstr, const char *defvalue, cons
 	EnableWindow(HWnd, true);
 
 	return 1;
+#endif
 }
 
 // string input.prompt()
@@ -1624,7 +1649,9 @@ void indicateBusy(lua_State* L, bool busy)
 		lua_pop(L, 1);
 	}
 */
-#ifdef _WIN32
+#if defined(GENS64_FLTK)
+	Lua_Host_Busy(luaStateToUIDMap[L], busy);
+#elif defined(_WIN32)
 	int uid = luaStateToUIDMap[L];
 	HWND hDlg = (HWND)uid;
 	char str [1024];
@@ -3512,25 +3539,38 @@ extern "C" unsigned int hook_pc;
 DEFINE_LUA_FUNCTION(gens_breakpoint, "[message]")
 {
 	const char *msg = (lua_type(L,1) == LUA_TSTRING) ? lua_tostring(L,1) : "Breakpoint from Lua";
+#ifdef GENS64_FLTK
+	Lua_Host_Breakpoint(false, msg);
+#else
 	M68kDW.SetWhyBreak(msg);
 	M68kDW.last_pc = hook_pc & 0xFFFFFF;	// (the window may have just been opened: nothing traced yet)
 	M68kDW.Breakpoint(hook_pc & 0xFFFFFF);
+#endif
 	return 0;
 }
 // z80.breakpoint([message]): the same in the Z80 debugger, at the last Z80 instruction it saw
 DEFINE_LUA_FUNCTION(z80_breakpoint, "[message]")
 {
 	const char *msg = (lua_type(L,1) == LUA_TSTRING) ? lua_tostring(L,1) : "Breakpoint from Lua";
+#ifdef GENS64_FLTK
+	Lua_Host_Breakpoint(true, msg);
+#else
 	z80DW.SetWhyBreak(msg);
 	z80DW.Breakpoint(z80DW.last_pc);
+#endif
 	return 0;
 }
 DEFINE_LUA_FUNCTION(gens_hardreset, "")
 {
 	if (Debugger_Stopped)
 		luaL_error(L, "can't reset while stopped at a debugger breakpoint");
+#ifdef GENS64_FLTK
+	if (Game)
+		Lua_Host_Hard_Reset();
+#else
 	if (Game)
 		PostMessage(HWnd, WM_COMMAND, ID_CPU_RESET, 0);
+#endif
 	return 0;
 }
 
@@ -3816,7 +3856,7 @@ DEFINE_LUA_FUNCTION(sound_clear, "")
 	return 0;
 }
 
-#ifdef _WIN32
+#if defined(_WIN32) || defined(GENS64_FLTK)
 const char* s_keyToName[256] =
 {
 	NULL,
@@ -3930,7 +3970,26 @@ DEFINE_LUA_FUNCTION(input_getcurrentinputstatus, "")
 {
 	lua_newtable(L);
 
-#ifdef _WIN32
+#if defined(GENS64_FLTK)
+	// gens64: gens-fltk: the keys and the mouse through FLTK (fltk_lua.cpp)
+	for(int i = 1; i < 255; i++)
+	{
+		const char* name = s_keyToName[i];
+		if(name && Lua_Host_Key(i))
+		{
+			lua_pushboolean(L, true);
+			lua_setfield(L, -2, name);
+		}
+	}
+	{
+		int x, y;
+		Lua_Host_Mouse(x, y);
+		lua_pushinteger(L, x);
+		lua_setfield(L, -2, "xmouse");
+		lua_pushinteger(L, y);
+		lua_setfield(L, -2, "ymouse");
+	}
+#elif defined(_WIN32)
 	// keyboard and mouse button status
 	{
 		unsigned char keys [256];
