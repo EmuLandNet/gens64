@@ -98,6 +98,7 @@ void Video_Create(Fl_Window *parent, int X, int Y, int W, int H);
 void Video_Layout(int X, int Y, int W, int H);
 void Video_Redraw(void);
 void Video_Start_Intro(void);
+void Video_Intro_Seed(void);		// the intro effect starts from the frame now (a game closed)
 bool Video_Uses_OpenGL(void);
 bool Video_Get_Frame(std::vector<unsigned char> &rgb, int &w, int &h);	// MD_Screen32 as RGB
 bool Gui_Full_Screen(void);		// fltk_window.cpp

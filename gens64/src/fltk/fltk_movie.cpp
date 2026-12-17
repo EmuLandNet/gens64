@@ -804,6 +804,21 @@ static void draw_text(const char *text, double x, double y, double k, Fl_Color c
 	fl_draw(text, tx, ty);
 }
 
+// the black under the counters and the input (Gens.exe drew them as 6x7 / 4x7 cells, black around the
+// glyphs): x, y, w, h in the picture's own pixels; at least as wide as the text drawn
+static void black_box(int X, int Y, double x, double y, double w, double h, double sx, double sy, const char *text)
+{
+	int bw = (int) (w * sx + 0.5);
+	if (text)
+	{
+		int tw = (int) fl_width(text) + 2;
+		if (tw > bw)
+			bw = tw;
+	}
+	// one screen pixel more on the left and below: the outline of the text
+	fl_rectf(X + (int) (x * sx) - 1, Y + (int) (y * sy), bw + 1, (int) (h * sy + 0.5) + 1, FL_BLACK);
+}
+
 void Gui_Draw_Movie_Overlay(int X, int Y, int W, int H, double k)
 {
 	if (!Game)
@@ -860,6 +875,7 @@ void Gui_Draw_Movie_Overlay(int X, int Y, int W, int H, double k)
 				x -= 64;
 		}
 		// red on a lag frame; the total of a movie that is not playing in red too
+		black_box(X, Y, x, py, 6.0 * strlen(text), 8, sx, sy, text);
 		const char *slash = strchr(text, '/');
 		Fl_Color c = Lag_Frame ? FL_RED : FL_WHITE;
 		if (slash)
@@ -882,6 +898,7 @@ void Gui_Draw_Movie_Overlay(int X, int Y, int W, int H, double k)
 		else
 			sprintf(text, "%u:%02u:%02u", LagCount / (fps * 60), (LagCount / fps) % 60, LagCount % fps);
 		double x = px - (right && !IS_FULL_X_RESOLUTION ? 64 : 0);
+		black_box(X, Y, x, py + 7, 6.0 * strlen(text), 8, sx, sy, text);
 		draw_text(text, x * sx / sy, py + 8, sy, FL_RED, X, Y + asc);
 	}
 	if (ShowInputEnabled)
@@ -906,6 +923,7 @@ void Gui_Draw_Movie_Overlay(int X, int Y, int W, int H, double k)
 		Fl_Color c2 = team ? fl_rgb_color(0x00, 0xFF, 0x00) : fl_rgb_color(0xFF, 0x80, 0x00);
 		Fl_Color c3 = fl_rgb_color(0xFF, 0x00, 0x00);
 		double x0 = px - (right && !IS_FULL_X_RESOLUTION ? 64 : 0);
+		black_box(X, Y, x0, py - 7, 48, 7, sx, sy, NULL);
 		for (int i = 0; i < 12; i++)
 		{
 			double x = (x0 + i * 4) * sx / sy * 1.0;

@@ -105,6 +105,7 @@ void Gui_Close_Rom(void)
 	if (MainMovie.File)
 		CloseMovieFile(&MainMovie);
 	Debug = 0;
+	Video_Intro_Seed();	// the last frame fades into the intro effect, as in Gens.exe
 	Free_Rom(Game);
 	Core_Release_Temp_Files("rom", NULL);
 	Core_Release_Temp_Files("bios", NULL);

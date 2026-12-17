@@ -351,6 +351,7 @@ static const char *FS_INTRO_SHOW =
 	"}\n";
 
 static const int TEX_W = 336, TEX_H = 240;	// MD_Screen32
+static std::vector<unsigned int> intro_seed;	// the start of the intro effect (Video_Intro_Seed)
 
 class Gl_Screen : public Fl_Gl_Window
 {
@@ -633,6 +634,14 @@ void Gl_Screen::draw_intro(const Pic_Rect &r)
 		glViewport(0, 0, pixel_w(), pixel_h());
 		intro_cur = next;
 	}
+	if (!intro_seed.empty())
+	{
+		// the last frame of the game closed: the effect goes on from it (its "ghost" fades into the effect,
+		// as in Gens.exe, where the effect worked on the screen buffer)
+		glBindTexture(GL_TEXTURE_2D, intro_tex[intro_cur]);
+		glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, TEX_W, TEX_H, GL_BGRA, GL_UNSIGNED_BYTE, &intro_seed[0]);
+		intro_seed.clear();
+	}
 	glBindTexture(GL_TEXTURE_2D, intro_tex[intro_cur]);
 	p_glUseProgram(prog_show);
 	p_glUniform1i(p_glGetUniformLocation(prog_show, "tex"), 0);
@@ -778,6 +787,16 @@ void Video_Mouse(int &x, int &y)
 	int xres = IS_FULL_X_RESOLUTION ? 320 : 256, yres = IS_FULL_Y_RESOLUTION ? 240 : 224;
 	x = mx * xres / (r.w > 0 ? r.w : 1);
 	y = my * yres / (r.h > 0 ? r.h : 1);
+}
+
+// a game is closed: the intro effect starts from its last frame, in the levels of the effect (5 bits a
+// channel coloured, 8 bits tinted)
+void Video_Intro_Seed(void)
+{
+	intro_seed.assign(MD_Screen32, MD_Screen32 + TEX_W * TEX_H);
+	if (Effect_Color == 0)
+		for (unsigned int &p : intro_seed)
+			p &= 0xF8F8F8;
 }
 
 // the intro effect when no game runs (Intro_Style 2, Update_Crazy_Effect every 20 ms, as Gens.exe);
