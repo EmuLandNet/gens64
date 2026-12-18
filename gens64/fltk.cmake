@@ -68,9 +68,9 @@ if(WIN32)
   set(fltk_res ${CMAKE_CURRENT_BINARY_DIR}/gens-fltk.res.o)
   add_custom_command(OUTPUT ${fltk_res}
     COMMAND ${Python3_EXECUTABLE} ${PROJECT_SOURCE_DIR}/tools/refbuild/fix_ico.py ${R}/resource/Gens2.ico ${CMAKE_CURRENT_BINARY_DIR}/Gens2.ico
-    COMMAND ${CMAKE_RC_COMPILER} -I ${CMAKE_CURRENT_BINARY_DIR} ${R}/src/fltk/gens-fltk.rc -O coff -o ${fltk_res}
+    COMMAND ${CMAKE_RC_COMPILER} -I ${CMAKE_CURRENT_BINARY_DIR} -I ${R}/src/fltk ${R}/src/fltk/gens-fltk.rc -O coff -o ${fltk_res}
     WORKING_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}
-    DEPENDS ${R}/src/fltk/gens-fltk.rc ${R}/resource/Gens2.ico ${PROJECT_SOURCE_DIR}/tools/refbuild/fix_ico.py
+    DEPENDS ${R}/src/fltk/gens-fltk.rc ${R}/src/fltk/gens-fltk.manifest ${R}/resource/Gens2.ico ${PROJECT_SOURCE_DIR}/tools/refbuild/fix_ico.py
     COMMENT "gens-fltk resources" VERBATIM)
   set_source_files_properties(${fltk_res} PROPERTIES EXTERNAL_OBJECT TRUE GENERATED TRUE)
   add_executable(gens-fltk WIN32 ${GENS_FLTK_SOURCES} ${fltk_res})

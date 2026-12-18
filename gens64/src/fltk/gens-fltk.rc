@@ -2,3 +2,5 @@
 // taskbar show Sonic (IDI_SONIC of Gens.exe's window), from Fl_Window::default_icons (fltk_about.cpp).
 // The .ico is passed through fix_ico.py (fltk.cmake).
 1 ICON "Gens2.ico"
+// the manifest (RT_MANIFEST 24, id 1): UTF-8 as the "ANSI" code page, see gens-fltk.manifest
+1 24 "gens-fltk.manifest"
