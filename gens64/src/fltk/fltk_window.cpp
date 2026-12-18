@@ -84,35 +84,7 @@ static void cb_options(Fl_Widget *, void *v)
 }
 static void cb_scheme(Fl_Widget *, void *v) { Theme_Set_Scheme((const char *) v); Gui_Update_Menu(); }
 
-static void cb_about(Fl_Widget *, void *)
-{
-	fl_message_title("About gens-fltk");
-	fl_message("%s",
-#ifdef GENS64_REV
-		GENS_NAME ", build " GENS64_REV ", FLTK interface\n\n"
-#endif
-		"Original version (c) 1999/2002 by St\xc3\xa9phane Dallongeville\n"
-		"and the Gens development team\n\n"
-		"Based on Gens Re-Recording v11c (svn341)\n"
-		"by Jyzero, Nitsuja, Upthorn,\n"
-		"with adelikat, gocha, feos and the TASVideos community\n\n"
-		"Includes features of Gens r57shell mod (c) 2011-2014 r57shell\n\n"
-		"From Genesis Plus GX by Eke-Eke: YX5200 MP3 player, CFI flash save,\n"
-		"ROM mappers over 6 MB, T-5740 board, Super Fighter Team boards,\n"
-		"Sega CD WAV and CHD images, SVP (c) 2008 Grazvydas \"notaz\" Ignotas\n\n"
-		"Paprium cartridge processor: \"Project Little Man\"\n"
-		"high-level emulation from a Genesis Plus GX fork\n\n"
-		"libchdr (c) Romain Tisserand (BSD), zstd (c) Meta (BSD),\n"
-		"LZMA SDK by Igor Pavlov (public domain),\n"
-		"zlib (c) Jean-loup Gailly and Mark Adler,\n"
-		"dr_flac by David Reid (public domain), minimp3 by lieff (public domain)\n\n"
-		"Interface: FLTK 1.4 (c) Bill Spitzak and others (LGPL 2 with the FLTK exceptions);\n"
-		"the boxes of the dark theme are FLTK's Gleam, GTK+, Plastic and Oxy schemes\n"
-		"(Oxy (c) 2011 Dmitrij K. \"kdiman\", Gleam (c) Michael Sweet, Colin Jones);\n"
-		"sound and joypads: SDL 3 (zlib licence);\n"
-		"shaders: librashader (c) Ronny Chan (MPL 2.0), loaded at run time,\n"
-		"and the slang shaders of libretro (their authors, their licences)");
-}
+static void cb_about(Fl_Widget *, void *) { Gui_About(); }	// fltk_about.cpp
 
 static Fl_Menu_Bar *menubar;
 static int window_scale = 2;
@@ -639,6 +611,7 @@ void Gui_Place_Tool_Window(Fl_Window *w)
 void Gui_Create_Window(int scale)
 {
 	window_scale = scale;
+	Gui_Set_Icons();	// the Sonic icon of Gens.exe for every window (fltk_about.cpp)
 	int W = SCREEN_W * scale, H = SCREEN_H * scale;
 	main_win = new Gens_Window(W, H + MENU_H, GENS_NAME " - Idle");
 	main_win->callback(window_close);

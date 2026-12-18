@@ -247,6 +247,10 @@ long long Input_Peek_Condensed(void);	// PeekInputCondensed (fltk_input.cpp)
 void Debugger_Lua_Break(bool z80, const char *why);
 void Debugger_Update_Z80_Hooks(void);	// after a z80 Debug or Lua window opened or closed	// gens.breakpoint, z80.breakpoint (fltk_debugger.cpp)
 
+// ---- fltk_about.cpp: Help > About, the icon of the windows ----
+void Gui_About(void);
+void Gui_Set_Icons(void);
+
 // ---- fltk_record.cpp: Tools > AVI (video), Sound > WAV / GYM dump ----
 enum { GUI_RECORD_TOGGLE = 850, GUI_RECORD_SETTINGS, GUI_WAV_DUMP, GUI_GYM_DUMP };
 void Gui_Record_Command(int command);
