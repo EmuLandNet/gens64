@@ -676,8 +676,9 @@ void Gl_Screen::draw_intro(const Pic_Rect &r)
 }
 
 // ---------------------------------------------------------------------------------------------------
-// the mouse over the picture: a double click switches the full screen (as Gens.exe); in full screen the
-// right button opens the menu, the pointer hides after 2 seconds without moving
+// the mouse over the picture: a double click switches the full screen (as Gens.exe); the right button opens
+// the context menu; in full screen the menu bar shows at the top edge, the pointer hides after 2 seconds
+// without moving
 
 static void hide_pointer(void *)
 {
@@ -698,13 +699,11 @@ static int screen_handle(int e)
 		}
 		if (Fl::event_button() == FL_RIGHT_MOUSE)
 		{
-			// full screen: the whole menu (the menu bar is hidden); in a window the context menu of Gens.exe
+			// the context menu of Gens.exe, in a window and in full screen (where the menu bar shows at the
+			// top edge: Gui_Full_Screen_Top_Edge)
 			if (Debugger_Stopped)
 				return 1;	// at a breakpoint: no commands
-			if (Gui_Full_Screen())
-				Gui_Popup_Menu();
-			else
-				Gui_Context_Menu();
+			Gui_Context_Menu();
 			return 1;
 		}
 		return 1;
@@ -715,7 +714,11 @@ static int screen_handle(int e)
 			video_parent->cursor(FL_CURSOR_DEFAULT);
 		Fl::remove_timeout(hide_pointer);
 		if (Gui_Full_Screen())
+		{
 			Fl::add_timeout(2.0, hide_pointer);
+			if (Fl::event_y_root() <= Gui_Main_Window()->y() + 2)
+				Gui_Full_Screen_Top_Edge();	// the menu bar at the top of the screen
+		}
 		return 1;
 	}
 	return 0;

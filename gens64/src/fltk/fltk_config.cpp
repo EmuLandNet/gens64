@@ -22,7 +22,7 @@
 #include "sound_core.h"
 
 int Gui_Window_Scale = 2;
-int Disable_Blue_Screen = 1;
+int Disable_Blue_Screen = 0;
 int Frame_Advance_Delay = 5;
 
 void Load_Config_Gui(const char *Conf_File)
@@ -49,7 +49,8 @@ void Load_Config_Gui(const char *Conf_File)
 	Frame_Advance_Delay = Ini_Get_Int("General", "Frame Advance Delay Factor", 5);
 	if (Frame_Advance_Delay < 1)
 		Frame_Advance_Delay = 1;
-	Disable_Blue_Screen = Ini_Get_Int("Options", "Disable Blue Screen", 1);
+	Disable_Blue_Screen = Ini_Get_Int("Options", "Disable Blue Screen", 0);	// gens64: the blue screen of the pause by default
+	Intro_Style = Ini_Get_Int("General", "Intro Style", 2);	// gens64: gens-fltk with the intro effect by default (Gens.exe: none)
 	for (int i = 0; i < MAX_RECENT_ROMS; i++)
 	{
 		char key[16];

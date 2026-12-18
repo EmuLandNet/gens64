@@ -67,7 +67,12 @@ static void cb_country(Fl_Widget *, void *v) { Gui_Change_Country((int) (intptr_
 static void cb_country_order(Fl_Widget *, void *v) { Gui_Change_Country_Order((int) (intptr_t) v); }
 static void cb_m68k_speed(Fl_Widget *, void *v) { if (v) Gui_M68K_Speed((int) (intptr_t) v); else Gui_M68K_Speed_Custom(); }
 static void cb_m68k_ram(Fl_Widget *, void *) { Gui_M68K_Ram_2MB(); }
-static void cb_reset(Fl_Widget *, void *v) { Gui_Reset_CPU((int) (intptr_t) v); }
+static void cb_reset(Fl_Widget *, void *v)
+{
+	if ((intptr_t) v == GUI_RESET_68K && Netplay_Reset(false))
+		return;	// netplay: for all (fltk_netplay.cpp)
+	Gui_Reset_CPU((int) (intptr_t) v);
+}
 static void cb_segacd_synchro(Fl_Widget *, void *) { Gui_SegaCD_Synchro(); }
 static void cb_chip(Fl_Widget *, void *v) { Gui_Sound_Chip((int) (intptr_t) v); }
 static void cb_volume(Fl_Widget *, void *) { Gui_Volume_Control(); }
@@ -94,6 +99,8 @@ static void cb_scheme(Fl_Widget *, void *v) { Theme_Set_Scheme((const char *) v)
 static void cb_about(Fl_Widget *, void *) { Gui_About(); }	// fltk_about.cpp
 
 static Fl_Menu_Bar *menubar;
+static Fl_Double_Window *top_win;	// full screen: the menu bar at the top edge (Gui_Full_Screen_Top_Edge)
+static Fl_Menu_Bar *top_bar;
 static int window_scale = 2;
 
 // one item: label, hotkey name (or NULL), callback, data, flags
@@ -167,6 +174,8 @@ static void build_menu(void)
 	char label[1024];
 	const int R = FL_MENU_RADIO, T = FL_MENU_TOGGLE, D = FL_MENU_DIVIDER, I = FL_MENU_INACTIVE;
 	int game = Game ? 0 : I;
+	// netplay: the settings that change the emulation greyed (the host's after "Stop game" excepted)
+	const int NL = Netplay_Settings_Locked() ? I : 0;
 	menubar->clear();
 
 	item("&File/&Open ROM...", "OpenROMKey", cb_cmd, GUI_OPEN_ROM);
@@ -189,7 +198,7 @@ static void build_menu(void)
 		item("&File/ROM &History", NULL, NULL, 0, I);
 	item("&File/&Close ROM", "CloseROMKey", cb_cmd, GUI_CLOSE_ROM, game | D);
 	item("&File/&Netplay...", NULL, cb_cmd, GUI_NETPLAY, 0);	// fltk_netplay.cpp (Mednafen protocol)
-	item("&File/&Game Genie", "GameGenieKey", cb_cmd, GUI_GAME_GENIE, D);
+	item("&File/&Game Genie", "GameGenieKey", cb_cmd, GUI_GAME_GENIE, D | NL);
 	item("&File/&Save State", "LoadCurrentKey", cb_save, 0, game);
 	item("&File/&Load State", "SaveCurrentKey", cb_load, 0, game);
 	item("&File/Save State &As...", "SaveAsKey", cb_cmd, GUI_SAVE_STATE_AS, game);
@@ -218,7 +227,7 @@ static void build_menu(void)
 	item("&Graphics/S&haders...", NULL, cb_cmd, GUI_SHADERS, Video_Uses_OpenGL() ? 0 : I);
 	item("&Graphics/&Color Adjust...", NULL, cb_color, 0);
 	item("&Graphics/Fast &Blur", "MotionBlurKey", cb_cmd, GUI_FAST_BLUR, T | (Fast_Blur ? FL_MENU_VALUE : 0) | (Video_Uses_OpenGL() ? 0 : I));
-	item("&Graphics/Sprite &Limit", NULL, cb_cmd, GUI_SPRITE_LIMIT, T | ((Sprite_Over & 1) ? FL_MENU_VALUE : 0) | D);
+	item("&Graphics/Sprite &Limit", NULL, cb_cmd, GUI_SPRITE_LIMIT, T | ((Sprite_Over & 1) ? FL_MENU_VALUE : 0) | D | NL);
 	item("&Graphics/Frame S&kip/&Auto", "AutoFrameskipKey", cb_frameskip, -1, R | (Frame_Skip < 0 ? FL_MENU_VALUE : 0) | D);
 	for (int f = 0; f <= 8; f++)
 	{
@@ -268,13 +277,13 @@ static void build_menu(void)
 	for (int c = -1; c <= 3; c++)
 	{
 		sprintf(label, "&CPU/&Country/%s", countries[c + 1]);
-		item(label, NULL, cb_country, c, R | (Country == c ? FL_MENU_VALUE : 0) | (c == 3 ? D : 0));
+		item(label, NULL, cb_country, c, R | (Country == c ? FL_MENU_VALUE : 0) | (c == 3 ? D : 0) | NL);
 	}
 	static const char *order_names[3] = { "&USA (NTSC)", "&Japan (NTSC)", "&Europe (PAL)" };
 	for (int i = 0; i < 3; i++)
 	{
 		sprintf(label, "&CPU/&Country/&Auto detection order/%d. %s", i + 1, order_names[Country_Order[i] % 3]);
-		item(label, NULL, cb_country_order, i);
+		item(label, NULL, cb_country_order, i, NL);
 	}
 	bool preset = false;
 	for (int k = 0; k < 7; k++)
@@ -283,60 +292,60 @@ static void build_menu(void)
 		if (pc == M68K_Speed_Setting)
 			preset = true;
 		sprintf(label, pc == 100 ? "&CPU/68000 &Speed/%d%% (%.2f MHz, normal)" : "&CPU/68000 &Speed/%d%% (%.2f MHz)", pc, M68K_MHz(pc));
-		item(label, NULL, cb_m68k_speed, pc, R | (pc == M68K_Speed_Setting ? FL_MENU_VALUE : 0) | (k == 6 ? D : 0));
+		item(label, NULL, cb_m68k_speed, pc, R | (pc == M68K_Speed_Setting ? FL_MENU_VALUE : 0) | (k == 6 ? D : 0) | NL);
 	}
 	if (preset)
 		strcpy(label, "&CPU/68000 &Speed/&Custom...");
 	else
 		sprintf(label, "&CPU/68000 &Speed/&Custom: %d%% (%.2f MHz)...", M68K_Speed_Setting, M68K_MHz(M68K_Speed_Setting));
-	item(label, NULL, cb_m68k_speed, 0, R | (!preset ? FL_MENU_VALUE : 0));
-	item("&CPU/68000 RAM &2 MB (debug)", NULL, cb_m68k_ram, 0, T | (Ram_2MB_Setting ? FL_MENU_VALUE : 0) | D);
+	item(label, NULL, cb_m68k_speed, 0, R | (!preset ? FL_MENU_VALUE : 0) | NL);
+	item("&CPU/68000 RAM &2 MB (debug)", NULL, cb_m68k_ram, 0, T | (Ram_2MB_Setting ? FL_MENU_VALUE : 0) | D | NL);
 	item("&CPU/&Hard Reset", "ResetKey", cb_cmd, GUI_HARD_RESET, game);
 	if (SegaCD_Started)
 	{
 		item("&CPU/Reset &main 68000", NULL, cb_reset, GUI_RESET_68K, game);
-		item("&CPU/Reset &sub 68000", NULL, cb_reset, GUI_RESET_SUB68K, game);
+		item("&CPU/Reset &sub 68000", NULL, cb_reset, GUI_RESET_SUB68K, game | NL);
 	}
 	else if (_32X_Started)
 	{
 		item("&CPU/Reset &68000", NULL, cb_reset, GUI_RESET_68K, game);
-		item("&CPU/Reset master SH2", NULL, cb_reset, GUI_RESET_MSH2, game);
-		item("&CPU/Reset slave SH2", NULL, cb_reset, GUI_RESET_SSH2, game);
+		item("&CPU/Reset master SH2", NULL, cb_reset, GUI_RESET_MSH2, game | NL);
+		item("&CPU/Reset slave SH2", NULL, cb_reset, GUI_RESET_SSH2, game | NL);
 	}
 	else
 		item("&CPU/Reset &68000", NULL, cb_reset, GUI_RESET_68K, game);
 	bool cd_menu = !Genesis_Started && !_32X_Started;
-	item("&CPU/Reset &Z80", NULL, cb_reset, GUI_RESET_Z80, game | (cd_menu ? D : 0));
+	item("&CPU/Reset &Z80", NULL, cb_reset, GUI_RESET_Z80, game | (cd_menu ? D : 0) | NL);
 	if (cd_menu)
-		item("&CPU/&Perfect SegaCD Synchro", NULL, cb_segacd_synchro, 0, T | (SegaCD_Accurate ? FL_MENU_VALUE : 0) | D);
+		item("&CPU/&Perfect SegaCD Synchro", NULL, cb_segacd_synchro, 0, T | (SegaCD_Accurate ? FL_MENU_VALUE : 0) | D | NL);
 	else
 		menubar->mode(menubar->find_index("&CPU/Reset &Z80"), menubar->mode(menubar->find_index("&CPU/Reset &Z80")) | D);
-	item("&CPU/&Pause", "PauseKey0", cb_cmd, GUI_PAUSE, game | T | (Gui_Paused() ? FL_MENU_VALUE : 0));
+	item("&CPU/&Pause", "PauseKey0", cb_cmd, GUI_PAUSE, game | T | (Gui_Paused() ? FL_MENU_VALUE : 0) | (Netplay_Active() ? I : 0));
 
-	item("&Sound/&Enable", NULL, cb_cmd, GUI_SOUND_ENABLE, T | (Sound_Enable ? FL_MENU_VALUE : 0) | D);
+	item("&Sound/&Enable", NULL, cb_cmd, GUI_SOUND_ENABLE, T | (Sound_Enable ? FL_MENU_VALUE : 0) | D | NL);
 	static const int rates[] = { 11025, 22050, 44100 };
 	for (int r : rates)
 	{
 		sprintf(label, "&Sound/&Rate/%d", r);
-		item(label, NULL, cb_rate, r, R | (Sound_Rate == r ? FL_MENU_VALUE : 0));
+		item(label, NULL, cb_rate, r, R | (Sound_Rate == r ? FL_MENU_VALUE : 0) | NL);
 	}
 	item("&Sound/&Stereo", NULL, cb_cmd, GUI_SOUND_STEREO, T | (Sound_Stereo ? FL_MENU_VALUE : 0));
 	item("&Sound/S&often Filter", NULL, cb_cmd, GUI_SOUND_SOFTEN, T | (Sound_Soften ? FL_MENU_VALUE : 0) | D);
 	item("&Sound/&Volume Control...", NULL, cb_volume, 0, D);
-	item("&Sound/&Z80", NULL, cb_chip, GUI_SOUND_Z80, T | ((Z80_State & 1) ? FL_MENU_VALUE : 0));
-	item("&Sound/&YM2612", NULL, cb_chip, GUI_SOUND_YM2612, T | (YM2612_Enable ? FL_MENU_VALUE : 0));
-	item("&Sound/&PSG", NULL, cb_chip, GUI_SOUND_PSG, T | (PSG_Enable ? FL_MENU_VALUE : 0));
-	int last_chip = item("&Sound/&DAC", NULL, cb_chip, GUI_SOUND_DAC, T | (DAC_Enable ? FL_MENU_VALUE : 0));
+	item("&Sound/&Z80", NULL, cb_chip, GUI_SOUND_Z80, T | ((Z80_State & 1) ? FL_MENU_VALUE : 0) | NL);
+	item("&Sound/&YM2612", NULL, cb_chip, GUI_SOUND_YM2612, T | (YM2612_Enable ? FL_MENU_VALUE : 0) | NL);
+	item("&Sound/&PSG", NULL, cb_chip, GUI_SOUND_PSG, T | (PSG_Enable ? FL_MENU_VALUE : 0) | NL);
+	int last_chip = item("&Sound/&DAC", NULL, cb_chip, GUI_SOUND_DAC, T | (DAC_Enable ? FL_MENU_VALUE : 0) | NL);
 	if (!Genesis_Started && !_32X_Started)
 	{
-		item("&Sound/P&CM", NULL, cb_chip, GUI_SOUND_PCM, T | (PCM_Enable ? FL_MENU_VALUE : 0));
-		last_chip = item("&Sound/CDD&A", NULL, cb_chip, GUI_SOUND_CDDA, T | (CDDA_Enable ? FL_MENU_VALUE : 0));
+		item("&Sound/P&CM", NULL, cb_chip, GUI_SOUND_PCM, T | (PCM_Enable ? FL_MENU_VALUE : 0) | NL);
+		last_chip = item("&Sound/CDD&A", NULL, cb_chip, GUI_SOUND_CDDA, T | (CDDA_Enable ? FL_MENU_VALUE : 0) | NL);
 	}
 	if (!Genesis_Started && !SegaCD_Started)
-		last_chip = item("&Sound/P&WM", NULL, cb_chip, GUI_SOUND_PWM, T | (PWM_Enable ? FL_MENU_VALUE : 0));
+		last_chip = item("&Sound/P&WM", NULL, cb_chip, GUI_SOUND_PWM, T | (PWM_Enable ? FL_MENU_VALUE : 0) | NL);
 	menubar->mode(last_chip, menubar->mode(last_chip) | D);
-	item("&Sound/YM2612 High &Quality", NULL, cb_chip, GUI_SOUND_YM2612_HQ, T | (YM2612_Improv ? FL_MENU_VALUE : 0));
-	item("&Sound/DAC &High Quality", NULL, cb_chip, GUI_SOUND_DAC_HQ, T | (DAC_Improv ? FL_MENU_VALUE : 0) | D);
+	item("&Sound/YM2612 High &Quality", NULL, cb_chip, GUI_SOUND_YM2612_HQ, T | (YM2612_Improv ? FL_MENU_VALUE : 0) | NL);
+	item("&Sound/DAC &High Quality", NULL, cb_chip, GUI_SOUND_DAC_HQ, T | (DAC_Improv ? FL_MENU_VALUE : 0) | D | NL);
 	item(WAV_Dumping ? "&Sound/Stop &WAV Dump" : "&Sound/Start &WAV Dump", "WAVKey", cb_cmd, GUI_WAV_DUMP, WAV_Dumping ? 0 : game);
 	item(GYM_Dumping ? "&Sound/Stop G&YM Dump" : "&Sound/Start G&YM Dump", "GYMDumpKey", cb_cmd, GUI_GYM_DUMP, GYM_Dumping ? 0 : game);
 
@@ -357,10 +366,10 @@ static void build_menu(void)
 		item("&Tools/&Movie/&Movie History", NULL, NULL, 0, I);
 	menubar->mode(menubar->find_index("&Tools/&Movie/&Movie History"),
 		menubar->mode(menubar->find_index("&Tools/&Movie/&Movie History")) | D);
-	item("&Tools/&Movie/&Play Movie...", "PlayMovieKey", cb_cmd, GUI_PLAY_MOVIE, T | (MainMovie.Status == MOVIE_PLAYING ? FL_MENU_VALUE : 0));
-	item("&Tools/&Movie/&Watch From Beginning", "WatchFromBeginningKey", cb_cmd, GUI_WATCH_FROM_BEGINNING, movie | D);
-	item("&Tools/&Movie/Record &New Movie...", "RecordMovieKey", cb_cmd, GUI_RECORD_MOVIE, T | (MainMovie.Status == MOVIE_RECORDING ? FL_MENU_VALUE : 0));
-	item("&Tools/&Movie/&Resume Record from Now", "Resume RecordMovieKey", cb_cmd, GUI_RESUME_RECORD, movie | D);
+	item("&Tools/&Movie/&Play Movie...", "PlayMovieKey", cb_cmd, GUI_PLAY_MOVIE, T | (MainMovie.Status == MOVIE_PLAYING ? FL_MENU_VALUE : 0) | NL);
+	item("&Tools/&Movie/&Watch From Beginning", "WatchFromBeginningKey", cb_cmd, GUI_WATCH_FROM_BEGINNING, movie | D | NL);
+	item("&Tools/&Movie/Record &New Movie...", "RecordMovieKey", cb_cmd, GUI_RECORD_MOVIE, T | (MainMovie.Status == MOVIE_RECORDING ? FL_MENU_VALUE : 0) | NL);
+	item("&Tools/&Movie/&Resume Record from Now", "Resume RecordMovieKey", cb_cmd, GUI_RESUME_RECORD, movie | D | NL);
 	item("&Tools/&Movie/&Input Splice", "SpliceInputKey", cb_cmd, GUI_SPLICE, file | T | (SpliceFrame ? FL_MENU_VALUE : 0));
 	item("&Tools/&Movie/Seek to &Frame", "SeekToFrameKey", cb_cmd, GUI_SEEK_FRAME, file | T | (SeekFrame ? FL_MENU_VALUE : 0));
 	item("&Tools/&Movie/Read-&Only", "ToggleReadOnlyKey", cb_cmd, GUI_TOGGLE_READ_ONLY, file | T | (MainMovie.File && MainMovie.ReadOnly ? FL_MENU_VALUE : 0));
@@ -454,16 +463,16 @@ static void build_menu(void)
 	item("&Options/&Input...", NULL, cb_options, 0);
 	item("&Options/&General...", NULL, cb_options, 1);
 	item("&Options/&Directories...", NULL, cb_options, 2);
-	item("&Options/&BIOS Files...", NULL, cb_options, 3, D);
+	item("&Options/&BIOS Files...", NULL, cb_options, 3, D | NL);
 	static const char *sram[] = { "&None", "&8 KB", "&16 KB", "&32 KB", "&64 KB" };
 	int sram_now = (BRAM_Ex_State & 0x100) ? BRAM_Ex_Size : -1;
 	for (int i = 0; i < 5; i++)
 	{
 		sprintf(label, "&Options/Sega CD &SRAM Size/%s", sram[i]);
-		item(label, NULL, cb_sram, i - 1, R | (sram_now == i - 1 ? FL_MENU_VALUE : 0));
+		item(label, NULL, cb_sram, i - 1, R | (sram_now == i - 1 ? FL_MENU_VALUE : 0) | NL);
 	}
 	menubar->mode(menubar->find_index("&Options/Sega CD &SRAM Size"), FL_SUBMENU | D);
-	item("&Options/&Load Config...", NULL, cb_options, 4);
+	item("&Options/&Load Config...", NULL, cb_options, 4, NL);
 	item("&Options/Save Config &As...", NULL, cb_options, 5, D);
 	item("&Options/&Theme/&Light", NULL, cb_theme, THEME_LIGHT, R | (Theme_Mode() == THEME_LIGHT ? FL_MENU_VALUE : 0));
 	item("&Options/&Theme/&Dark", NULL, cb_theme, THEME_DARK, R | (Theme_Mode() == THEME_DARK ? FL_MENU_VALUE : 0));
@@ -489,12 +498,28 @@ void Gui_Debugger_Stopped(bool stopped)
 		menubar->activate();
 }
 
+static void update_menu_later(void *)
+{
+	Gui_Update_Menu();
+}
+
 void Gui_Update_Menu(void)
 {
 	if (!menubar)
 		return;
+	if (Fl::grab())	// a menu is open (netplay runs inside it): not under its feet
+	{
+		Fl::remove_timeout(update_menu_later);
+		Fl::add_timeout(0.2, update_menu_later);
+		return;
+	}
 	build_menu();
 	menubar->redraw();
+	if (top_bar)
+	{
+		top_bar->menu(menubar->menu());	// the items were made again
+		top_bar->redraw();
+	}
 }
 
 // ---------------------------------------------------------------------------------------------------
@@ -739,6 +764,54 @@ bool Gui_Full_Screen(void) { return full_screen; }
 
 // Full Screen (ID_GRAPHICS_SWITCH_MODE): the window over the whole monitor, without the menu (the right
 // button opens it); the picture keeps its proportions
+// full screen: the menu bar shows at the top of the screen when the mouse comes to its top edge (as the
+// menu of Gens64's Windows version), over the picture: a window of its own (the OpenGL picture is a
+// window, which a widget of the main window cannot cover), with the menu bar's items; hidden when the
+// mouse goes away and no menu of it is open
+static void top_menu_check(void *)
+{
+	if (!top_win || !top_win->shown())
+		return;
+	int mx, my;
+	Fl::get_mouse(mx, my);
+	bool near = mx >= top_win->x() && mx < top_win->x() + top_win->w() && my >= top_win->y() - 2 &&
+		my < top_win->y() + top_win->h() + 6;
+	if (!full_screen || (!near && !Fl::grab()))
+	{
+		top_win->hide();
+		return;
+	}
+	Fl::repeat_timeout(0.2, top_menu_check);
+}
+
+void Gui_Full_Screen_Top_Edge(void)
+{
+	if (!full_screen || !main_win)
+		return;
+	if (!top_win)
+	{
+		Fl_Group *cur = Fl_Group::current();
+		Fl_Group::current(NULL);
+		top_win = new Fl_Double_Window(0, 0, 100, MENU_H);
+		top_bar = new Fl_Menu_Bar(0, 0, 100, MENU_H);
+		top_win->end();
+		top_win->border(0);
+		top_win->set_override();	// over the full screen window, no frame, not in the taskbar
+		Fl_Group::current(cur);
+	}
+	if (top_win->shown())
+		return;
+	top_bar->menu(menubar->menu());	// the same items (Gui_Update_Menu points it again)
+	top_bar->box(menubar->box());
+	top_bar->color(menubar->color());
+	top_bar->textcolor(menubar->textcolor());
+	top_win->resize(main_win->x(), main_win->y(), main_win->w(), MENU_H);
+	top_bar->resize(0, 0, main_win->w(), MENU_H);
+	top_win->show();
+	Fl::remove_timeout(top_menu_check);
+	Fl::add_timeout(0.2, top_menu_check);
+}
+
 void Gui_Toggle_Full_Screen(void)
 {
 	full_screen = !full_screen;
@@ -749,6 +822,8 @@ void Gui_Toggle_Full_Screen(void)
 	}
 	else
 	{
+		if (top_win)
+			top_win->hide();
 		main_win->fullscreen_off();
 		menubar->show();
 		main_win->cursor(FL_CURSOR_DEFAULT);

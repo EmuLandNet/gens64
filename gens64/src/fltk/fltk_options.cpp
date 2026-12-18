@@ -200,63 +200,65 @@ static Fl_Slider *color_slider(int x, int y, int value)
 
 void Gui_General_Options(void)
 {
-	const int W = 470, H = 584;
+	const int W = 470, H = 600;
 	Dialog_Result r;
 	r.win = new Fl_Double_Window(W, H, "General Options");
 
 	frame(10, 10, W - 20, 70, "System");
 	Fl_Check_Button *fix_cs = check(20, 30, 200, "Auto Fix Checksum", Auto_Fix_CS);
+	if (Netplay_Settings_Locked())
+		fix_cs->deactivate();	// changes the ROM: not in netplay
 	Fl_Check_Button *auto_pause = check(240, 30, 210, "Pause in background", Auto_Pause);
 	Fl_Check_Button *blur = check(20, 52, 200, "Fast Blur", Fast_Blur);
 	Fl_Check_Button *led = check(240, 52, 210, "Show Sega-CD LED", Show_LED);
 	Fl_Group::current()->end();
 
-	frame(10, 88, W - 20, 82, "FPS");
+	frame(10, 88, W - 20, 90, "FPS");
 	Fl_Check_Button *fps = check(20, 108, 200, "Enable", Show_FPS);
 	Fl_Check_Button *fps_x2 = check(240, 108, 210, "Double Sized", FPS_Style & 0x10);
 	Fl_Check_Button *fps_tr = check(20, 132, 200, "Transparency", FPS_Style & 0x8);
 	Fl_Slider *fps_color = color_slider(240, 130, (FPS_Style >> 1) & 3);
 	Fl_Group::current()->end();
 
-	frame(10, 178, W - 20, 82, "Message");
-	Fl_Check_Button *msg = check(20, 198, 200, "Enable", Show_Message);
-	Fl_Check_Button *msg_x2 = check(240, 198, 210, "Double Sized", Message_Style & 0x10);
-	Fl_Check_Button *msg_tr = check(20, 222, 200, "Transparency", Message_Style & 0x8);
-	Fl_Slider *msg_color = color_slider(240, 220, (Message_Style >> 1) & 3);
+	frame(10, 186, W - 20, 90, "Message");
+	Fl_Check_Button *msg = check(20, 206, 200, "Enable", Show_Message);
+	Fl_Check_Button *msg_x2 = check(240, 206, 210, "Double Sized", Message_Style & 0x10);
+	Fl_Check_Button *msg_tr = check(20, 230, 200, "Transparency", Message_Style & 0x8);
+	Fl_Slider *msg_color = color_slider(240, 228, (Message_Style >> 1) & 3);
 	Fl_Group::current()->end();
 
-	frame(10, 268, W - 20, 70, "Misc");
-	Fl_Check_Button *blue = check(20, 288, 300, "Disable Pause Blue Screen Effect", Disable_Blue_Screen);
+	frame(10, 284, W - 20, 70, "Misc");
+	Fl_Check_Button *blue = check(20, 304, 300, "Disable Pause Blue Screen Effect", Disable_Blue_Screen);
 	// the intro effect of Gens (Intro Style 2, the only one kept), drawn by OpenGL when no game runs
-	Fl_Check_Button *intro = check(20, 312, 190, "Intro effect (OpenGL)", Intro_Style == 2);
-	Fl_Choice *intro_color = new Fl_Choice(300, 312, 150, 22, "Colour:");
+	Fl_Check_Button *intro = check(20, 328, 190, "Intro effect", Intro_Style == 2);
+	Fl_Choice *intro_color = new Fl_Choice(300, 328, 150, 22, "Colour:");
 	intro_color->add("Coloured|Blue|Green|Cyan|Red|Magenta|Yellow|White");	// Effect_Color: 1-7 = the mask B, G, R
 	intro_color->value(Effect_Color >= 0 && Effect_Color <= 7 ? Effect_Color : 0);
 	Fl_Group::current()->end();
 
-	frame(10, 346, W - 20, 182, "Movie");
-	Fl_Check_Button *fc = check(20, 366, 190, "Show frame counter", FrameCounterEnabled);
-	Fl_Check_Button *fc_frames = check(210, 366, 100, "in frames", FrameCounterFrames);
-	Fl_Check_Button *lc = check(20, 388, 190, "Show lag frame counter", LagCounterEnabled);
-	Fl_Check_Button *lc_frames = check(210, 388, 100, "in frames", LagCounterFrames);
-	Fl_Check_Button *input = check(20, 410, 190, "Show Input", ShowInputEnabled);
-	Fl_Check_Button *backup = check(20, 432, 190, "Automatic backup", AutoBackupEnabled);
-	Fl_Check_Button *ro = check(20, 454, 190, "Default Read Only", Def_Read_Only);
-	Fl_Check_Button *close = check(20, 476, 330, "Automatic Close Movie (On Reset/Movie End)", AutoCloseMovie);
-	Fl_Check_Button *bind = check(20, 498, 200, "Bind QuickSave to Movie", UseMovieStates);
-	Fl_Int_Input *delay = new Fl_Int_Input(400, 498, 50, 22, "Frame Advance Delay:");
+	frame(10, 362, W - 20, 182, "Movie");
+	Fl_Check_Button *fc = check(20, 382, 190, "Show frame counter", FrameCounterEnabled);
+	Fl_Check_Button *fc_frames = check(210, 382, 100, "in frames", FrameCounterFrames);
+	Fl_Check_Button *lc = check(20, 404, 190, "Show lag frame counter", LagCounterEnabled);
+	Fl_Check_Button *lc_frames = check(210, 404, 100, "in frames", LagCounterFrames);
+	Fl_Check_Button *input = check(20, 426, 190, "Show Input", ShowInputEnabled);
+	Fl_Check_Button *backup = check(20, 448, 190, "Automatic backup", AutoBackupEnabled);
+	Fl_Check_Button *ro = check(20, 470, 190, "Default Read Only", Def_Read_Only);
+	Fl_Check_Button *close = check(20, 492, 330, "Automatic Close Movie (On Reset/Movie End)", AutoCloseMovie);
+	Fl_Check_Button *bind = check(20, 514, 200, "Bind QuickSave to Movie", UseMovieStates);
+	Fl_Int_Input *delay = new Fl_Int_Input(400, 514, 50, 22, "Frame Advance Delay:");
 	char text[16];
 	snprintf(text, sizeof(text), "%d", Frame_Advance_Delay);
 	delay->value(text);
-	Fl_Box *pos_label = new Fl_Box(330, 366, 60, 22, "Position:");
+	Fl_Box *pos_label = new Fl_Box(330, 382, 60, 22, "Position:");
 	pos_label->align(FL_ALIGN_LEFT | FL_ALIGN_INSIDE);
-	Fl_Group *pos = new Fl_Group(390, 366, 64, 64);
+	Fl_Group *pos = new Fl_Group(390, 382, 64, 64);
 	pos->box(FL_DOWN_FRAME);
 	static const int places[4] = { FRAME_COUNTER_TOP_LEFT, FRAME_COUNTER_TOP_RIGHT, FRAME_COUNTER_BOTTOM_LEFT, FRAME_COUNTER_BOTTOM_RIGHT };
 	Fl_Round_Button *pb[4];
 	for (int i = 0; i < 4; i++)
 	{
-		pb[i] = new Fl_Round_Button(392 + (i & 1) * 40, 368 + (i >> 1) * 40, 20, 20);
+		pb[i] = new Fl_Round_Button(392 + (i & 1) * 40, 384 + (i >> 1) * 40, 20, 20);
 		pb[i]->type(FL_RADIO_BUTTON);
 		pb[i]->value(FrameCounterPosition == places[i]);
 	}
@@ -550,8 +552,8 @@ static const int ui_pad[8] = { 0, 2, 3, 4, 1, 5, 6, 7 };	// the rows: P1, P1B..D
 
 static void input_refresh_ports(Input_Dialog *d)
 {
-	int port1 = d->port[0]->value();	// 0 pad, 1 teamplayer, 2 4 way play
-	bool team1 = port1 > 0, port2_free = port1 != 2;
+	int port1 = d->port[0]->value();	// 0 pad, 1 4 way play, 2 teamplayer
+	bool team1 = port1 > 0, port2_free = port1 != 1;
 	bool team2 = port2_free && d->port[1]->value() == 1;
 	for (int i = 0; i < 8; i++)
 	{
@@ -568,6 +570,13 @@ static void input_refresh_ports(Input_Dialog *d)
 		else { d->type[i]->deactivate(); d->keys[i]->deactivate(); }
 	}
 	if (port2_free) d->port[1]->activate(); else d->port[1]->deactivate();
+	if (Netplay_Settings_Locked())	// the pads change the emulation: not in netplay (the keys may)
+	{
+		d->port[0]->deactivate();
+		d->port[1]->deactivate();
+		for (int i = 0; i < 8; i++)
+			d->type[i]->deactivate();
+	}
 }
 
 static void cb_port(Fl_Widget *, void *v) { input_refresh_ports((Input_Dialog *) v); }
@@ -668,11 +677,11 @@ void Gui_Input_Options(void)
 	{
 		int y0 = 10 + port * 190;
 		frame(10, y0, 300, 180, port ? "Port 2" : "Port 1");
-		d.port[port] = new Fl_Choice(160, y0 + 22, 140, 24, "Controller connected:");
+		d.port[port] = new Fl_Choice(180, y0 + 22, 120, 24, "Controller connected:");
 		d.port[port]->add("pad");
-		d.port[port]->add("teamplayer");
 		if (port == 0)
-			d.port[port]->add("4 way play");
+			d.port[port]->add("4 way play");	// before the teamplayer (port 1: pad, 4 way play, teamplayer)
+		d.port[port]->add("teamplayer");
 		d.port[port]->callback(cb_port, &d);
 		for (int j = 0; j < 4; j++)
 		{
@@ -689,7 +698,7 @@ void Gui_Input_Options(void)
 		}
 		Fl_Group::current()->end();
 	}
-	d.port[0]->value((Controller_1_Type & 0x30) == 0x30 ? 2 : (Controller_1_Type & 0x10) ? 1 : 0);
+	d.port[0]->value((Controller_1_Type & 0x30) == 0x30 ? 1 : (Controller_1_Type & 0x10) ? 2 : 0);
 	d.port[1]->value((Controller_2_Type & 0x10) ? 1 : 0);
 
 	frame(10, 390, 300, 104, "Options");
@@ -740,8 +749,8 @@ void Gui_Input_Options(void)
 	{
 		switch (d.port[0]->value())
 		{
-		case 1: Controller_1_Type = 0x10; break;
-		case 2: Controller_1_Type = 0x30; break;
+		case 1: Controller_1_Type = 0x30; break;	// 4 way play
+		case 2: Controller_1_Type = 0x10; break;	// teamplayer
 		default: Controller_1_Type = 0; break;
 		}
 		Controller_1_Type |= d.type[0]->value() & 1;

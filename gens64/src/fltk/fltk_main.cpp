@@ -311,6 +311,16 @@ bool Gui_Running(void) { return running; }
 
 void Gui_Command(int command)
 {
+	if (command == GUI_HARD_RESET && Netplay_Reset(true))
+		return;	// netplay: for all
+	if (Netplay_Active() && (command == GUI_PAUSE ||
+		(Netplay_Settings_Locked() && (command == GUI_GAME_GENIE || command == GUI_SOUND_ENABLE ||
+		command == GUI_SPRITE_LIMIT || command == GUI_PLAY_MOVIE || command == GUI_RECORD_MOVIE ||
+		command == GUI_WATCH_FROM_BEGINNING || command == GUI_RESUME_RECORD))))
+	{
+		Gui_Info(command == GUI_PAUSE ? "No pause in netplay" : "Not in netplay (the host: Stop game first)", 2500, false);
+		return;
+	}
 	if (command == GUI_OPEN_RECENT_MOVIE)
 	{
 		Gui_Open_Recent_Movie(0);

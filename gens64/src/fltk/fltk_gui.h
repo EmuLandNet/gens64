@@ -104,6 +104,7 @@ bool Video_Get_Frame(std::vector<unsigned char> &rgb, int &w, int &h);	// MD_Scr
 bool Gui_Full_Screen(void);		// fltk_window.cpp
 void Gui_Toggle_Full_Screen(void);
 void Gui_Popup_Menu(void);
+void Gui_Full_Screen_Top_Edge(void);	// full screen: the mouse at the top edge shows the menu bar
 void Gui_Context_Menu(void);	// the right button in a window (Build_Context_Menu)
 void Video_Mouse(int &x, int &y);	// the mouse in game pixels (fltk_video.cpp)
 void Video_Flush(void);			// the picture drawn now
@@ -257,6 +258,8 @@ bool Netplay_Read_Controllers(void);	// Core_Read_Controllers: true if netplay g
 bool Netplay_Load_State_File(const char *name);	// true: sent to all instead of loaded
 void Netplay_Command_Line(const char *server, const char *nick, const char *key, int server_port);
 void Netplay_Quit(void);
+bool Netplay_Settings_Locked(void);	// in netplay: the settings of the emulation not to be changed
+bool Netplay_Reset(bool hard);		// in netplay: the reset for all; false: not in netplay
 void Netplay_Rom_Opened(void);		// Gui_Open_Rom: the ROM's id into [ROM MD5], the netplay window
 void Netplay_Load_Config(void);
 void Netplay_Save_Config(void (*set)(const char *section, const char *key, const char *value));

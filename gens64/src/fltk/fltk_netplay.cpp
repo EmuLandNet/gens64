@@ -286,6 +286,7 @@ static Fl_Box *status_box;
 
 static void update_window(void);
 static void log_line(const char *text);
+static void net_timer(void *);
 static void send_info(void);
 
 static std::string hex(const uint8_t *d, int n)
@@ -813,6 +814,7 @@ static void end_session(const char *why)
 		return;
 	mnp_close(net, "bye");
 	net = NULL;
+	Fl::remove_timeout(net_timer);
 	players.clear();
 	playing = got_state = false;
 	Net_Play = 0;
@@ -886,6 +888,7 @@ static bool connect_to(const char *address, const char *nick, const char *key, c
 	pending_open.clear();
 	my_hashes.clear();
 	saved_paused = Paused;
+	Fl::add_timeout(0.002, net_timer);
 	update_window();
 	Gui_Update_Menu();
 	return true;
@@ -1032,11 +1035,29 @@ static void check_rom_change(void)
 	update_playing();
 }
 
+// the frames of the server, by a timer of FLTK (net_timer): it runs inside the loops of menus, the
+// Options windows, questions and file dialogs too, so that a player who opens one does not stop
+// (the server does not wait: his pad froze for the others, then he caught up in a jump)
+static void tick(void);
+static bool tick_busy;
+
+static void net_timer(void *)
+{
+	tick();
+	if (net)
+		Fl::repeat_timeout(0.002, net_timer);
+}
+
 void Netplay_Step(bool allow_sleep)
 {
-	Fl::check();
-	if (!net)
+	Fl::wait(allow_sleep ? 0.005 : 0.0);	// the frames: net_timer
+}
+
+static void tick(void)
+{
+	if (!net || tick_busy)
 		return;
+	struct Busy { Busy() { tick_busy = true; } ~Busy() { tick_busy = false; } } busy;
 	Input_Update();
 	Hotkeys_Poll();
 	drain_logs();
@@ -1141,8 +1162,30 @@ void Netplay_Step(bool allow_sleep)
 			Sound_Out_Clear();	// the server's clock and the sound card's drift apart
 		Gui_Redraw_Screen();
 	}
-	else if (allow_sleep)
-		Fl::wait(0.002);
+	bool lock = Netplay_Settings_Locked();
+	static bool was_lock;
+	if (lock != was_lock)
+	{
+		was_lock = lock;
+		Gui_Update_Menu();	// the settings of the emulation greyed or back
+	}
+}
+
+// the settings that change the emulation: not while playing (they would break the sync); the host may
+// change them after "Stop game", and "Start for all" gives them to all
+bool Netplay_Settings_Locked(void)
+{
+	return net && mnp_joined(net) && !(i_am_host() && stopped);
+}
+
+// Hard Reset / the reset of the 68000 in netplay: for all, through the server (Mednafen's commands)
+bool Netplay_Reset(bool hard)
+{
+	if (!net || !mnp_joined(net))
+		return false;
+	mnp_command(net, hard ? MNP_CMD_POWER : MNP_CMD_RESET);
+	log_line(hard ? "* Hard reset for all" : "* Reset for all");
+	return true;
 }
 
 // Load State in netplay: the state goes to all (it is loaded when the server sends it back)

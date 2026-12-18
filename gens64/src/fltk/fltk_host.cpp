@@ -81,7 +81,7 @@ extern "C" void Core_Show_Screen(void) { Gui_Redraw_Screen(); }
 // Pause_Screen of Gens.exe (G_ddraw.cpp), the 32-bit part: the picture in gray and blue while paused
 extern "C" void Core_Pause_Screen(void)
 {
-	if (Disable_Blue_Screen)	// [Options] Disable Blue Screen (on by default)
+	if (Disable_Blue_Screen)	// [Options] Disable Blue Screen (gens64: off by default)
 		return;
 	for (int offset = 0; offset < 336 * 240; offset++)
 	{
