@@ -315,6 +315,11 @@ void Gui_Command(int command)
 		Gui_Movie_Command(command);
 		return;
 	}
+	if (command >= GUI_RECORD_TOGGLE && command <= GUI_GYM_DUMP)
+	{
+		Gui_Record_Command(command);
+		return;
+	}
 	if (command == GUI_TRACE || command == GUI_HOOK_RAM)
 	{
 		Gui_Tracer_Command(command);
@@ -685,7 +690,7 @@ bool Gui_Main_Loop_Step(bool allow_sleep, bool allow_emulate)
 	if (fast)
 	{
 		// TurboMode of Gens.exe: no waiting, one frame of 9 drawn (of 11 seeking), no sound
-		bool draw = ++main_skipped > (seek == SEEK_FAR ? 10 : 8);
+		bool draw = ++main_skipped > (seek == SEEK_FAR ? 10 : 8) || Record_Active();	// recording: all drawn
 		if (draw)
 			main_skipped = 0;
 		Core_Emulate_Frame(draw ? 1 : 0);
@@ -816,6 +821,7 @@ int main(int argc, char **argv)
 	if (Game)
 		Free_Rom(Game);	// writes the SRAM / BRAM of the game, as when closing it
 	Tracer_Close();
+	Record_Stop_All();
 	Sound_Out_Close();
 	Input_Quit();
 #ifdef _WIN32

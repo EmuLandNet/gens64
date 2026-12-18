@@ -94,6 +94,7 @@ void Load_Config_Gui(const char *Conf_File)
 	Ram_Tools_Load_Config();
 	Tas_Load_Config();
 	Lua_Load_Config();
+	Record_Load_Config();
 }
 
 // ---------------------------------------------------------------------------------------------------
@@ -226,6 +227,7 @@ void Save_Config_Gui(const char *Conf_File)
 	Ram_Tools_Save_Config(ini_set);
 	Tas_Save_Config(ini_set);
 	Lua_Save_Config(ini_set);
+	Record_Save_Config(ini_set);
 	Hotkeys_Save(ini_set);
 
 	ini.set("General", "Rom path", Rom_Dir);

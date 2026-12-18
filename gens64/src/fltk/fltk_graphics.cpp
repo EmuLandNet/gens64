@@ -102,6 +102,11 @@ void Gui_Set_Latency(int n)
 bool Gui_Frame_Render(bool behind)
 {
 	static int skipped = 0;
+	if (Record_Active())	// Clean AVI of Gens.exe: no frame skip while recording
+	{
+		skipped = 0;
+		return true;
+	}
 	if (Frame_Skip < 0)
 	{
 		if (!behind || Never_Skip_Frame)

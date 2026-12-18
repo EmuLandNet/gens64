@@ -162,10 +162,11 @@ extern "C" int Core_Change_Sound(void)
 	return 1;
 }
 extern "C" void Core_Sound_Clear(void) { Sound_Out_Clear(); }
-extern "C" void Core_Sound_Frame_Done(void) {}	// the WAV / AVI dumps: not yet
+extern "C" void Core_Sound_Frame_Done(void) { Record_Sound_Frame(); }	// the WAV dump, the video (fltk_record.cpp)
+extern "C" void Core_Video_Frame_Done(int rendered) { Record_Video_Frame(rendered); }
 
 // ---- not yet: dumps, netplay, the tools ----
-extern "C" void Core_Dumps_Stop(void) {}
+extern "C" void Core_Dumps_Stop(void) { Record_Stop_All(); }
 extern "C" void Core_CC_Close(void) {}
 // Lua (fltk_lua.cpp; the Lua of Gens.exe, win32/luascript.cpp), as win32_host.cpp
 extern "C" void Core_Lua_Event(int calltype) { CallRegisteredLuaFunctions((LuaCallID) calltype); }
@@ -214,7 +215,7 @@ extern "C" void Core_Ram_Search_Update(void) { Ram_Tools_Frame(); }
 extern "C" void Core_Ram_Search_Reset(void) { Ram_Tools_Reset(); }
 void Draw_Sprite_Boxes(void);	// win32/sprite_boxing.cpp (portable)
 extern "C" void Core_Draw_Sprite_Boxes(void) { Draw_Sprite_Boxes(); }
-extern "C" void Core_GYM_Write(char v0, char v1, char v2) {}
+extern "C" void Core_GYM_Write(char v0, char v1, char v2) { Record_GYM_Write((unsigned char) v0, (unsigned char) v1, (unsigned char) v2); }
 // the debuggers (fltk_debugger.cpp): every instruction and access of the 68000 comes here
 // and to Trace / Hook RAM (fltk_tracer.cpp)
 extern "C" void Core_Trace_Access(int what)

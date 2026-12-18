@@ -40,8 +40,8 @@
 
 // [Options] of Gens.exe shown by gens-fltk (G_main.cpp: the same defaults)
 int Fast_Blur = 0, Show_FPS = 0, FPS_Style = 0, Show_Message = 1, Message_Style = 0x10, Show_LED = 1, Auto_Pause = 0;
-// paths of tools gens-fltk does not have yet: read and written back as they are
-static char Dump_Dir[1024], Dump_GYM_Dir[1024];
+// the paths of the dumps and of other tools
+char Dump_Dir[1024], Dump_GYM_Dir[1024];	// also the WAV and GYM dumps (fltk_record.cpp)
 char Lua_Dir[1024];	// [General] Lua path (the scripts: fltk_lua.cpp)
 char Watch_Dir[1024];	// also RAM Watch (fltk_ram_tools.cpp)
 char ScrShot_Dir[1024];	// fltk_graphics.cpp: screenshots

@@ -247,6 +247,18 @@ long long Input_Peek_Condensed(void);	// PeekInputCondensed (fltk_input.cpp)
 void Debugger_Lua_Break(bool z80, const char *why);
 void Debugger_Update_Z80_Hooks(void);	// after a z80 Debug or Lua window opened or closed	// gens.breakpoint, z80.breakpoint (fltk_debugger.cpp)
 
+// ---- fltk_record.cpp: Tools > AVI (video), Sound > WAV / GYM dump ----
+enum { GUI_RECORD_TOGGLE = 850, GUI_RECORD_SETTINGS, GUI_WAV_DUMP, GUI_GYM_DUMP };
+void Gui_Record_Command(int command);
+bool Record_Active(void);		// a video is being recorded: every frame is rendered
+void Record_Hold(bool hold);		// frames emulated again (frame search): not recorded
+void Record_Sound_Frame(void);		// Core_Sound_Frame_Done
+void Record_Video_Frame(int rendered);	// Core_Video_Frame_Done
+void Record_GYM_Write(int v0, int v1, int v2);
+void Record_Stop_All(void);		// the game closed, the program ends
+void Record_Load_Config(void);
+void Record_Save_Config(void (*set)(const char *section, const char *key, const char *value));
+
 // ---- fltk_ggenie.cpp: File > Game Genie ----
 enum { GUI_GAME_GENIE = 700 };
 void Gui_Game_Genie(void);

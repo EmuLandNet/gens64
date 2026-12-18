@@ -356,7 +356,9 @@ static void build_menu(void)
 		last_chip = item("&Sound/P&WM", NULL, cb_chip, GUI_SOUND_PWM, T | (PWM_Enable ? FL_MENU_VALUE : 0));
 	menubar->mode(last_chip, menubar->mode(last_chip) | D);
 	item("&Sound/YM2612 High &Quality", NULL, cb_chip, GUI_SOUND_YM2612_HQ, T | (YM2612_Improv ? FL_MENU_VALUE : 0));
-	item("&Sound/DAC &High Quality", NULL, cb_chip, GUI_SOUND_DAC_HQ, T | (DAC_Improv ? FL_MENU_VALUE : 0));
+	item("&Sound/DAC &High Quality", NULL, cb_chip, GUI_SOUND_DAC_HQ, T | (DAC_Improv ? FL_MENU_VALUE : 0) | D);
+	item(WAV_Dumping ? "&Sound/Stop &WAV Dump" : "&Sound/Start &WAV Dump", "WAVKey", cb_cmd, GUI_WAV_DUMP, WAV_Dumping ? 0 : game);
+	item(GYM_Dumping ? "&Sound/Stop G&YM Dump" : "&Sound/Start G&YM Dump", "GYMDumpKey", cb_cmd, GUI_GYM_DUMP, GYM_Dumping ? 0 : game);
 
 	// Tools > Movie (Tools_Movies of Gens.exe) and the counters over the picture
 	const int M = FL_MENU_INACTIVE;
@@ -389,7 +391,12 @@ static void build_menu(void)
 		T | ((track & 4) ? FL_MENU_VALUE : 0) | (MainMovie.TriplePlayerHack ? 0 : M));
 	menubar->mode(menubar->find_index("&Tools/&Movie/&Tracks"), FL_SUBMENU | movie | D);
 	item("&Tools/&Movie/&Stop Movie", "StopMovieKey", cb_cmd, GUI_STOP_MOVIE, file);
-	menubar->mode(menubar->find_index("&Tools/&Movie"), FL_SUBMENU | D);
+	menubar->mode(menubar->find_index("&Tools/&Movie"), FL_SUBMENU);
+	// Tools > AVI (Tools_AVI of Gens.exe): the video recording (fltk_record.cpp)
+	item(Record_Active() ? "&Tools/&AVI/&Stop Recording" : "&Tools/&AVI/&Start Recording...", "AVIKey", cb_cmd,
+		GUI_RECORD_TOGGLE, (Record_Active() ? 0 : game) | D);
+	item("&Tools/&AVI/Recording S&ettings...", NULL, cb_cmd, GUI_RECORD_SETTINGS, Record_Active() ? I : 0);
+	menubar->mode(menubar->find_index("&Tools/&AVI"), FL_SUBMENU | D);
 	// Lua Scripting, Tracer tools, Slow Mode (TAS_Tools of Gens.exe)
 	item("&Tools/&Lua Scripting/&New Lua Script Window...", "OpenNewLuaScriptWindow", cb_cmd, GUI_LUA_NEW);
 	int last_lua = item("&Tools/&Lua Scripting/&Close All Lua Windows", "CloseLuaScriptWindows", cb_cmd, GUI_LUA_CLOSE_ALL,

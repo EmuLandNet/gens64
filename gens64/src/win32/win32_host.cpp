@@ -191,6 +191,8 @@ extern "C" void Core_Sound_Frame_Done(void)
 	if (AVISound!=0 && AVIRecording!=0 && (AVIWaitMovie==0 || MainMovie.Status == MOVIE_PLAYING || MainMovie.Status == MOVIE_FINISHED)) Update_WAV_Dump_AVI();
 }
 
+extern "C" void Core_Video_Frame_Done(int rendered) {}	// Gens.exe records its AVI when the frame is shown (G_ddraw.cpp)
+
 extern "C" void Core_Dumps_Stop(void)
 {
 	if (WAV_Dumping) Stop_WAV_Dump();

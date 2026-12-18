@@ -57,6 +57,9 @@ void Core_Read_Controllers(void);
 void Core_Sound_Clear(void);
 /* the sound of the frame is in Seg_L/Seg_R (sound_core.h): the WAV and AVI dumps take it */
 void Core_Sound_Frame_Done(void);
+/* the frame is over, after the Lua drawing of LUACALL_AFTEREMULATIONGUI (rendered: MD_Screen32 holds
+   it; 0: a frame not rendered, the picture is the last one): the video recording takes it */
+void Core_Video_Frame_Done(int rendered);
 /* the game is closed: stop the WAV and GYM dumps */
 void Core_Dumps_Stop(void);
 /* the game is closed: close a Console Classix online game (CC_Close) */

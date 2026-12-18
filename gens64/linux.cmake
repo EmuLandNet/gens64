@@ -86,7 +86,9 @@ target_include_directories(gens_core BEFORE PRIVATE ${R}/src/core/nowin)
 set(TP ${PROJECT_SOURCE_DIR}/third_party)
 file(GLOB GENS_ZLIB_SRC ${TP}/zlib-1.1.3/*.c)
 add_library(gens_zlib STATIC ${GENS_ZLIB_SRC})
-target_compile_options(gens_zlib PRIVATE -O2 -w)
+# hidden: zlib 1.1.3 exported from gens-fltk (deflate of fltk_record.cpp) would take the place of the
+# system's libz in GTK (the file dialog failed: "bad parameters to zlib")
+target_compile_options(gens_zlib PRIVATE -O2 -w -fvisibility=hidden)
 
 set(CHD ${TP}/libchdr)
 set(CHD_LZMA Alloc Bra86 BraIA64 CpuArch Delta LzFind Lzma86Dec LzmaDec LzmaEnc Sort)

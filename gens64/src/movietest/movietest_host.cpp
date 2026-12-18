@@ -88,6 +88,7 @@ extern "C" void Core_Menu_Changed(void) {}
 extern "C" void Core_Read_Controllers(void) {}	// no controllers: only the movie's input
 extern "C" void Core_Sound_Clear(void) {}
 extern "C" void Core_Sound_Frame_Done(void) {}
+extern "C" void Core_Video_Frame_Done(int rendered) {}
 extern "C" void Core_Dumps_Stop(void) {}
 extern "C" void Core_CC_Close(void) {}
 

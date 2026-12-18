@@ -463,9 +463,10 @@ void Gui_Tas_Command(int command)
 		break;
 	case GUI_SPLICE: input_splice(); break;
 	case GUI_SEEK_FRAME: seek_frame(); break;
-	case GUI_FRAME_SEARCH_NEXT: frame_search_next(); break;
-	case GUI_FRAME_SEARCH_PREV: frame_search_prev(); break;
-	case GUI_FRAME_SEARCH_END: frame_search_end(); break;
+	// the frames of a search are tried and taken back: not in a video being recorded
+	case GUI_FRAME_SEARCH_NEXT: Record_Hold(true); frame_search_next(); Record_Hold(false); break;
+	case GUI_FRAME_SEARCH_PREV: Record_Hold(true); frame_search_prev(); Record_Hold(false); break;
+	case GUI_FRAME_SEARCH_END: Record_Hold(true); frame_search_end(); Record_Hold(false); break;
 	}
 	Gui_Update_Menu();
 }

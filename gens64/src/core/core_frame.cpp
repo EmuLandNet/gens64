@@ -127,6 +127,8 @@ int Update_Frame_Hook()
 
 	Core_Lua_Event(LUACALL_AFTEREMULATIONGUI);
 
+	Core_Video_Frame_Done(1);	// gens64: video recording (interface)
+
 	return retval;
 }
 
@@ -146,6 +148,7 @@ int Update_Frame_Fast_Hook()
 
 	Core_Lua_Event(LUACALL_AFTEREMULATION);
 	Core_Ram_Search_Update();
+	Core_Video_Frame_Done(0);	// gens64: video recording (interface)
 	return retval;
 }
 

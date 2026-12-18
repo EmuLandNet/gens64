@@ -84,6 +84,40 @@ double Sound_Out_Queued_Frames(void)
 	return bytes / (double) (Seg_Length * stream_channels * 2);
 }
 
+// the samples of the frame in Seg_L/Seg_R as 16-bit PCM (Write_Sound_Buffer): master volume, the
+// softening filter, stereo or mono (L + R) / 2; Seg_L/Seg_R are not changed. The number of samples.
+int Sound_Frame_Pcm(short *out, int channels)
+{
+	int n = Seg_Length;
+	if (n <= 0 || n > 882)
+		return 0;
+	static int L[882], R[882];
+	for (int i = 0; i < n; i++)
+	{
+		L[i] = (Seg_L[i] * MastVol) >> 8;
+		R[i] = (Seg_R[i] * MastVol) >> 8;
+	}
+	short *d = out;
+	if (channels == 2)
+	{
+		for (int i = 0; i < n; i++)
+		{
+			*d++ = (short) clamp16(Sound_Soften ? lowpass(L, i, n) : L[i]);
+			*d++ = (short) clamp16(Sound_Soften ? lowpass(R, i, n) : R[i]);
+		}
+	}
+	else
+	{
+		// Write_Sound_Mono: (L + R) / 2, clamped before the halving
+		for (int i = 0; i < n; i++)
+		{
+			int o = Sound_Soften ? lowpass(L, i, n) + lowpass(R, i, n) : L[i] + R[i];
+			*d++ = (short) (o < -0x10000 ? -0x8000 : o > 0xFFFF ? 0x7FFF : o >> 1);
+		}
+	}
+	return n;
+}
+
 // the samples of the frame: out (play) or only cleared (fast forward, no output)
 void Sound_Out_Frame(bool play)
 {
@@ -94,32 +128,10 @@ void Sound_Out_Frame(bool play)
 		memset(Seg_R, 0, sizeof(int) * (n > 0 && n <= 882 ? n : 882));
 		return;
 	}
-	for (int i = 0; i < n; i++)
-	{
-		Seg_L[i] = (Seg_L[i] * MastVol) >> 8;
-		Seg_R[i] = (Seg_R[i] * MastVol) >> 8;
-	}
-	short *d = out_buf;
-	if (stream_channels == 2)
-	{
-		for (int i = 0; i < n; i++)
-		{
-			*d++ = (short) clamp16(Sound_Soften ? lowpass(Seg_L, i, n) : Seg_L[i]);
-			*d++ = (short) clamp16(Sound_Soften ? lowpass(Seg_R, i, n) : Seg_R[i]);
-		}
-	}
-	else
-	{
-		// Write_Sound_Mono: (L + R) / 2, clamped before the halving
-		for (int i = 0; i < n; i++)
-		{
-			int out = Sound_Soften ? lowpass(Seg_L, i, n) + lowpass(Seg_R, i, n) : Seg_L[i] + Seg_R[i];
-			*d++ = (short) (out < -0x10000 ? -0x8000 : out > 0xFFFF ? 0x7FFF : out >> 1);
-		}
-	}
-	memset(Seg_L, 0, sizeof(int) * n);
-	memset(Seg_R, 0, sizeof(int) * n);
-	out_bytes = (int) ((d - out_buf) * sizeof(short));
+	n = Sound_Frame_Pcm(out_buf, stream_channels);
+	memset(Seg_L, 0, sizeof(int) * Seg_Length);
+	memset(Seg_R, 0, sizeof(int) * Seg_Length);
+	out_bytes = n * stream_channels * (int) sizeof(short);
 	SDL_PutAudioStreamData(stream, out_buf, out_bytes);
 }
 
