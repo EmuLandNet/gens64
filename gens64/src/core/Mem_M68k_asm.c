@@ -1781,6 +1781,12 @@ static int t5740_detect(void)
 			return 0;
 	return 1;
 }
+/* "SEGA SSF" (the header is byteswapped in Rom_Data) */
+static int ssf_header(void)
+{
+	return Rom_Data[0x101] == 'S' && Rom_Data[0x100] == 'E' && Rom_Data[0x103] == 'G' && Rom_Data[0x102] == 'A' &&
+		Rom_Data[0x105] == ' ' && Rom_Data[0x104] == 'S' && Rom_Data[0x107] == 'S' && Rom_Data[0x106] == 'F';
+}
 void Mapper_Init(int system)
 {
 	u32 size = 0x80000;
@@ -1799,7 +1805,10 @@ void Mapper_Init(int system)
 		Mapper_Reset();
 		return;
 	}
-	if (system != 0 || B.Rom_Size <= 6 * 1024 * 1024)
+	/* gens64: "SEGA SSF" in the header (the Everdrive's extended mapper): the mapper whatever the size;
+	   homebrew of 4-6 MB with it (Mortal Kombat Remastered, the TMNT port) switches banks that the r341
+	   path does not follow for DMA and code */
+	if (system != 0 || (B.Rom_Size <= 6 * 1024 * 1024 && !ssf_header()))
 		return;
 	while (size < B.Rom_Size && size < ROM_DATA_MAX)
 		size <<= 1;
@@ -1822,8 +1831,7 @@ void Mapper_Init(int system)
 			memset(B.SRAM, 0xFF, 0x10000);
 	}
 	else
-	Rom_Mapper = (Rom_Data[0x101] == 'S' && Rom_Data[0x100] == 'E' && Rom_Data[0x103] == 'G' && Rom_Data[0x102] == 'A' &&
-		Rom_Data[0x105] == ' ' && Rom_Data[0x104] == 'S' && Rom_Data[0x107] == 'S' && Rom_Data[0x106] == 'F') ? 2 : 1;
+	Rom_Mapper = ssf_header() ? 2 : 1;
 	if (Rom_Mapper == 2 && size < 16 * 1024 * 1024)
 	{
 		/* the Everdrive has 16 MB of RAM for the ROM */
