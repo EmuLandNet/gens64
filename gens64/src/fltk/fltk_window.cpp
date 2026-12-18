@@ -181,6 +181,7 @@ static void build_menu(void)
 	else
 		item("&File/ROM &History", NULL, NULL, 0, I);
 	item("&File/&Close ROM", "CloseROMKey", cb_cmd, GUI_CLOSE_ROM, game | D);
+	item("&File/&Netplay...", NULL, cb_cmd, GUI_NETPLAY, 0);	// fltk_netplay.cpp (Mednafen protocol)
 	item("&File/&Game Genie", "GameGenieKey", cb_cmd, GUI_GAME_GENIE, D);
 	item("&File/&Save State", "LoadCurrentKey", cb_save, 0, game);
 	item("&File/&Load State", "SaveCurrentKey", cb_load, 0, game);

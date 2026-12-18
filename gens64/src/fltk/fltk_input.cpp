@@ -468,6 +468,42 @@ long long Input_Peek_Condensed(void)
 	return a | (b << 8) | (c << 16) | (d << 24) | (e << 32) | (long long) 0xFFFFFF0000000000ULL;
 }
 
+// netplay (fltk_netplay.cpp): a pad as 2 bytes, 1 = pressed (a controller nobody has comes as zeros:
+// nothing pressed): Up Down Left Right A B C Start, then X Y Z Mode
+void Input_Net_Read(int keys, unsigned char out[2])
+{
+	const int *k = Keys_Def[keys].key;
+	out[0] = (!up(k[PAD_UP])) | (!up(k[PAD_DOWN]) << 1) | (!up(k[PAD_LEFT]) << 2) | (!up(k[PAD_RIGHT]) << 3) |
+		(!up(k[PAD_A]) << 4) | (!up(k[PAD_B]) << 5) | (!up(k[PAD_C]) << 6) | (!up(k[PAD_START]) << 7);
+	out[1] = (!up(k[PAD_X])) | (!up(k[PAD_Y]) << 1) | (!up(k[PAD_Z]) << 2) | (!up(k[PAD_MODE]) << 3);
+	// no Up+Down, no Left+Right (as LeftRightEnabled off): neither
+	if (!LeftRightEnabled)
+	{
+		if ((out[0] & 3) == 3)
+			out[0] &= ~3;
+		if ((out[0] & 12) == 12)
+			out[0] &= ~12;
+	}
+}
+
+void Input_Net_Set(int pad, const unsigned char in[2])
+{
+	Pad_Vars &v = pads[pad];
+	v.Up = !(in[0] & 1);
+	v.Down = !(in[0] & 2);
+	v.Left = !(in[0] & 4);
+	v.Right = !(in[0] & 8);
+	v.A = !(in[0] & 16);
+	v.B = !(in[0] & 32);
+	v.C = !(in[0] & 64);
+	v.Start = !(in[0] & 128);
+	int three = !(v.Type & 1);
+	v.X = three || !(in[1] & 1);
+	v.Y = three || !(in[1] & 2);
+	v.Z = three || !(in[1] & 4);
+	v.Mode = three || !(in[1] & 8);
+}
+
 static long long last_condensed = ~0LL, next_condensed = ~0LL, next_mask = ~0LL;
 static bool next_set = false;
 

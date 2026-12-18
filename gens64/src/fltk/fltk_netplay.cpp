@@ -1,0 +1,1211 @@
+// gens64: netplay of gens-fltk through the Mednafen netplay protocol (libmnp), with a server of our own
+// (third_party/mednafen-server-0.5.2, in a thread) if wanted. Kaillera stays as it is (Gens.exe).
+//
+// The server ticks at the frame rate and sends every client the input of all controllers each tick; a
+// client emulates one frame per tick, with that input. Commands come between the frames, in the same
+// order for all: a state to load (for a player who joins, or "load for all"), reset, chat. Gens64 adds
+// a layer of its own over the chat (lines that start with "\1G64 ", not shown):
+//   INFO   - each player's ROM (MD5, name), system, the settings that change the emulation (region,
+//            68000 speed and RAM, SH2 speeds, pad types and adapter, sprite limit, the sound chips and
+//            the sound rate, Sega CD synchro); sent on joining, when something changes, when a
+//            player joins
+//   START  - the host (who has controller 1) starts the game for all: everyone with the host's ROM
+//            takes the host's settings, the host sends its state
+//   HASH   - every 120 frames, the MD5 of the state; the host compares and, if a player differs,
+//            sends its state again (resync)
+// A player plays when his ROM and settings are the host's and a state came; otherwise he waits in the
+// room (the frames are read and dropped; the reason is shown, and "Use the host's settings").
+// Settings taken from the host are put back when netplay ends.
+//
+// The room: without a game key the game id is the MD5 of the ROM (Mednafen's way: players with
+// different ROMs do not meet); with a key it is the MD5 of "Gens64" and the key, so that players who
+// agreed on a key meet whatever their ROMs, and Gens64 tells what differs.
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#pragma push_macro("min")	// core_compat.h has min / max macros; the C++ library has min / max members
+#pragma push_macro("max")
+#undef min
+#undef max
+#include <string>
+#include <vector>
+#include <deque>
+#pragma pop_macro("min")
+#pragma pop_macro("max")
+
+#include <FL/Fl.H>
+#include <FL/Fl_Double_Window.H>
+#include <FL/Fl_Box.H>
+#include <FL/Fl_Button.H>
+#include <FL/Fl_Return_Button.H>
+#include <FL/Fl_Check_Button.H>
+#include <FL/Fl_Input.H>
+#include <FL/Fl_Int_Input.H>
+#include <FL/Fl_Secret_Input.H>
+#include <FL/Fl_Choice.H>
+#include <FL/Fl_Hold_Browser.H>
+#include <FL/Fl_Text_Display.H>
+#include <FL/Fl_Native_File_Chooser.H>
+#include <FL/fl_ask.H>
+#include <FL/fl_utf8.h>
+
+#ifdef _WIN32
+#include <windows.h>	// the server's thread (mingw's C++ library here has no std::thread)
+#else
+#include <pthread.h>
+#endif
+
+#include "mnp/mnp.h"
+#include "gens64_embed.h"
+
+#include "fltk_gui.h"
+#include "gens.h"
+#include "core_state.h"
+#include "core_host.h"
+#include "core_frame.h"
+#include "Mem_M68k.h"
+#include "Rom.h"
+#include "save.h"
+#include "movie.h"
+#include "vdp_rend.h"
+#include "ym2612.h"
+#include "psg.h"
+#include "Cpu_SH2.h"
+#include "io.h"
+#include "sound_core.h"
+#include "vdp_io.h"
+#include "core_config.h"
+
+void Input_Net_Read(int keys, unsigned char out[2]);	// fltk_input.cpp
+void Input_Net_Set(int pad, const unsigned char in[2]);
+
+static const char *TAG = "\001G64 ";
+static const int CONTROLLERS = 4;	// 2 bytes each: players 1-4 (Teamplayer / 4 Way Play)
+static const int HASH_EVERY = 120;
+
+// ---------------------------------------------------------------------------------------------------
+// the settings that change the emulation
+
+struct Net_Settings
+{
+	int region = 0;			// 0 Japan NTSC, 1 USA, 2 Europe, 3 Japan PAL (Gui_Change_Country)
+	int m68k = 100, ram2mb = 0, msh2 = 100, ssh2 = 100;
+	unsigned pads[5] = { 0, 0, 0, 0, 0 };	// Controller_1, 2, 1B, 1C, 1D _Type
+	int sprite_over = 1;
+	int sound = 1, rate = 44100, z80 = 1, ym = 1, psg = 1, dac = 1, ym_hq = 0, cd_sync = 0;
+
+	bool operator==(const Net_Settings &o) const
+	{
+		return region == o.region && m68k == o.m68k && ram2mb == o.ram2mb && msh2 == o.msh2 && ssh2 == o.ssh2 &&
+			!memcmp(pads, o.pads, sizeof(pads)) && sprite_over == o.sprite_over && sound == o.sound &&
+			rate == o.rate && z80 == o.z80 && ym == o.ym && psg == o.psg && dac == o.dac && ym_hq == o.ym_hq &&
+			cd_sync == o.cd_sync;
+	}
+	bool operator!=(const Net_Settings &o) const { return !(*this == o); }
+};
+
+static Net_Settings current_settings(void)
+{
+	Net_Settings s;
+	s.region = Game_Mode ? (CPU_Mode ? 2 : 1) : (CPU_Mode ? 3 : 0);
+	s.m68k = M68K_Speed_Setting;
+	s.ram2mb = Ram_2MB_Setting;
+	s.msh2 = MSH2_Speed;
+	s.ssh2 = SSH2_Speed;
+	s.pads[0] = Controller_1_Type;
+	s.pads[1] = Controller_2_Type;
+	s.pads[2] = Controller_1B_Type;
+	s.pads[3] = Controller_1C_Type;
+	s.pads[4] = Controller_1D_Type;
+	s.sprite_over = Sprite_Over;
+	s.sound = Sound_Enable;
+	s.rate = Sound_Rate;
+	s.z80 = Z80_State & 1;
+	s.ym = YM2612_Enable;
+	s.psg = PSG_Enable;
+	s.dac = DAC_Enable;
+	s.ym_hq = YM2612_Improv;
+	s.cd_sync = SegaCD_Accurate;
+	return s;
+}
+
+static void apply_settings(const Net_Settings &s)
+{
+	Net_Settings c = current_settings();
+	if (c.region != s.region)
+		Gui_Change_Country(s.region);
+	if (c.m68k != s.m68k || c.ram2mb != s.ram2mb)
+	{
+		M68K_Speed_Setting = s.m68k;
+		Ram_2MB_Setting = s.ram2mb;
+		Gens64_M68K_Settings_Changed();
+	}
+	MSH2_Speed = s.msh2;
+	SSH2_Speed = s.ssh2;
+	Controller_1_Type = s.pads[0];
+	Controller_2_Type = s.pads[1];
+	Controller_1B_Type = s.pads[2];
+	Controller_1C_Type = s.pads[3];
+	Controller_1D_Type = s.pads[4];
+	Sprite_Over = s.sprite_over;
+	if (c.sound != s.sound)
+		Core_Change_Sound();
+	if (Sound_Rate != s.rate)
+		Gui_Set_Sound_Rate(s.rate);
+	if (c.z80 != s.z80)
+		Gui_Sound_Chip(GUI_SOUND_Z80);
+	if (c.ym != s.ym)
+		Gui_Sound_Chip(GUI_SOUND_YM2612);
+	if (c.psg != s.psg)
+		Gui_Sound_Chip(GUI_SOUND_PSG);
+	if (c.dac != s.dac)
+		Gui_Sound_Chip(GUI_SOUND_DAC);
+	if (c.ym_hq != s.ym_hq)
+		Gui_Sound_Chip(GUI_SOUND_YM2612_HQ);
+	if (c.cd_sync != s.cd_sync && SegaCD_Started)
+		Gui_SegaCD_Synchro();
+	Gui_Update_Menu();
+}
+
+static const char *region_name(int r)
+{
+	static const char *n[4] = { "Japan NTSC", "USA", "Europe", "Japan PAL" };
+	return n[r & 3];
+}
+
+// what differs, for the room ("68000: host 400%, you 100%")
+static std::string settings_diff(const Net_Settings &host, const Net_Settings &me)
+{
+	std::string d;
+	char b[160];
+	auto add = [&](const char *t) { if (!d.empty()) d += "; "; d += t; };
+	if (host.region != me.region) { snprintf(b, sizeof(b), "region: host %s, you %s", region_name(host.region), region_name(me.region)); add(b); }
+	if (host.m68k != me.m68k) { snprintf(b, sizeof(b), "68000: host %d%%, you %d%%", host.m68k, me.m68k); add(b); }
+	if (host.ram2mb != me.ram2mb) { snprintf(b, sizeof(b), "68000 RAM: host %s, you %s", host.ram2mb ? "2 MB" : "64 KB", me.ram2mb ? "2 MB" : "64 KB"); add(b); }
+	if (host.msh2 != me.msh2 || host.ssh2 != me.ssh2) add("SH2 speed");
+	if (memcmp(host.pads, me.pads, sizeof(host.pads))) add("pad types / adapter");
+	if (host.sprite_over != me.sprite_over) add("sprite limit");
+	if (host.sound != me.sound) add(host.sound ? "sound is off (on at the host)" : "sound");
+	if (host.rate != me.rate) { snprintf(b, sizeof(b), "sound rate: host %d, you %d", host.rate, me.rate); add(b); }
+	if (host.z80 != me.z80 || host.ym != me.ym || host.psg != me.psg || host.dac != me.dac) add("sound chips on / off");
+	if (host.ym_hq != me.ym_hq) add("YM2612 high quality");
+	if (host.cd_sync != me.cd_sync) add("Sega CD perfect synchro");
+	return d;
+}
+
+// ---------------------------------------------------------------------------------------------------
+// players and their INFO
+
+struct Net_Info
+{
+	bool valid = false;
+	std::string rom_md5;	// hex; "" = no game
+	std::string rom_name;
+	int system = 0;		// 0 none, 1 Genesis, 2 32X, 3 Sega CD
+	Net_Settings set;
+};
+
+struct Net_Player
+{
+	std::string nick;
+	uint32_t mask = 0;
+	bool self = false;
+	Net_Info info;
+};
+
+static mnp *net;
+static std::vector<Net_Player> players;
+static Net_Info my_info;
+static bool playing;			// emulating the frames
+static bool got_state;			// a state came while compatible
+static std::string wait_reason;
+static Net_Settings saved_settings;	// put back at the end
+static bool settings_saved;
+static int saved_paused;
+static uint32_t net_frame;		// frames since the last state loaded
+static uint32_t epoch;			// of the last state loaded (its CRC): the HASH lines name it
+static std::string last_key;
+static std::vector<unsigned char> state_buf;
+static std::vector<unsigned char> pending_state;	// "load for all": sent by save_state
+static double resync_time;
+struct Hash_Rec { uint32_t epoch, frame; std::string md5; };
+static std::deque<Hash_Rec> my_hashes;
+static void *rom_id;			// Game, to see the ROM change
+static unsigned int rom_size_seen;
+static char rom_name_seen[512];
+
+// the server of our own
+static volatile int server_stop, server_listening;
+static bool server_on;
+static mednafen_server_config server_cfg;
+
+// a thread and a lock, the same way on both
+#ifdef _WIN32
+static HANDLE server_thread;
+static CRITICAL_SECTION log_cs;
+static void lock_init(void) { static bool done; if (!done) { InitializeCriticalSection(&log_cs); done = true; } }
+static void lock(void) { EnterCriticalSection(&log_cs); }
+static void unlock(void) { LeaveCriticalSection(&log_cs); }
+static DWORD WINAPI server_proc(void *) { mednafen_server_run(&server_cfg); return 0; }
+static bool thread_start(void) { server_thread = CreateThread(NULL, 0, server_proc, NULL, 0, NULL); return server_thread != NULL; }
+static void thread_join(void) { WaitForSingleObject(server_thread, INFINITE); CloseHandle(server_thread); }
+#else
+static pthread_t server_thread;
+static pthread_mutex_t log_mx = PTHREAD_MUTEX_INITIALIZER;
+static void lock_init(void) {}
+static void lock(void) { pthread_mutex_lock(&log_mx); }
+static void unlock(void) { pthread_mutex_unlock(&log_mx); }
+static void *server_proc(void *) { mednafen_server_run(&server_cfg); return NULL; }
+static bool thread_start(void) { return pthread_create(&server_thread, NULL, server_proc, NULL) == 0; }
+static void thread_join(void) { pthread_join(server_thread, NULL); }
+#endif
+struct Log_Lock { Log_Lock() { lock(); } ~Log_Lock() { unlock(); } };
+static std::deque<std::string> server_log;
+static std::string server_password;
+
+// the window
+static Fl_Double_Window *win;
+static Fl_Input *in_server, *in_nick, *in_key, *in_chat;
+static Fl_Secret_Input *in_password;
+static Fl_Int_Input *in_port;
+static Fl_Button *b_connect, *b_server, *b_take, *b_start, *b_load, *b_ctrl;
+static Fl_Choice *ch_ctrl;
+static Fl_Text_Display *log_view;
+static Fl_Text_Buffer *log_buf;
+static Fl_Hold_Browser *list;
+static Fl_Box *status_box;
+
+static void update_window(void);
+static void log_line(const char *text);
+static void send_info(void);
+
+static std::string hex(const uint8_t *d, int n)
+{
+	static const char *h = "0123456789abcdef";
+	std::string s;
+	for (int i = 0; i < n; i++)
+	{
+		s += h[d[i] >> 4];
+		s += h[d[i] & 15];
+	}
+	return s;
+}
+
+static Net_Player *host_player(void)
+{
+	for (auto &p : players)
+		if (p.mask & 1)
+			return &p;
+	return NULL;
+}
+
+static Net_Player *self_player(void)
+{
+	for (auto &p : players)
+		if (p.self)
+			return &p;
+	return NULL;
+}
+
+static bool i_am_host(void)
+{
+	return net && (mnp_local_mask(net) & 1);
+}
+
+static int system_now(void)
+{
+	if (!Game)
+		return 0;
+	return SegaCD_Started ? 3 : _32X_Started ? 2 : 1;
+}
+
+static void rom_md5(uint8_t out[16])
+{
+	mnp_md5 c;
+	mnp_md5_init(&c);
+	if (Game)
+		mnp_md5_update(&c, Rom_Data, Rom_Size);
+	mnp_md5_final(&c, out);
+}
+
+static void make_my_info(void)
+{
+	my_info.valid = true;
+	my_info.system = system_now();
+	if (Game)
+	{
+		uint8_t m[16];
+		rom_md5(m);
+		my_info.rom_md5 = hex(m, 16);
+		my_info.rom_name = Rom_Name;
+	}
+	else
+	{
+		my_info.rom_md5.clear();
+		my_info.rom_name.clear();
+	}
+	my_info.set = current_settings();
+	rom_id = Game;
+	rom_size_seen = Rom_Size;
+	strcpy(rom_name_seen, Rom_Name);
+}
+
+// can I play with the host? (empty: yes)
+static std::string compatible(void)
+{
+	Net_Player *h = host_player();
+	if (!h)
+		return "no host (nobody has controller 1)";
+	if (h->self)
+		return Game ? "" : "open a game (File > Open ROM)";
+	if (!h->info.valid)
+		return "waiting for the host's information";
+	if (h->info.rom_md5.empty())
+		return "the host has no game open";
+	if (!Game || my_info.rom_md5 != h->info.rom_md5 || my_info.system != h->info.system)
+		return "the game differs: the host plays \"" + h->info.rom_name + "\" (MD5 " + h->info.rom_md5.substr(0, 8) +
+			"...); open the same ROM" + (Game ? std::string(" (yours: \"") + Rom_Name + "\")" : std::string());
+	std::string d = settings_diff(h->info.set, current_settings());
+	if (!d.empty())
+		return "settings differ (" + d + "): \"Use the host's settings\", or wait for the host to start";
+	return "";
+}
+
+static void update_playing(void)
+{
+	std::string why = compatible();
+	bool can = why.empty();
+	if (i_am_host())
+		got_state = got_state || can;	// the host plays its own game
+	bool now = can && got_state && Game;
+	if (!can)
+		got_state = false;
+	if (!now && can && !got_state)
+		why = "waiting for the game state from the host";
+	if (now != playing)
+	{
+		playing = now;
+		Net_Play = playing ? 1 : 0;
+		if (playing)
+			Paused = 0;
+	}
+	wait_reason = why;
+	update_window();
+}
+
+// ---------------------------------------------------------------------------------------------------
+// the service lines
+
+static void send_service(const std::string &line)
+{
+	if (net && mnp_joined(net))
+		mnp_text(net, (TAG + line).c_str());
+}
+
+static void send_info(void)
+{
+	make_my_info();
+	const Net_Settings &s = my_info.set;
+	char b[512];
+	snprintf(b, sizeof(b), "INFO v=1 sys=%d rom=%s region=%d m68k=%d ram=%d msh2=%d ssh2=%d pads=%x,%x,%x,%x,%x spr=%d snd=%d rate=%d "
+		"z80=%d ym=%d psg=%d dac=%d ymhq=%d cdsync=%d name=%s", my_info.system,
+		my_info.rom_md5.empty() ? "-" : my_info.rom_md5.c_str(), s.region, s.m68k, s.ram2mb, s.msh2, s.ssh2, s.pads[0],
+		s.pads[1], s.pads[2], s.pads[3], s.pads[4], s.sprite_over, s.sound, s.rate, s.z80, s.ym, s.psg, s.dac, s.ym_hq,
+		s.cd_sync, my_info.rom_name.c_str());
+	send_service(b);
+}
+
+static bool parse_info(const char *p, Net_Info &i)
+{
+	Net_Settings &s = i.set;
+	char rom[64] = "";
+	int n = 0;
+	if (sscanf(p, "INFO v=1 sys=%d rom=%63s region=%d m68k=%d ram=%d msh2=%d ssh2=%d pads=%x,%x,%x,%x,%x spr=%d snd=%d rate=%d "
+		"z80=%d ym=%d psg=%d dac=%d ymhq=%d cdsync=%d name=%n", &i.system, rom, &s.region, &s.m68k, &s.ram2mb, &s.msh2,
+		&s.ssh2, &s.pads[0], &s.pads[1], &s.pads[2], &s.pads[3], &s.pads[4], &s.sprite_over, &s.sound, &s.rate, &s.z80, &s.ym,
+		&s.psg, &s.dac, &s.ym_hq, &s.cd_sync, &n) < 21 || !n)
+		return false;
+	i.rom_md5 = strcmp(rom, "-") ? rom : "";
+	i.rom_name = p + n;
+	i.valid = true;
+	return true;
+}
+
+static Net_Player *find(const char *nick)
+{
+	for (auto &p : players)
+		if (p.nick == nick)
+			return &p;
+	return NULL;
+}
+
+static void service(const char *nick, const char *line)
+{
+	Net_Player *p = find(nick);
+	if (!strncmp(line, "INFO ", 5))
+	{
+		if (p)
+		{
+			bool was = p->info.valid;
+			Net_Info old = p->info;
+			parse_info(line, p->info);
+			// the host: a player who can play now and could not before gets the state
+			if (i_am_host() && !p->self && playing && Game)
+			{
+				Net_Info &h = my_info;
+				bool ok_now = p->info.rom_md5 == h.rom_md5 && p->info.system == h.system && p->info.set == current_settings();
+				bool ok_before = was && old.rom_md5 == h.rom_md5 && old.system == h.system && old.set == current_settings();
+				if (ok_now && !ok_before)
+					mnp_send_state(net);
+			}
+		}
+		update_playing();
+		update_window();
+	}
+	else if (!strncmp(line, "START", 5))
+	{
+		// the host starts: its settings for everyone with its ROM; its state follows
+		Net_Player *h = host_player();
+		if (h && !h->self && h->info.valid && Game && my_info.rom_md5 == h->info.rom_md5 &&
+			my_info.system == h->info.system)
+		{
+			if (!settings_saved)
+			{
+				saved_settings = current_settings();
+				settings_saved = true;
+			}
+			apply_settings(h->info.set);
+			send_info();
+			log_line("* The host started the game: its settings are used");
+		}
+		update_playing();
+	}
+	else if (!strncmp(line, "HASH ", 5))
+	{
+		unsigned e = 0, f = 0;
+		char md5[40] = "";
+		if (sscanf(line, "HASH e=%x f=%u h=%32s", &e, &f, md5) == 3 && i_am_host() && playing && p && !p->self)
+			for (auto &r : my_hashes)
+				if (r.epoch == e && r.frame == f && r.md5 != md5)
+				{
+					static unsigned last_e = ~0u;
+					if (last_e != e)	// one resync per state
+					{
+						last_e = e;
+						char t[256];
+						snprintf(t, sizeof(t), "* %s went out of sync at frame %u: the host sends its state", nick, f);
+						log_line(t);
+						send_service(std::string("SAY ") + (t + 2));
+						mnp_send_state(net);
+					}
+					break;
+				}
+	}
+	else if (!strncmp(line, "SAY ", 4))
+	{
+		log_line((std::string("* ") + (line + 4)).c_str());
+	}
+}
+
+// ---------------------------------------------------------------------------------------------------
+// libmnp callbacks
+
+static void cb_text(void *, const char *nick, const char *text)
+{
+	if (nick && !strncmp(text, TAG, strlen(TAG)))
+	{
+		service(nick, text + strlen(TAG));
+		return;
+	}
+	std::string l = nick ? std::string("<") + nick + "> " + text : std::string("* ") + text;
+	log_line(l.c_str());
+}
+
+static void cb_players(void *)
+{
+	const mnp_player *pl;
+	int n = mnp_players(net, &pl);
+	std::vector<Net_Player> now;
+	bool someone_new = false;
+	for (int i = 0; i < n; i++)
+	{
+		Net_Player p;
+		p.nick = pl[i].nick;
+		p.mask = pl[i].mask;
+		p.self = pl[i].self != 0;
+		Net_Player *old = find(pl[i].nick);
+		if (old)
+			p.info = old->info;
+		else if (!p.self)
+		{
+			someone_new = true;
+			log_line(("* " + p.nick + " joined").c_str());
+		}
+		now.push_back(p);
+	}
+	for (auto &o : players)
+	{
+		bool there = false;
+		for (auto &p : now)
+			there |= p.nick == o.nick;
+		if (!there && !o.self)
+			log_line(("* " + o.nick + " left").c_str());
+	}
+	players = now;
+	if (someone_new)
+		send_info();	// the newcomer must know us
+	update_playing();
+}
+
+static int cb_save(void *, void **data, size_t *size)
+{
+	if (!pending_state.empty())
+	{
+		*data = malloc(pending_state.size());
+		memcpy(*data, &pending_state[0], pending_state.size());
+		*size = pending_state.size();
+		pending_state.clear();
+		return 0;
+	}
+	if (!Game || !playing)
+		return -1;	// nothing to give (the server asks another player)
+	state_buf.resize(MAX_STATE_FILE_LENGTH);
+	int len = Save_State_To_Buffer(&state_buf[0]);
+	if (len <= 0)
+		return -1;
+	*data = malloc(len);
+	memcpy(*data, &state_buf[0], len);
+	*size = len;
+	return 0;
+}
+
+static int cb_load(void *, const void *data, size_t size)
+{
+	update_playing();
+	std::string why = compatible();
+	if (!why.empty() || !Game || size > MAX_STATE_FILE_LENGTH)
+		return -1;	// not for us: we wait
+	state_buf.assign(MAX_STATE_FILE_LENGTH, 0);
+	memcpy(&state_buf[0], data, size);
+	if (!Load_State_From_Buffer(&state_buf[0]))
+		return -1;
+	mnp_md5 c;
+	uint8_t m[16];
+	mnp_md5_init(&c);
+	mnp_md5_update(&c, data, size);
+	mnp_md5_final(&c, m);
+	epoch = m[0] | (m[1] << 8) | (m[2] << 16) | ((uint32_t) m[3] << 24);
+	net_frame = 0;
+	my_hashes.clear();
+	got_state = true;
+	update_playing();
+	Gui_Redraw_Screen();
+	return 0;
+}
+
+static void cb_command(void *, int cmd)
+{
+	if (!playing || !Game)
+		return;
+	if (cmd == MNP_CMD_RESET)
+		Gui_Reset_CPU(GUI_RESET_68K);	// the reset button
+	else if (cmd == MNP_CMD_POWER)
+		Gui_Hard_Reset();
+}
+
+static int cb_md5(void *, uint8_t md5[16])
+{
+	if (!playing)
+		return -1;
+	state_buf.resize(MAX_STATE_FILE_LENGTH);
+	int len = Save_State_To_Buffer(&state_buf[0]);
+	mnp_md5 c;
+	mnp_md5_init(&c);
+	mnp_md5_update(&c, &state_buf[0], len > 0 ? len : 0);
+	mnp_md5_final(&c, md5);
+	return 0;
+}
+
+static void cb_ping(void *, unsigned ms)
+{
+	char t[64];
+	snprintf(t, sizeof(t), "* Round trip to the server: %u ms", ms);
+	log_line(t);
+}
+
+// ---------------------------------------------------------------------------------------------------
+// connect / disconnect, the server
+
+bool Netplay_Active(void) { return net != NULL; }
+bool Netplay_Playing(void) { return net && playing; }
+
+static void end_session(const char *why)
+{
+	if (!net)
+		return;
+	mnp_close(net, "bye");
+	net = NULL;
+	players.clear();
+	playing = got_state = false;
+	Net_Play = 0;
+	if (settings_saved)
+	{
+		apply_settings(saved_settings);
+		settings_saved = false;
+	}
+	if (why && why[0])
+		log_line((std::string("* ") + why).c_str());
+	Core_Info("Netplay ended");
+	update_window();
+	Gui_Update_Menu();
+}
+
+static bool connect_to(const char *address, const char *nick, const char *key, const char *password)
+{
+	if (net)
+		return false;
+	if (!Game && !(key && key[0]))
+	{
+		fl_alert("Open a game first, or give a game key.\n\nWithout a key the room is the game itself (its MD5).");
+		return false;
+	}
+	std::string host = address;
+	int port = MNP_DEFAULT_PORT;
+	size_t colon = host.rfind(':');
+	if (colon != std::string::npos && host.find(':') == colon)	// host:port (not IPv6)
+	{
+		port = atoi(host.c_str() + colon + 1);
+		host.erase(colon);
+	}
+	mnp_login l;
+	memset(&l, 0, sizeof(l));
+	mnp_md5 c;
+	mnp_md5_init(&c);
+	if (key && key[0])
+	{
+		mnp_md5_update(&c, "Gens64", 6);
+		mnp_md5_update(&c, key, strlen(key));
+	}
+	else
+		mnp_md5_update(&c, Rom_Data, Rom_Size);
+	mnp_md5_final(&c, l.gameid);
+	l.password = password;
+	l.controllers = CONTROLLERS;
+	for (int i = 0; i < CONTROLLERS; i++)
+	{
+		l.controller_size[i] = 2;
+		l.controller_type[i] = 1;
+	}
+	l.local_players = 1;
+	l.nick = nick && nick[0] ? nick : "Player";
+	l.emulator = "Gens64 NP1";
+	l.fps = (CPU_Mode ? 50u : 60u) << 24;
+	mnp_callbacks cb = { NULL, cb_text, cb_players, cb_save, cb_load, cb_command, cb_md5, cb_ping };
+	char err[256];
+	net = mnp_connect(host.c_str(), port, &l, &cb, err, sizeof(err));
+	if (!net)
+	{
+		log_line((std::string("* ") + err).c_str());
+		return false;
+	}
+	char t[512];
+	snprintf(t, sizeof(t), "* Connecting to %s:%d%s%s", host.c_str(), port, key && key[0] ? ", game key " : "", key ? key : "");
+	log_line(t);
+	last_key = key ? key : "";
+	players.clear();
+	playing = got_state = false;
+	my_hashes.clear();
+	saved_paused = Paused;
+	update_window();
+	Gui_Update_Menu();
+	return true;
+}
+
+static void server_log_cb(void *, const char *line)
+{
+	Log_Lock g;
+	server_log.push_back(line);
+}
+
+static bool start_server(int port, const char *password)
+{
+	if (server_on)
+		return true;
+	server_password = password ? password : "";
+	memset(&server_cfg, 0, sizeof(server_cfg));
+	server_cfg.port = port;
+	server_cfg.max_clients = 16;
+	server_cfg.password = server_password.c_str();
+	server_cfg.stop = &server_stop;
+	server_cfg.listening = &server_listening;
+	server_cfg.log = server_log_cb;
+	server_stop = server_listening = 0;
+	lock_init();
+	if (!thread_start())
+		return false;
+	server_on = true;
+	for (int i = 0; i < 100 && !server_listening; i++)
+		Fl::wait(0.02);
+	return server_listening != 0;
+}
+
+static void stop_server(void)
+{
+	if (!server_on)
+		return;
+	server_stop = 1;
+	thread_join();
+	server_on = false;
+	server_listening = 0;
+}
+
+// ---------------------------------------------------------------------------------------------------
+// the frames (the main loop, fltk_main.cpp)
+
+static uint8_t frame_in[CONTROLLERS * 2];
+static bool frame_ready;
+
+// Core_Read_Controllers in netplay: our input goes to the server, the frame's input to the pads
+bool Netplay_Read_Controllers(void)
+{
+	if (!net || !frame_ready)
+		return false;
+	Input_Update();
+	uint8_t mine[CONTROLLERS * 2];
+	memset(mine, 0, sizeof(mine));
+	uint32_t mask = mnp_local_mask(net);
+	int k = 0;
+	for (int c = 0; c < CONTROLLERS; c++)
+		if (mask & (1u << c))
+		{
+			Input_Net_Read(k, &mine[k * 2]);	// our k-th controller: the keys of player k+1
+			k++;
+		}
+	mnp_send_input(net, mine);
+	// the pads of the game: 1, 2 or, with a Teamplayer / 4 Way Play on port 1, 1, 1B, 1C, 1D
+	static const int pads_tp[4] = { 0, 2, 3, 4 }, pads_2[4] = { 0, 1, 2, 3 };
+	const int *map = (Controller_1_Type & 0x10) ? pads_tp : pads_2;
+	for (int c = 0; c < CONTROLLERS; c++)
+		Input_Net_Set(map[c], &frame_in[c * 2]);
+	return true;
+}
+
+static void check_rom_change(void)
+{
+	if (Game != rom_id || Rom_Size != rom_size_seen || strcmp(Rom_Name, rom_name_seen))
+	{
+		send_info();
+		got_state = false;
+		update_playing();
+	}
+}
+
+void Netplay_Step(bool allow_sleep)
+{
+	Fl::check();
+	if (!net)
+		return;
+	Input_Update();
+	Hotkeys_Poll();
+	{
+		Log_Lock g;
+		while (!server_log.empty())
+		{
+			std::string l = "[server] " + server_log.front();
+			server_log.pop_front();
+			if (log_buf)
+			{
+				log_buf->append(l.c_str());
+				log_buf->append("\n");
+			}
+		}
+	}
+	if (mnp_poll(net, 0) == MNP_CLOSED && !mnp_joined(net))
+	{
+		std::string e = mnp_error(net);
+		// the reason the server gave came as text before
+		end_session(e.c_str());
+		return;
+	}
+	if (mnp_joined(net))
+		check_rom_change();
+	static bool was_joined;
+	if (mnp_joined(net) && !was_joined)
+	{
+		was_joined = true;
+		send_info();
+		mnp_ping(net);
+	}
+	if (!mnp_joined(net))
+		was_joined = false;
+	if (Paused && playing)
+		Paused = 0;	// no pause in netplay (the server does not wait)
+	int emulated = 0;
+	while (net && emulated < 10)
+	{
+		int r = mnp_next(net, frame_in);
+		if (r == MNP_CLOSED)
+		{
+			end_session(mnp_error(net));
+			return;
+		}
+		if (r != MNP_FRAME)
+			break;
+		if (!playing || !Game)
+		{
+			uint8_t zero[CONTROLLERS * 2] = { 0 };
+			mnp_send_input(net, zero);	// waiting: the server must hear from us
+			continue;
+		}
+		frame_ready = true;
+		Core_Emulate_Frame(1);
+		frame_ready = false;
+		Sound_Out_Frame(Sound_Out_Active());
+		net_frame++;
+		emulated++;
+		static const char *desync = getenv("GENS64_NETPLAY_DESYNC");	// tests: break the sync once at this frame
+		if (desync && net_frame == (uint32_t) atoi(desync) && !i_am_host())
+		{
+			Ram_68k[0x100] ^= 0x55;
+			desync = NULL;
+		}
+		if (net_frame % HASH_EVERY == 0)
+		{
+			uint8_t m[16];
+			if (cb_md5(NULL, m) == 0)
+			{
+				std::string h = hex(m, 16);
+				static const char *dbg = getenv("GENS64_NETPLAY_HASHLOG");	// tests: the hashes on stderr
+				if (dbg && dbg[0] == '1')
+					fprintf(stderr, "nethash e=%x f=%u h=%s\n", epoch, net_frame, h.c_str());
+				if (i_am_host())
+				{
+					my_hashes.push_back({ epoch, net_frame, h });
+					if (my_hashes.size() > 32)
+						my_hashes.pop_front();
+				}
+				else
+				{
+					char b[128];
+					snprintf(b, sizeof(b), "HASH e=%x f=%u h=%s", epoch, net_frame, h.c_str());
+					send_service(b);
+				}
+			}
+		}
+	}
+	if (emulated)
+	{
+		if (Sound_Out_Active() && Sound_Out_Queued_Frames() > 8.0)
+			Sound_Out_Clear();	// the server's clock and the sound card's drift apart
+		Gui_Redraw_Screen();
+	}
+	else if (allow_sleep)
+		Fl::wait(0.002);
+}
+
+// Load State in netplay: the state goes to all (it is loaded when the server sends it back)
+bool Netplay_Load_State_File(const char *name)
+{
+	if (!net || !mnp_joined(net))
+		return false;
+	FILE *f = fl_fopen(name, "rb");
+	if (!f)
+		return true;
+	std::vector<unsigned char> d(MAX_STATE_FILE_LENGTH);
+	size_t n = fread(&d[0], 1, d.size(), f);
+	fclose(f);
+	if (n)
+	{
+		d.resize(n);
+		mnp_send_state_data(net, &d[0], n);
+		log_line("* State sent to all");
+	}
+	return true;
+}
+
+// ---------------------------------------------------------------------------------------------------
+// the window
+
+static void log_line(const char *text)
+{
+	if (log_buf)
+	{
+		log_buf->append(text);
+		log_buf->append("\n");
+		if (log_view)
+		{
+			log_view->insert_position(log_buf->length());
+			log_view->show_insert_position();
+		}
+	}
+	else
+		fprintf(stderr, "netplay: %s\n", text);
+}
+
+static void update_window(void)
+{
+	if (!win)
+		return;
+	bool joined = net && mnp_joined(net);
+	b_connect->label(net ? "Disconnect" : "Connect");
+	b_server->label(server_on ? "Stop server" : "Start server");
+	in_server->activate();
+	if (net)
+	{
+		in_server->deactivate();
+		in_nick->deactivate();
+		in_key->deactivate();
+		in_password->deactivate();
+	}
+	else
+	{
+		in_nick->activate();
+		in_key->activate();
+		in_password->activate();
+	}
+	if (server_on)
+		in_port->deactivate();
+	else
+		in_port->activate();
+	list->clear();
+	for (auto &p : players)
+	{
+		std::string s = p.nick;
+		std::string ctl;
+		for (int c = 0; c < CONTROLLERS; c++)
+			if (p.mask & (1u << c))
+				ctl += (ctl.empty() ? "P" : ",P") + std::to_string(c + 1);
+		s += ctl.empty() ? " (watching)" : " (" + ctl + ")";
+		if (p.mask & 1)
+			s += " - host";
+		if (p.self)
+			s += " - you";
+		if (p.info.valid && !p.info.rom_name.empty())
+			s += " - " + p.info.rom_name;
+		list->add(s.c_str());
+	}
+	std::string st;
+	if (!net)
+		st = "Not connected";
+	else if (!joined)
+		st = "Connecting...";
+	else if (playing)
+		st = i_am_host() ? "Playing (you are the host)" : "Playing";
+	else
+		st = "Waiting: " + wait_reason;
+	status_box->copy_label(st.c_str());
+	bool host = joined && i_am_host();
+	bool can_take = joined && !host && Game && host_player() && host_player()->info.valid &&
+		host_player()->info.rom_md5 == my_info.rom_md5 && host_player()->info.set != current_settings();
+	if (can_take) b_take->activate(); else b_take->deactivate();
+	if (host && Game) b_start->activate(); else b_start->deactivate();
+	if (joined && playing) b_load->activate(); else b_load->deactivate();
+	if (joined) { b_ctrl->activate(); ch_ctrl->activate(); } else { b_ctrl->deactivate(); ch_ctrl->deactivate(); }
+	if (joined) in_chat->activate(); else in_chat->deactivate();
+	win->redraw();
+}
+
+static void cb_connect(Fl_Widget *, void *)
+{
+	if (net)
+	{
+		end_session("Disconnected");
+		return;
+	}
+	Gui_Config_Set_Now("Netplay", "Server", in_server->value());
+	Gui_Config_Set_Now("Netplay", "Nick", in_nick->value());
+	Gui_Config_Set_Now("Netplay", "Game Key", in_key->value());
+	connect_to(in_server->value(), in_nick->value(), in_key->value(), in_password->value());
+}
+
+static void cb_server(Fl_Widget *, void *)
+{
+	if (server_on)
+	{
+		if (net)
+			end_session("Server stopped");
+		stop_server();
+		log_line("* Server stopped");
+		update_window();
+		return;
+	}
+	int port = atoi(in_port->value());
+	if (port <= 0 || port > 65535)
+		port = MNP_DEFAULT_PORT;
+	Gui_Config_Set_Now("Netplay", "Server Port", in_port->value());
+	if (!start_server(port, in_password->value()))
+	{
+		log_line("* The server could not start (is the port taken?)");
+		stop_server();
+		update_window();
+		return;
+	}
+	char t[256];
+	snprintf(t, sizeof(t), "* Server started on port %d. Players connect to your address, port %d "
+		"(open the TCP port on the router if they come from the Internet).", port, port);
+	log_line(t);
+	// we connect to it first: we are the host (controller 1)
+	if (!net)
+	{
+		char a[64];
+		snprintf(a, sizeof(a), "127.0.0.1:%d", port);
+		connect_to(a, in_nick->value(), in_key->value(), in_password->value());
+	}
+	update_window();
+}
+
+static void cb_chat(Fl_Widget *, void *)
+{
+	if (net && mnp_joined(net) && in_chat->value()[0])
+	{
+		mnp_text(net, in_chat->value());
+		in_chat->value("");
+	}
+}
+
+static void cb_take(Fl_Widget *, void *)
+{
+	Net_Player *h = host_player();
+	if (!h || !h->info.valid)
+		return;
+	if (!settings_saved)
+	{
+		saved_settings = current_settings();
+		settings_saved = true;
+	}
+	apply_settings(h->info.set);
+	send_info();	// the host sees it and sends the state
+	update_playing();
+}
+
+static void cb_start(Fl_Widget *, void *)
+{
+	if (!net || !i_am_host() || !Game)
+		return;
+	send_info();
+	send_service("START");
+	got_state = false;
+	mnp_send_state(net);	// after START: everyone with the ROM took the settings
+	log_line("* Game started for all");
+}
+
+static void cb_load(Fl_Widget *, void *)
+{
+	Fl_Native_File_Chooser fc;
+	fc.title("Load state for all");
+	fc.type(Fl_Native_File_Chooser::BROWSE_FILE);
+	fc.filter("State Files\t*.{gs0,gs1,gs2,gs3,gs4,gs5,gs6,gs7,gs8,gs9,gst}\nAll Files\t*");
+	if (State_Dir[0])
+		fc.directory(State_Dir);
+	if (fc.show() == 0)
+		Netplay_Load_State_File(fc.filename());
+}
+
+static void cb_ctrl(Fl_Widget *, void *)
+{
+	if (!net)
+		return;
+	int c = ch_ctrl->value();
+	if (c < 0)
+		return;
+	if (c < CONTROLLERS)
+		mnp_take(net, 1u << c);
+	else
+		mnp_drop(net, mnp_local_mask(net));	// watch
+}
+
+static void cb_close(Fl_Widget *w, void *)
+{
+	w->hide();
+}
+
+void Gui_Netplay_Window(void)
+{
+	if (!win)
+	{
+		win = new Fl_Double_Window(640, 470, "Netplay (Mednafen protocol)");
+		in_server = new Fl_Input(70, 10, 200, 25, "Server:");
+		in_server->tooltip("host or host:port of a Mednafen netplay server (port 4046 if not given)");
+		in_nick = new Fl_Input(330, 10, 120, 25, "Nick:");
+		b_connect = new Fl_Button(470, 10, 160, 25, "Connect");	// not Return: Enter in the game must not disconnect
+		b_connect->callback(cb_connect);
+		in_key = new Fl_Input(70, 40, 200, 25, "Game key:");
+		in_key->tooltip("Players with the same key meet in one room whatever their ROMs, and Gens64 tells "
+			"what differs.\nEmpty: the room is the game itself (players with other ROMs do not meet).");
+		in_password = new Fl_Secret_Input(330, 40, 120, 25, "Password:");
+		in_password->tooltip("The server's password (and of your own server)");
+		in_port = new Fl_Int_Input(510, 40, 50, 25, "Port:");
+		b_server = new Fl_Button(565, 40, 65, 25, "Start server");
+		b_server->labelsize(11);
+		b_server->callback(cb_server);
+		b_server->tooltip("Start a server of your own (mednafen-server) in Gens64 and connect to it: you are the host.\n"
+			"Others connect to your address; from the Internet the TCP port must be open on the router.");
+		log_buf = new Fl_Text_Buffer();
+		log_view = new Fl_Text_Display(10, 75, 400, 300);
+		log_view->buffer(log_buf);
+		log_view->wrap_mode(Fl_Text_Display::WRAP_AT_BOUNDS, 0);
+		list = new Fl_Hold_Browser(420, 75, 210, 220);
+		ch_ctrl = new Fl_Choice(420, 300, 120, 25);
+		ch_ctrl->add("Player 1|Player 2|Player 3|Player 4|Watch only");
+		ch_ctrl->value(1);
+		b_ctrl = new Fl_Button(545, 300, 85, 25, "Take");
+		b_ctrl->callback(cb_ctrl);
+		b_ctrl->tooltip("Take this controller (from whoever has it), or just watch");
+		b_take = new Fl_Button(420, 330, 210, 25, "Use the host's settings");
+		b_take->callback(cb_take);
+		in_chat = new Fl_Input(10, 380, 400, 25);
+		in_chat->when(FL_WHEN_ENTER_KEY_ALWAYS);
+		in_chat->callback(cb_chat);
+		b_start = new Fl_Button(420, 360, 100, 25, "Start for all");
+		b_start->callback(cb_start);
+		b_start->tooltip("Host: everyone with your ROM takes your settings and gets your state; the game goes on for all");
+		b_load = new Fl_Button(525, 360, 105, 25, "Load for all...");
+		b_load->callback(cb_load);
+		b_load->tooltip("Load a state for all players (F8 / Load State in netplay does the same)");
+		status_box = new Fl_Box(10, 412, 620, 50);
+		status_box->align(FL_ALIGN_LEFT | FL_ALIGN_INSIDE | FL_ALIGN_WRAP | FL_ALIGN_TOP);
+		win->callback(cb_close);
+		win->end();
+		win->resizable(log_view);
+		char v[256];
+		Ini_Get_String("Netplay", "Server", "", v, sizeof(v));
+		in_server->value(v);
+		Ini_Get_String("Netplay", "Nick", "", v, sizeof(v));
+		in_nick->value(v);
+		Ini_Get_String("Netplay", "Game Key", "", v, sizeof(v));
+		in_key->value(v);
+		Ini_Get_String("Netplay", "Server Port", "4046", v, sizeof(v));
+		in_port->value(v);
+		Gui_Place_Tool_Window(win);
+	}
+	update_window();
+	win->show();
+}
+
+// -netplay host[:port] [-nick N] [-netkey K] [-netserver PORT]: connect (and start a server) at startup
+void Netplay_Command_Line(const char *server, const char *nick, const char *key, int server_port)
+{
+	Gui_Netplay_Window();
+	if (nick)
+		in_nick->value(nick);
+	if (key)
+		in_key->value(key);
+	if (server_port > 0)
+	{
+		char p[16];
+		snprintf(p, sizeof(p), "%d", server_port);
+		in_port->value(p);
+		cb_server(NULL, NULL);
+	}
+	else if (server)
+	{
+		in_server->value(server);
+		connect_to(server, in_nick->value(), in_key->value(), in_password->value());
+	}
+}
+
+void Netplay_Quit(void)
+{
+	end_session(NULL);
+	stop_server();
+}

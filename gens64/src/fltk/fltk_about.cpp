@@ -55,6 +55,8 @@ static const char *credits =
 	"high-level emulation from a Genesis Plus GX fork<p>"
 	"Video recording: the ZMBV format of DOSBox;<br>"
 	"MP4 and MKV through ffmpeg (a separate program)<p>"
+	"Netplay: the netplay protocol of Mednafen;<br>"
+	"Mednafen-Server 0.5.2 (c) Mednafen Team (GPL 2) built in<p>"
 	"<b>Libraries</b><br>"
 	"libchdr (c) Romain Tisserand (BSD), zstd (c) Meta (BSD),<br>"
 	"LZMA SDK by Igor Pavlov (public domain),<br>"

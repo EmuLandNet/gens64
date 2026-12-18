@@ -646,6 +646,15 @@ int mnp_send_state(mnp *m)
 	size_t size = 0;
 	if (!m->cb.save_state || m->cb.save_state(m->cb.user, &data, &size) != 0 || !data)
 		return -1;
+	int r = mnp_send_state_data(m, data, size);
+	free(data);
+	return r;
+}
+
+int mnp_send_state_data(mnp *m, const void *data, size_t size)
+{
+	if (!data || !size)
+		return -1;
 	uLongf clen = (uLongf) (size + size / 1000 + 64);
 	uint8_t *buf = (uint8_t *) malloc(4 + clen);
 	int r = -1;
@@ -656,7 +665,6 @@ int mnp_send_state(mnp *m)
 			r = send_cmd(m, CMD_LOADSTATE, (uint32_t) (clen + 4), buf);
 		free(buf);
 	}
-	free(data);
 	return r;
 }
 

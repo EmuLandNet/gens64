@@ -102,7 +102,11 @@ extern "C" void Core_Pause_Screen(void)
 
 // the hotkeys are the shortcuts of the menu: FLTK delivers them in its event loop
 extern "C" void Core_Check_Hotkeys(void) { Input_Check_Autos(); }	// Check_Misc_Key
-extern "C" void Core_Read_Controllers(void) { Gui_Read_Keyboard(); }
+extern "C" void Core_Read_Controllers(void)
+{
+	if (!Netplay_Read_Controllers())	// netplay: the input of the frame from the server
+		Gui_Read_Keyboard();
+}
 
 // the FPS counter of the status: none yet
 extern "C" void Core_Frame_Timer_Reset(void) {}

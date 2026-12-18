@@ -111,6 +111,7 @@ int mnp_drop(mnp *m, uint32_t mask);
 int mnp_dupe(mnp *m, uint32_t mask);	/* share controllers */
 int mnp_swap(mnp *m, int a, int b);	/* controllers 0..15 */
 int mnp_send_state(mnp *m);		/* our state to all (save_state is called now) */
+int mnp_send_state_data(mnp *m, const void *data, size_t size);	/* this state to all */
 int mnp_command(mnp *m, int cmd);	/* reset / power to all */
 int mnp_integrity(mnp *m);
 int mnp_ping(mnp *m);

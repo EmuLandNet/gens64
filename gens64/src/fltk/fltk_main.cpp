@@ -213,6 +213,8 @@ void Gui_Load_State(int slot)
 		Current_State = slot;
 	char name[1024] = { 0 };
 	Get_State_File_Name(name);
+	if (Netplay_Load_State_File(name))	// netplay: for all
+		return;
 	Load_State(name);
 	Gui_Update_Menu();
 	Gui_Redraw_Screen();
@@ -238,7 +240,7 @@ static void state_as(bool save)
 	name[sizeof(name) - 1] = 0;
 	if (save)
 		Save_State(name);
-	else
+	else if (!Netplay_Load_State_File(name))
 	{
 		Load_State(name);
 		Gui_Redraw_Screen();
@@ -313,6 +315,11 @@ void Gui_Command(int command)
 	if (command >= GUI_MOVIE_FIRST && command <= GUI_MOVIE_LAST)
 	{
 		Gui_Movie_Command(command);
+		return;
+	}
+	if (command == GUI_NETPLAY)
+	{
+		Gui_Netplay_Window();
 		return;
 	}
 	if (command >= GUI_RECORD_TOGGLE && command <= GUI_GYM_DUMP)
@@ -555,6 +562,11 @@ bool Gui_Main_Loop_Step(bool allow_sleep, bool allow_emulate)
 	{
 		MustUpdateMenu = 0;
 		Gui_Update_Menu();
+	}
+	if (Netplay_Active())	// netplay: the server sets the pace (fltk_netplay.cpp)
+	{
+		Netplay_Step(allow_sleep);
+		return true;
 	}
 	if (Gui_Batch && Game && !Paused)
 	{
@@ -811,6 +823,12 @@ int main(int argc, char **argv)
 	if (arg_flag(argc, argv, "-pause"))
 		Paused = 1;
 	Gui_Update_Menu();
+	// -netplay HOST[:PORT] / -netserver PORT, -nick NICK, -netkey KEY (fltk_netplay.cpp)
+	{
+		const char *np = arg_value(argc, argv, "-netplay"), *ns = arg_value(argc, argv, "-netserver");
+		if (np || ns)
+			Netplay_Command_Line(np, arg_value(argc, argv, "-nick"), arg_value(argc, argv, "-netkey"), ns ? atoi(ns) : 0);
+	}
 
 	main_next = now_s();
 	while (running && Gui_Window_Shown())
@@ -821,6 +839,7 @@ int main(int argc, char **argv)
 	if (Game)
 		Free_Rom(Game);	// writes the SRAM / BRAM of the game, as when closing it
 	Tracer_Close();
+	Netplay_Quit();
 	Record_Stop_All();
 	Sound_Out_Close();
 	Input_Quit();

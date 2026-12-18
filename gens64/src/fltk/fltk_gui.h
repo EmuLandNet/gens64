@@ -247,6 +247,18 @@ long long Input_Peek_Condensed(void);	// PeekInputCondensed (fltk_input.cpp)
 void Debugger_Lua_Break(bool z80, const char *why);
 void Debugger_Update_Z80_Hooks(void);	// after a z80 Debug or Lua window opened or closed	// gens.breakpoint, z80.breakpoint (fltk_debugger.cpp)
 
+// ---- fltk_netplay.cpp: netplay through the Mednafen protocol (libmnp), a server of our own ----
+enum { GUI_NETPLAY = 870 };
+void Gui_Netplay_Window(void);
+bool Netplay_Active(void);		// connected: the main loop is Netplay_Step
+bool Netplay_Playing(void);
+void Netplay_Step(bool allow_sleep);
+bool Netplay_Read_Controllers(void);	// Core_Read_Controllers: true if netplay gave the input
+bool Netplay_Load_State_File(const char *name);	// true: sent to all instead of loaded
+void Netplay_Command_Line(const char *server, const char *nick, const char *key, int server_port);
+void Netplay_Quit(void);
+void Gui_Hard_Reset(void);
+
 // ---- fltk_about.cpp: Help > About, the icon of the windows ----
 void Gui_About(void);
 void Gui_Set_Icons(void);
