@@ -7,7 +7,12 @@ The library: Linux, for glibc 2.30 (zig, cargo-zigbuild), OpenGL runtime only:
   cargo zigbuild -j 2 -p librashader-capi --profile optimized --no-default-features \
     --features runtime-opengl --target x86_64-unknown-linux-gnu.2.30
   -> target/x86_64-unknown-linux-gnu.2.30/optimized/liblibrashader_capi.so, renamed librashader.so
-Windows: our own build, OpenGL runtime only, for Windows 7 and later, without the D3DX9_43.dll,
+Windows: our own build, OpenGL runtime only, for Windows 10 and later (stable Rust, target
+x86_64-pc-windows-gnu, the same environment with x86_64_pc_windows_gnu / X86_64_PC_WINDOWS_GNU, plain
+`cargo build`; imports kernel32, ole32, shell32, msvcrt, ntdll, bcryptprimitives and the synch API set).
+The Windows 7 variant below builds and loads and compiles the presets, but draws nothing under Wine (not
+found why yet); Windows 7 users can take the GitHub release (librashader-x86_64-win7-windows) with its DLLs.
+Windows 7 variant, without the D3DX9_43.dll,
 d3dcompiler_47.dll and Visual C++ runtime that the GitHub release links at load time (mingw-w64 with
 posix threads, libstdc++ / libgcc / winpthread static; nightly Rust for the tier 3 target
 x86_64-win7-windows-gnu, rustup component rust-src):
