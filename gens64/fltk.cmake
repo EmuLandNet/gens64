@@ -60,7 +60,7 @@ target_compile_options(gens_7z PRIVATE -O2 -w)
 set(GENS_FLTK_HOSTLIB src/hostlib/host_threads.cpp src/hostlib/host_archives.cpp src/hostlib/host_no_cd_drive.cpp)
 
 set(GENS_FLTK_SOURCES src/fltk/fltk_main.cpp src/fltk/fltk_window.cpp src/fltk/fltk_host.cpp
-  src/fltk/fltk_theme.cpp src/fltk/fltk_config.cpp src/fltk/fltk_sound.cpp src/fltk/fltk_hotkeys.cpp src/fltk/fltk_movie.cpp src/fltk/fltk_files.cpp src/fltk/fltk_input.cpp src/fltk/fltk_options.cpp src/fltk/fltk_cpu_sound.cpp src/fltk/fltk_video.cpp src/fltk/fltk_graphics.cpp src/fltk/fltk_shaders.cpp src/fltk/ram_search_engine.cpp src/fltk/fltk_ram_tools.cpp src/fltk/fltk_viewers.cpp src/fltk/fltk_debugger.cpp src/fltk/fltk_tas.cpp src/fltk/fltk_tracer.cpp src/fltk/fltk_ggenie.cpp src/fltk/fltk_lua.cpp src/fltk/fltk_record.cpp src/fltk/fltk_about.cpp src/fltk/fltk_netplay.cpp src/fltk/gens_lua_win32.cpp src/fltk/gens_tracer_win32.cpp src/fltk/gens_tracer_cd_win32.cpp src/win32/sprite_boxing.cpp
+  src/fltk/fltk_theme.cpp src/fltk/fltk_config.cpp src/fltk/fltk_sound.cpp src/fltk/fltk_hotkeys.cpp src/fltk/fltk_movie.cpp src/fltk/fltk_files.cpp src/fltk/fltk_input.cpp src/fltk/fltk_options.cpp src/fltk/fltk_cpu_sound.cpp src/fltk/fltk_video.cpp src/fltk/fltk_graphics.cpp src/fltk/fltk_shaders.cpp src/fltk/ram_search_engine.cpp src/fltk/fltk_ram_tools.cpp src/fltk/fltk_viewers.cpp src/fltk/fltk_debugger.cpp src/fltk/fltk_tas.cpp src/fltk/fltk_tracer.cpp src/fltk/fltk_ggenie.cpp src/fltk/fltk_lua.cpp src/fltk/fltk_record.cpp src/fltk/fltk_about.cpp src/fltk/fltk_netplay.cpp src/fltk/fltk_netplay_nat.cpp src/fltk/gens_lua_win32.cpp src/fltk/gens_tracer_win32.cpp src/fltk/gens_tracer_cd_win32.cpp src/win32/sprite_boxing.cpp
   ${GENS_DARK_BOXES} ${GENS_FLTK_HOSTLIB})
 if(WIN32)
   # the icon of the .exe (Sonic, as Gens.exe's window); windres needs the bit depth in the .ico (fix_ico.py)
@@ -96,6 +96,10 @@ add_subdirectory(${PROJECT_SOURCE_DIR}/libmnp ${CMAKE_BINARY_DIR}/libmnp EXCLUDE
 target_include_directories(mnp PRIVATE ${PROJECT_SOURCE_DIR}/third_party/zlib-1.1.3)
 add_subdirectory(${PROJECT_SOURCE_DIR}/third_party/mednafen-server-0.5.2 ${CMAKE_BINARY_DIR}/mednafen_server EXCLUDE_FROM_ALL)
 target_link_libraries(gens-fltk PRIVATE mnp mednafen_server_embed)
+# the port of that server on the router: UPnP IGD (miniupnpc), NAT-PMP (libnatpmp); fltk_netplay_nat.cpp
+include(${PROJECT_SOURCE_DIR}/third_party/miniupnpc-2.3.5/CMakeLists.gens64.cmake)
+include(${PROJECT_SOURCE_DIR}/third_party/libnatpmp-20120821/CMakeLists.gens64.cmake)
+target_link_libraries(gens-fltk PRIVATE gens_miniupnpc gens_natpmp)
 # librashader: the C headers only (the library is loaded at run time, fltk_shaders.cpp)
 set_source_files_properties(src/fltk/fltk_shaders.cpp PROPERTIES INCLUDE_DIRECTORIES "${PROJECT_SOURCE_DIR}/third_party/librashader-0.12.1/include")
 # the tracers and the Lua of Gens.exe are built into gens-fltk through src/fltk/gens_*_win32.cpp (they include

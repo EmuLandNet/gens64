@@ -57,6 +57,7 @@
 
 #include "mnp/mnp.h"
 #include "gens64_embed.h"
+#include "fltk_netplay_nat.h"
 
 #include "fltk_gui.h"
 #include "gens.h"
@@ -885,6 +886,38 @@ static bool connect_to(const char *address, const char *nick, const char *key, c
 	return true;
 }
 
+// the lines of the server's and the router's threads, into the log (main thread)
+static void drain_logs(void)
+{
+	std::deque<std::string> lines;
+	{
+		Log_Lock g;
+		lines.swap(server_log);
+	}
+	for (auto &l : lines)
+	{
+		if (l.find("IPv6") != std::string::npos)
+			continue;	// a system without IPv6: the server listens on IPv4 anyway
+		if (l[0] == '\2')
+			log_line(("* " + l.substr(1)).c_str());	// the router (fltk_netplay_nat.cpp)
+		else
+			log_line(("[server] " + l).c_str());
+	}
+}
+
+static void drain_timer(void *)
+{
+	drain_logs();
+	if (server_on)
+		Fl::repeat_timeout(0.3, drain_timer);
+}
+
+static void router_log_cb(void *, const char *line)
+{
+	Log_Lock g;
+	server_log.push_back(std::string("\2") + line);
+}
+
 static void server_log_cb(void *, const char *line)
 {
 	Log_Lock g;
@@ -917,10 +950,13 @@ static void stop_server(void)
 {
 	if (!server_on)
 		return;
+	Nat_Close_Port();	// the port on the router: closed
 	server_stop = 1;
 	thread_join();
 	server_on = false;
 	server_listening = 0;
+	Fl::remove_timeout(drain_timer);
+	drain_logs();
 }
 
 // ---------------------------------------------------------------------------------------------------
@@ -998,21 +1034,7 @@ void Netplay_Step(bool allow_sleep)
 		return;
 	Input_Update();
 	Hotkeys_Poll();
-	{
-		Log_Lock g;
-		while (!server_log.empty())
-		{
-			std::string l = "[server] " + server_log.front();
-			server_log.pop_front();
-			if (l.find("IPv6") != std::string::npos)
-				continue;	// a system without IPv6: the server listens on IPv4 anyway
-			if (log_buf)
-			{
-				log_buf->append(l.c_str());
-				log_buf->append("\n");
-			}
-		}
-	}
+	drain_logs();
 	if (mnp_poll(net, 0) == MNP_CLOSED && !mnp_joined(net))
 	{
 		std::string e = mnp_error(net);
@@ -1264,9 +1286,10 @@ static void cb_server(Fl_Widget *, void *)
 		return;
 	}
 	char t[256];
-	snprintf(t, sizeof(t), "* Server started on port %d. Players connect to your address, port %d "
-		"(open the TCP port on the router if they come from the Internet).", port, port);
+	snprintf(t, sizeof(t), "* Server started on port %d. Opening the port on the router...", port);
 	log_line(t);
+	Nat_Open_Port(port, router_log_cb, NULL);
+	Fl::add_timeout(0.3, drain_timer);
 	// we connect to it first: we are the host (controller 1)
 	if (!net)
 	{

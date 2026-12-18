@@ -21,3 +21,9 @@ headers in `gens64/src` (identical files), taken from the upstream git tags:
 - `mednafen-server-0.5.2/` — the netplay server of Mednafen (https://mednafen.github.io/,
   GPL-2.0-or-later, `mednafen-server-0.5.2.tar.xz`), patched to run inside gens-fltk ("start my own
   server") and on Windows; see its `README.gens64.md`.
+- `miniupnpc-2.3.5/` — https://github.com/miniupnp/miniupnp tag `miniupnpc_2_3_5`, the library sources of
+  `miniupnpc/` (BSD 3-clause, Thomas Bernard). `libnatpmp-20120821/` — https://github.com/miniupnp/libnatpmp
+  (BSD 3-clause, Thomas Bernard), master at b410f06 (17.12.2026; the last release, 20120821, is in
+  `VERSION`), the library sources. Static libraries `gens_miniupnpc` / `gens_natpmp`
+  (`CMakeLists.gens64.cmake`): gens-fltk netplay opens the port of its own server on the router (UPnP
+  IGD, else NAT-PMP).
