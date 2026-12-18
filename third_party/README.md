@@ -18,3 +18,6 @@ headers in `gens64/src` (identical files), taken from the upstream git tags:
   `Z_PREFIX` and the LZMA symbols renamed (`compat/lzma_rename.h`) so they do not clash with the zlib
   and 7-Zip sources of Gens; `compat/retro_inline.h` replaces the libretro-common header. CHD images
   for Sega CD.
+- `mednafen-server-0.5.2/` — the netplay server of Mednafen (https://mednafen.github.io/,
+  GPL-2.0-or-later, `mednafen-server-0.5.2.tar.xz`), patched to run inside gens-fltk ("start my own
+  server") and on Windows; see its `README.gens64.md`.
