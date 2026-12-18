@@ -5,6 +5,7 @@
 #include "mem_S68K.h"
 #include "mem_SH2.h"
 #include "ym2612.h"
+#include "ym_audio.h"	// gens64
 #include "psg.h"
 #include "Cpu_68k.h"
 #include "Cpu_Z80.h"
@@ -1282,6 +1283,7 @@ int Do_Genesis_Frame(bool fast)
 		PSG_Special_Update();
 		YM2612_Special_Update();
 	}
+	YM_Audio_Frame(LeftAudioBuffer(), RightAudioBuffer(), Seg_Length, !disableSound);	// gens64: the YM2612 heard (ym_audio.h)
 	if (Gens64_Prefetch_Hack) Gens64_Prefetch_Flush(); // gens64: Escape 2042
 	if (Rom_Mapper == ROM_MAPPER_PAPRIUM) // gens64: the cartridge's processor, every frame
 	{
@@ -1973,6 +1975,7 @@ int Do_32X_Frame(bool fast)
 		PSG_Special_Update();
 		YM2612_Special_Update();
 	}
+	YM_Audio_Frame(LeftAudioBuffer(), RightAudioBuffer(), Seg_Length, !disableSound);	// gens64: the YM2612 heard (ym_audio.h)
 	if(!disableSound && !disableSound2)
 	{
 		Core_Sound_Frame_Done();	// gens64: WAV and AVI dumps (interface)
@@ -2419,6 +2422,7 @@ int Do_SegaCD_Frame(bool fast)
 		YM2612_Special_Update();
 		Update_CD_Audio(buf, Seg_Length);
 	}
+	YM_Audio_Frame(LeftAudioBuffer(), RightAudioBuffer(), Seg_Length, !disableSound);	// gens64: the YM2612 heard (ym_audio.h)
 	if(!disableSound && !disableSound2)
 	{
 		Core_Sound_Frame_Done();	// gens64: WAV and AVI dumps (interface)
@@ -2722,6 +2726,7 @@ int Do_SegaCD_Frame_Cycle_Accurate(bool fast)
 		YM2612_Special_Update();
 		Update_CD_Audio(buf, Seg_Length);
 	}
+	YM_Audio_Frame(LeftAudioBuffer(), RightAudioBuffer(), Seg_Length, !disableSound);	// gens64: the YM2612 heard (ym_audio.h)
 	if(!disableSound && !disableSound2)
 	{
 		Core_Sound_Frame_Done();	// gens64: WAV and AVI dumps (interface)

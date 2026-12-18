@@ -75,7 +75,7 @@ bool Gui_Copy_Config_To(const char *name);	// fltk_config.cpp: gens.cfg with the
 // ---- fltk_cpu_sound.cpp: the CPU and Sound menus ----
 enum { GUI_RESET_68K, GUI_RESET_SUB68K, GUI_RESET_MSH2, GUI_RESET_SSH2, GUI_RESET_Z80 };
 enum { GUI_SOUND_Z80, GUI_SOUND_YM2612, GUI_SOUND_PSG, GUI_SOUND_DAC, GUI_SOUND_PCM, GUI_SOUND_PWM, GUI_SOUND_CDDA,
-	GUI_SOUND_YM2612_HQ, GUI_SOUND_DAC_HQ };
+	GUI_SOUND_YM_GENS, GUI_SOUND_YM_YMFM, GUI_SOUND_YM_YMFM_3438 };	// the YM2612 heard (ym_audio.h)
 extern const int M68K_Speed_Presets[7];
 void Gui_Change_Country(int num);	// -1 auto, 0 Japan NTSC, 1 USA, 2 Europe, 3 Japan PAL
 void Gui_Change_Country_Order(int num);

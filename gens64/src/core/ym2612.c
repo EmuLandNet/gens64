@@ -14,6 +14,7 @@
 #include <stdio.h>
 #include <math.h>
 #include "ym2612.h"
+#include "ym_audio.h"	/* gens64 */
 #include <memory.h>
 
 
@@ -2103,6 +2104,7 @@ int YM2612_Init(int Clock, int Rate, int Interpolation)
 	LFO_INC_TAB[6] = (unsigned int) (48.1 * (double) (1 << (LFO_HBITS + LFO_LBITS)) / j);
 	LFO_INC_TAB[7] = (unsigned int) (72.2 * (double) (1 << (LFO_HBITS + LFO_LBITS)) / j);
 
+	YM_Audio_Init(Clock);	/* gens64: the chip heard (ym_audio.h) */
 	YM2612_Reset();
 
 	return 0;
@@ -2203,6 +2205,8 @@ int YM2612_Reset(void)
 	fprintf(debug_file, "\n\nFinishing reseting YM2612 ...\n\n");
 #endif
 
+	YM_Audio_Resync();	/* gens64: the chip heard, reset too */
+
 	return 0;
 }
 
@@ -2222,12 +2226,13 @@ int YM2612_Read(void)
 }
 
 
-int YM2612_Write(unsigned char adr, unsigned char data)
+int YM2612_Write(unsigned int adr, unsigned int data)	/* gens64: as Mem_Z80.c calls it (unsigned char let clang drop the masks below) */
 {
 	int d;
 	
 	data &= 0xFF;
 	adr &= 0x3;
+	YM_Audio_Write(adr, data);	/* gens64: the chip heard (ym_audio.h) gets every write */
 	
 	switch(adr)
 	{
@@ -2475,6 +2480,7 @@ typedef char ym_full_size[(sizeof(int) == 4 && sizeof(double) == 8) ? 1 : -1];
 int YM2612_Restore_Full(const unsigned char SAVE[YM2612_FULL_STATE_SIZE])
 {
    ym_full((unsigned char *)SAVE, 0);
+   YM_Audio_Resync();	/* gens64: the chip heard takes the registers */
    return 0;
 }
 
@@ -2506,6 +2512,7 @@ int YM2612_Restore(unsigned char SAVE[0x200])
 		YM2612_Write(3, SAVE[0x100 + i]);
 	}
 
+	YM_Audio_Resync();	/* gens64: the chip heard takes the registers */
 	return 0;
 }
 
@@ -2516,7 +2523,7 @@ void YM2612_DacAndTimers_Update(int **buffer, int length)
 	int *bufL, *bufR;
 	int i;
 
-	if (YM2612.DAC && YM2612.DACdata && DAC_Enable)
+	if (YM2612.DAC && YM2612.DACdata && DAC_Enable && YM_Audio_Core == YM_AUDIO_GENS)	/* gens64: else the DAC is in the chip heard */
 	{
 		bufL = buffer[0];
 		bufR = buffer[1];
@@ -2542,7 +2549,7 @@ void YM2612_DacAndTimers_Update(int **buffer, int length)
 			fprintf(debug_file, "Counter A overflow\n");
 #endif
 
-			if (YM2612.Mode & 0x80) CSM_Key_Control();
+			if (YM2612.Mode & 0x80) { CSM_Key_Control(); YM_Audio_Timer_A(); }
 		}
 	}
 
@@ -2566,7 +2573,27 @@ void YM2612_Special_Update(void)
 {
 	if (YM_Len && YM2612_Enable)
 	{
-		YM2612_Update(YM_Buf, YM_Len);
+		if (YM_Audio_Core == YM_AUDIO_GENS)
+			YM2612_Update(YM_Buf, YM_Len);
+		else
+		{
+			/* gens64: another chip is heard (ym_audio.h); Gens' YM2612 still runs (its state is in the
+			   savestates), its sound into a buffer of its own */
+			static int scratch[2][4096];
+			int *sb[2] = { scratch[0], scratch[1] };
+			int n = YM_Len > 4096 ? 4096 : YM_Len;
+			extern double YM_Audio_Cmp_Gens;	/* ym_audio.cpp: GENS64_YM_CMP (the levels compared) */
+			if (YM_Audio_Cmp_Gens >= 0)
+			{
+				int k;
+				memset(scratch, 0, sizeof(scratch));
+				YM2612_Update(sb, n);
+				for (k = 0; k < n; k++)
+					YM_Audio_Cmp_Gens += (double) scratch[0][k] * scratch[0][k] + (double) scratch[1][k] * scratch[1][k];
+			}
+			else
+				YM2612_Update(sb, n);
+		}
 
 		YM_Buf[0] = LeftAudioBuffer() + Sound_Extrapol[VDP_Current_Line + 1][0];
 		YM_Buf[1] = RightAudioBuffer() + Sound_Extrapol[VDP_Current_Line + 1][0];

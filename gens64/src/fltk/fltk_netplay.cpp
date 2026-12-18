@@ -128,7 +128,7 @@ static Net_Settings current_settings(void)
 	s.ym = YM2612_Enable;
 	s.psg = PSG_Enable;
 	s.dac = DAC_Enable;
-	s.ym_hq = YM2612_Improv;
+	s.ym_hq = 0;	// YM2612 High Quality is gone (always off); the field stays in INFO
 	s.cd_sync = SegaCD_Accurate;
 	return s;
 }
@@ -164,8 +164,6 @@ static void apply_settings(const Net_Settings &s)
 		Gui_Sound_Chip(GUI_SOUND_PSG);
 	if (c.dac != s.dac)
 		Gui_Sound_Chip(GUI_SOUND_DAC);
-	if (c.ym_hq != s.ym_hq)
-		Gui_Sound_Chip(GUI_SOUND_YM2612_HQ);
 	if (c.cd_sync != s.cd_sync && SegaCD_Started)
 		Gui_SegaCD_Synchro();
 	Gui_Update_Menu();
@@ -192,7 +190,6 @@ static std::string settings_diff(const Net_Settings &host, const Net_Settings &m
 	if (host.sound != me.sound) add(host.sound ? tr("sound is off (on at the host)") : tr("sound"));
 	if (host.rate != me.rate) { snprintf(b, sizeof(b), tr("sound rate: host %d, you %d"), host.rate, me.rate); add(b); }
 	if (host.z80 != me.z80 || host.ym != me.ym || host.psg != me.psg || host.dac != me.dac) add(tr("sound chips on / off"));
-	if (host.ym_hq != me.ym_hq) add(tr("YM2612 high quality"));
 	if (host.cd_sync != me.cd_sync) add(tr("Sega CD perfect synchro"));
 	return d;
 }

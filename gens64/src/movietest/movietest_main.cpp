@@ -19,6 +19,7 @@
 #endif
 
 #include "gens.h"
+#include "ym_audio.h"
 #include "Rom.h"
 #include "save.h"
 #include "movie.h"
@@ -110,6 +111,7 @@ int main(int argc, char **argv)
 	char cfgname[1100];
 	sprintf(cfgname, "%sgens.cfg", Gens_Path);
 	Load_Config_Core(cfgname);
+	YM_Audio_Set_Core(YM_AUDIO_GENS);	// gens64: no sound is heard here; ymfm would only take time
 
 	Init_CD_Driver();
 	Init_Tab();

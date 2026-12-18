@@ -116,7 +116,7 @@ int YM2612_Init(int clock, int rate, int interpolation);
 int YM2612_End(void);
 int YM2612_Reset(void);
 int YM2612_Read(void);
-int YM2612_Write(unsigned char adr, unsigned char data);
+int YM2612_Write(unsigned int adr, unsigned int data);
 void YM2612_Update(int **buf, int length);
 #define YM2612_FULL_STATE_SIZE 0x14D0	/* gens64: sizeof(ym2612_) of the 32-bit builds, see ym2612.c */
 int YM2612_Save_Full(unsigned char SAVE[YM2612_FULL_STATE_SIZE]);

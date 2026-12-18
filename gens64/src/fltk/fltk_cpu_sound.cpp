@@ -18,6 +18,7 @@
 
 #include "fltk_gui.h"
 #include "gens.h"
+#include "ym_audio.h"
 #include "movie.h"
 #include "core_state.h"
 #include "core_host.h"
@@ -319,18 +320,16 @@ void Gui_Sound_Chip(int which)
 	case GUI_SOUND_PCM: now = PCM_Enable = !PCM_Enable; on = tr("PCM Sound Enabled"); off = tr("PCM Sound Disabled"); break;
 	case GUI_SOUND_PWM: now = PWM_Enable = !PWM_Enable; on = tr("PWM Sound Enabled"); off = tr("PWM Sound Disabled"); break;
 	case GUI_SOUND_CDDA: now = CDDA_Enable = !CDDA_Enable; on = tr("CD Audio Enabled"); off = tr("CD Audio Sound Disabled"); break;
-	case GUI_SOUND_DAC_HQ: now = DAC_Improv = !DAC_Improv; on = tr("High Quality DAC sound"); off = tr("Normal DAC sound"); break;
-	case GUI_SOUND_YM2612_HQ:
-		now = YM2612_Improv = !YM2612_Improv;
-		on = tr("High Quality YM2612 emulation");
-		off = tr("Normal YM2612 emulation");
-		{
-			unsigned char Reg_1[0x200];
-			YM2612_Save(Reg_1);
-			YM2612_Init((CPU_Mode ? CLOCK_PAL : CLOCK_NTSC) / 7, Sound_Rate, YM2612_Improv);
-			YM2612_Restore(Reg_1);
-		}
-		break;
+	case GUI_SOUND_YM_GENS:
+	case GUI_SOUND_YM_YMFM:
+	case GUI_SOUND_YM_YMFM_3438:
+		// the chip heard (ym_audio.h): the sound only, the emulation stays the same
+		YM_Audio_Set_Core(which == GUI_SOUND_YM_GENS ? YM_AUDIO_GENS : which == GUI_SOUND_YM_YMFM ? YM_AUDIO_YMFM :
+			YM_AUDIO_YMFM_3438);
+		Core_Info(tr_fmt("YM2612 sound: %s", which == GUI_SOUND_YM_GENS ? tr("Gens (classic)") :
+			which == GUI_SOUND_YM_YMFM ? "ymfm, YM2612" : "ymfm, YM3438").c_str());
+		Gui_Update_Menu();
+		return;
 	}
 	Core_Info(now ? on : off);
 	Gui_Update_Menu();
@@ -410,8 +409,7 @@ void Cpu_Sound_Save_Config(void (*set)(const char *section, const char *key, con
 	SET_INT("Sound", "PCM State", PCM_Enable);
 	SET_INT("Sound", "PWM State", PWM_Enable);
 	SET_INT("Sound", "CDDA State", CDDA_Enable);
-	SET_INT("Sound", "YM2612 Improvement", YM2612_Improv);
-	SET_INT("Sound", "DAC Improvement", DAC_Improv);
+	SET_INT("Sound", "YM2612 Core", YM_Audio_Core);
 	SET_INT("Sound", "Master Volume", MastVol);
 	SET_INT("Sound", "YM2612 Volume", YM2612Vol);
 	SET_INT("Sound", "PSG Volume", PSGVol);

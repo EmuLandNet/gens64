@@ -17,6 +17,7 @@
 #include <map>
 
 #include "gens.h"
+#include "ym_audio.h"	// gens64
 #include "Rom.h"
 #include "save.h"
 #include "movie.h"
@@ -172,8 +173,11 @@ int Load_Config_Core(const char *Conf_File)
 		CDDA_Enable = Ini_Get_Int("Sound", "CDDA State", 1);
 	}
 
-	YM2612_Improv = Ini_Get_Int("Sound", "YM2612 Improvement", 0); // Modif N
-	DAC_Improv = Ini_Get_Int("Sound", "DAC Improvement", 0); // Modif N
+	// gens64: YM2612 / DAC High Quality removed (the better sound: another chip, ym_audio.h): always off,
+	// so that the YM2612 of Gens in the savestates is the same for everyone
+	YM2612_Improv = 0;
+	DAC_Improv = 0;
+	YM_Audio_Set_Core(Ini_Get_Int("Sound", "YM2612 Core", YM_AUDIO_YMFM));	// the chip heard
 	YM2612Vol = (Ini_Get_Int("Sound", "YM2612 Volume", 256) & 0x1FF);
 	DACVol = (Ini_Get_Int("Sound", "DAC Volume", 256) & 0x1FF);
 	PSGVol = (Ini_Get_Int("Sound", "PSG Volume", 256) & 0x1FF);
