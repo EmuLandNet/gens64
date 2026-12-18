@@ -14,6 +14,13 @@
 #include <FL/Fl_Widget.H>
 #include <FL/fl_draw.H>
 #include <FL/fl_ask.H>
+#include <FL/fl_utf8.h>
+#ifdef _WIN32
+#include <FL/platform.H>
+#include <windows.h>
+#include <shellapi.h>
+#include <ole2.h>
+#endif
 
 #include "fltk_gui.h"
 #include "gens.h"
@@ -626,9 +633,80 @@ void Gui_Create_Window(int scale)
 	Gui_Update_Menu();	// builds the menu
 }
 
+#ifdef _WIN32
+// Windows: files dropped on the window through WM_DROPFILES (as Gens.exe), not FLTK's OLE drop target,
+// which took nothing on Windows 11 (COM of the thread, or an elevated program under a normal Explorer).
+// FLTK registers its drop target on each window (the OpenGL picture is a window of its own): revoked,
+// and the windows accept files; WM_DROPFILES let through to an elevated program too.
+static void allow_drop_messages(HWND h)
+{
+	typedef BOOL (WINAPI *Filter_Fn)(HWND, UINT, DWORD, void *);
+	static Filter_Fn filter = (Filter_Fn) (void *) GetProcAddress(GetModuleHandleA("user32.dll"), "ChangeWindowMessageFilterEx");
+	if (filter)
+	{
+		filter(h, WM_DROPFILES, 1 /* MSGFLT_ALLOW */, NULL);
+		filter(h, WM_COPYDATA, 1, NULL);
+		filter(h, 0x0049 /* WM_COPYGLOBALDATA */, 1, NULL);
+	}
+}
+
+static void accept_files(HWND h)
+{
+	RevokeDragDrop(h);
+	DragAcceptFiles(h, TRUE);
+	allow_drop_messages(h);
+}
+
+static BOOL CALLBACK accept_child(HWND h, LPARAM)
+{
+	accept_files(h);
+	return TRUE;
+}
+
+static void accept_drops(void *)
+{
+	if (main_win && main_win->shown())
+	{
+		HWND h = fl_xid(main_win);
+		accept_files(h);
+		EnumChildWindows(h, accept_child, 0);
+	}
+	Fl::repeat_timeout(1.0, accept_drops);	// the OpenGL window can be made again (and registered by FLTK)
+}
+
+static int drop_files(void *event, void *)
+{
+	MSG *m = (MSG *) event;
+	if (m->message != WM_DROPFILES)
+		return 0;
+	HDROP drop = (HDROP) m->wParam;
+	UINT n = DragQueryFileW(drop, 0xFFFFFFFF, NULL, 0);
+	std::string *text = new std::string;
+	for (UINT i = 0; i < n; i++)
+	{
+		UINT len = DragQueryFileW(drop, i, NULL, 0);
+		std::vector<wchar_t> w(len + 1);
+		DragQueryFileW(drop, i, &w[0], len + 1);
+		std::vector<char> u(len * 4 + 1);
+		fl_utf8fromwc(&u[0], (unsigned) u.size(), &w[0], len);
+		*text += &u[0];
+		*text += "\n";
+	}
+	DragFinish(drop);
+	if (main_win)
+		main_win->show();	// to the front, as after FLTK's drop
+	Fl::add_timeout(0.0, open_dropped, text);
+	return 1;
+}
+#endif
+
 void Gui_Show_Window(int argc, char **argv)
 {
 	main_win->show(argc, argv);
+#ifdef _WIN32
+	Fl::add_system_handler(drop_files, NULL);
+	accept_drops(NULL);
+#endif
 	Theme_Init();	// after the first show: FLTK has read the system colours, the theme overrides them
 	Theme_Window_Shown(main_win);
 }
