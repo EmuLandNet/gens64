@@ -252,7 +252,7 @@ static mednafen_server_config server_cfg;
 static HANDLE server_thread;
 static CRITICAL_SECTION log_cs;
 static void lock_init(void) { static bool done; if (!done) { InitializeCriticalSection(&log_cs); done = true; } }
-static void lock(void) { EnterCriticalSection(&log_cs); }
+static void lock(void) { lock_init(); EnterCriticalSection(&log_cs); }	// the first call: in the main thread, before any other
 static void unlock(void) { LeaveCriticalSection(&log_cs); }
 static DWORD WINAPI server_proc(void *) { mednafen_server_run(&server_cfg); return 0; }
 static bool thread_start(void) { server_thread = CreateThread(NULL, 0, server_proc, NULL, 0, NULL); return server_thread != NULL; }
@@ -782,6 +782,11 @@ static int cb_md5(void *, uint8_t md5[16])
 		return -1;
 	state_buf.resize(MAX_STATE_FILE_LENGTH);
 	int len = Save_State_To_Buffer(&state_buf[0]);
+	// without the bytes that hold host addresses: they differ between processes and builds (Windows and
+	// Linux), not the emulation
+	for (int i = 0; i < Gens64_State_Volatile_Count; i++)
+		if (Gens64_State_Volatile[i][0] + Gens64_State_Volatile[i][1] <= len)
+			memset(&state_buf[Gens64_State_Volatile[i][0]], 0, Gens64_State_Volatile[i][1]);
 	mnp_md5 c;
 	mnp_md5_init(&c);
 	mnp_md5_update(&c, &state_buf[0], len > 0 ? len : 0);
@@ -1093,6 +1098,19 @@ void Netplay_Step(bool allow_sleep)
 				static const char *dbg = getenv("GENS64_NETPLAY_HASHLOG");	// tests: the hashes on stderr
 				if (dbg && dbg[0] == '1')
 					fprintf(stderr, "nethash e=%x f=%u h=%s\n", epoch, net_frame, h.c_str());
+				static const char *dump = getenv("GENS64_NETPLAY_DUMP");	// tests: the states, to compare
+				if (dump && dump[0])
+				{
+					char n[1200];
+					snprintf(n, sizeof(n), "%s/%08x_%06u.gs", dump, epoch, net_frame);
+					FILE *f = fopen(n, "wb");
+					if (f)
+					{
+						int len = Save_State_To_Buffer(&state_buf[0]);
+						fwrite(&state_buf[0], 1, len > 0 ? len : 0, f);
+						fclose(f);
+					}
+				}
 				if (i_am_host())
 				{
 					my_hashes.push_back({ epoch, net_frame, h });

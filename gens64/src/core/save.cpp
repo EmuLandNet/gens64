@@ -1,6 +1,7 @@
 #include "core_host.h"	// gens64: no Windows API in the core (save.cpp: savestates, SRAM, BRAM)
 #include <stdio.h>
 #include <string.h>
+#include <stddef.h>
 #include <io.h>
 #include "save.h"
 #include "cpu_68k.h"
@@ -494,7 +495,32 @@ int Load_State(char *Name)
 	return 1;
 }
 
+// gens64: bytes of the state that hold host addresses (the Z80 core's PC and base, Starscream's I/O fetch
+// base and PC): they differ between processes and builds, though the emulation is the same. Netplay
+// leaves them out of its comparisons (fltk_netplay.cpp). Offsets from the start of the last state saved.
+int Gens64_State_Volatile[8][2];
+int Gens64_State_Volatile_Count;
+static unsigned char *volatile_base;
+static void note_volatile(const unsigned char *p, int n)
+{
+	if (volatile_base && Gens64_State_Volatile_Count < 8)
+	{
+		Gens64_State_Volatile[Gens64_State_Volatile_Count][0] = (int) (p - volatile_base);
+		Gens64_State_Volatile[Gens64_State_Volatile_Count][1] = n;
+		Gens64_State_Volatile_Count++;
+	}
+}
+
 int Save_State_To_Buffer (unsigned char *buf)
+{
+	volatile_base = buf;	// gens64
+	Gens64_State_Volatile_Count = 0;
+	int r = Save_State_To_Buffer_(buf);
+	volatile_base = NULL;
+	return r;
+}
+
+int Save_State_To_Buffer_ (unsigned char *buf)
 {
 	if (Debugger_Stopped) // gens64: the CPU is stopped mid-instruction at a debugger breakpoint
 	{
@@ -1412,6 +1438,8 @@ void Export_Genesis(unsigned char * Data)
 
 		ExportDataAuto(&PSG, Data, offset, sizeof(struct _psg));  // some important parts of this weren't saved above
 
+		note_volatile(Data + offset + offsetof(Z80_CONTEXT, PC), 4);	// gens64: host addresses
+		note_volatile(Data + offset + offsetof(Z80_CONTEXT, BasePC), 4);
 		ExportDataAuto(&M_Z80, Data, offset, 0x5C); // some important parts of this weren't saved above
 		ExportDataAuto(&M_Z80.RetIC, Data, offset, 4); // not sure about the last two variables, might as well save them too
 		ExportDataAuto(&M_Z80.IntAckC, Data, offset, 4);
@@ -1482,6 +1510,7 @@ void Export_Genesis(unsigned char * Data)
 		ExportDataAuto(&VDP_Reg, Data, offset, sizeof(VDP_Reg));
 		ExportDataAuto(&Ctrl, Data, offset, sizeof(Ctrl));
 
+		note_volatile(Data + offset + offsetof(S68000CONTEXT, io_fetchbase) - offsetof(S68000CONTEXT, cycles_needed), 8);	// gens64
 		ExportDataAuto(&Context_68K.cycles_needed, Data, offset, 44);
 
 		// version 8 additions:
@@ -2006,6 +2035,7 @@ void Export_SegaCD(unsigned char * Data)
 		ExportDataAuto(&XD_Mul, Data, offset, 4);
 		ExportDataAuto(&H_Dot, Data, offset, 4);
 
+		note_volatile(Data + offset + offsetof(S68000CONTEXT, io_fetchbase) - offsetof(S68000CONTEXT, cycles_needed), 8);	// gens64
 		ExportDataAuto(&Context_sub68K.cycles_needed, Data, offset, 44);
 		ExportDataAuto(&Rom_Data[0x72], Data, offset, 2);	//Sega CD games can overwrite the low two bytes of the Horizontal Interrupt vector
 

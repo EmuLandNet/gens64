@@ -63,13 +63,14 @@ set(GENS_FLTK_SOURCES src/fltk/fltk_main.cpp src/fltk/fltk_window.cpp src/fltk/f
   src/fltk/fltk_theme.cpp src/fltk/fltk_config.cpp src/fltk/fltk_sound.cpp src/fltk/fltk_hotkeys.cpp src/fltk/fltk_movie.cpp src/fltk/fltk_files.cpp src/fltk/fltk_input.cpp src/fltk/fltk_options.cpp src/fltk/fltk_cpu_sound.cpp src/fltk/fltk_video.cpp src/fltk/fltk_graphics.cpp src/fltk/fltk_shaders.cpp src/fltk/ram_search_engine.cpp src/fltk/fltk_ram_tools.cpp src/fltk/fltk_viewers.cpp src/fltk/fltk_debugger.cpp src/fltk/fltk_tas.cpp src/fltk/fltk_tracer.cpp src/fltk/fltk_ggenie.cpp src/fltk/fltk_lua.cpp src/fltk/fltk_record.cpp src/fltk/fltk_about.cpp src/fltk/fltk_netplay.cpp src/fltk/fltk_netplay_nat.cpp src/fltk/gens_lua_win32.cpp src/fltk/gens_tracer_win32.cpp src/fltk/gens_tracer_cd_win32.cpp src/win32/sprite_boxing.cpp
   ${GENS_DARK_BOXES} ${GENS_FLTK_HOSTLIB})
 if(WIN32)
-  # the icon of the .exe (Sonic, as Gens.exe's window); windres needs the bit depth in the .ico (fix_ico.py)
+  # the icon of the .exe: Gens.exe's (IDI_GENS, Gens2.ico); the windows and the taskbar have Sonic
+  # (Fl_Window::default_icons). windres needs the bit depth in the .ico (fix_ico.py)
   set(fltk_res ${CMAKE_CURRENT_BINARY_DIR}/gens-fltk.res.o)
   add_custom_command(OUTPUT ${fltk_res}
-    COMMAND ${Python3_EXECUTABLE} ${PROJECT_SOURCE_DIR}/tools/refbuild/fix_ico.py ${R}/resource/sonic.ico ${CMAKE_CURRENT_BINARY_DIR}/sonic.ico
+    COMMAND ${Python3_EXECUTABLE} ${PROJECT_SOURCE_DIR}/tools/refbuild/fix_ico.py ${R}/resource/Gens2.ico ${CMAKE_CURRENT_BINARY_DIR}/Gens2.ico
     COMMAND ${CMAKE_RC_COMPILER} -I ${CMAKE_CURRENT_BINARY_DIR} ${R}/src/fltk/gens-fltk.rc -O coff -o ${fltk_res}
     WORKING_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}
-    DEPENDS ${R}/src/fltk/gens-fltk.rc ${R}/resource/sonic.ico ${PROJECT_SOURCE_DIR}/tools/refbuild/fix_ico.py
+    DEPENDS ${R}/src/fltk/gens-fltk.rc ${R}/resource/Gens2.ico ${PROJECT_SOURCE_DIR}/tools/refbuild/fix_ico.py
     COMMENT "gens-fltk resources" VERBATIM)
   set_source_files_properties(${fltk_res} PROPERTIES EXTERNAL_OBJECT TRUE GENERATED TRUE)
   add_executable(gens-fltk WIN32 ${GENS_FLTK_SOURCES} ${fltk_res})

@@ -5,6 +5,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <vector>
 #include <FL/Fl.H>
 #include <FL/Fl_Window.H>
 #include <FL/fl_draw.H>
@@ -108,7 +109,7 @@ static void title_bar_dark(Fl_Window *w, bool on)
 		return;
 	BOOL v = on;
 	DwmSetWindowAttribute(fl_xid(w), 20, &v, sizeof(v));
-	SetWindowPos(fl_xid(w), 0, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_FRAMECHANGED);
+	SetWindowPos(fl_xid(w), 0, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE | SWP_FRAMECHANGED);
 }
 #else
 static void title_bar_dark(Fl_Window *, bool) {}	// the window manager draws the title bar
@@ -157,7 +158,12 @@ void Theme_Set_Dark(bool on)
 		Fl::set_color(FL_INACTIVE_COLOR, 0x80, 0x80, 0x80);
 	}
 	Fl::reload_scheme();	// Plastic tiles the window background from the background colour
-	for (Fl_Window *w = Fl::first_window(); w; w = Fl::next_window(w))
+	// the list first: SetWindowPos (title_bar_dark) can activate a window, and FLTK then moves it to the
+	// front of its list, so that walking the list while changing the windows never ended (Windows, Wine)
+	std::vector<Fl_Window *> wins;
+	for (Fl_Window *w = Fl::first_window(); w && wins.size() < 256; w = Fl::next_window(w))
+		wins.push_back(w);
+	for (Fl_Window *w : wins)
 	{
 		title_bar_dark(w, on);
 		w->redraw();

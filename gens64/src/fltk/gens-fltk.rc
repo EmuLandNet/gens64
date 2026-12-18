@@ -1,3 +1,4 @@
-// gens64: the icon of gens-fltk.exe in Explorer and the taskbar (IDI_SONIC of Gens.exe; the windows
-// get it from Fl_Window::default_icons, fltk_about.cpp). The .ico is passed through fix_ico.py (fltk.cmake).
-1 ICON "sonic.ico"
+// gens64: the icon of gens-fltk.exe in Explorer: Gens.exe's (IDI_GENS, Gens2.ico). The windows and the
+// taskbar show Sonic (IDI_SONIC of Gens.exe's window), from Fl_Window::default_icons (fltk_about.cpp).
+// The .ico is passed through fix_ico.py (fltk.cmake).
+1 ICON "Gens2.ico"
