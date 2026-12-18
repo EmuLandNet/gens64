@@ -774,9 +774,9 @@ static void top_menu_check(void *)
 		return;
 	int mx, my;
 	Fl::get_mouse(mx, my);
-	bool near = mx >= top_win->x() && mx < top_win->x() + top_win->w() && my >= top_win->y() - 2 &&
+	bool close_by = mx >= top_win->x() && mx < top_win->x() + top_win->w() && my >= top_win->y() - 2 &&
 		my < top_win->y() + top_win->h() + 6;
-	if (!full_screen || (!near && !Fl::grab()))
+	if (!full_screen || (!close_by && !Fl::grab()))
 	{
 		top_win->hide();
 		return;
