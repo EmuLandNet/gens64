@@ -79,6 +79,8 @@ void *gens64_librashader_dlopen(void)
 }
 #endif
 
+static std::string lib_why;	// why there are no shaders
+
 static bool load_library(void)
 {
 	if (lib_state == 0)
@@ -86,7 +88,30 @@ static bool load_library(void)
 		lib = librashader_load_instance();
 		lib_state = lib.instance_loaded && lib.instance_abi_version() == LIBRASHADER_CURRENT_ABI ? 1 : -1;
 		if (lib_state < 0)
-			fprintf(stderr, "gens-fltk: librashader not found (or not ABI %d): no shaders\n", LIBRASHADER_CURRENT_ABI);
+		{
+			const char *name =
+#ifdef _WIN32
+				"librashader.dll";
+#else
+				"librashader.so";
+#endif
+			if (lib.instance_loaded)
+				lib_why = std::string(name) + " is of another ABI (not " + std::to_string(LIBRASHADER_CURRENT_ABI) +
+					"): take librashader 0.12.x";
+			else
+			{
+				lib_why = std::string("no ") + name + " beside the program";
+#ifdef _WIN32
+				// there, but not loaded: what it needs is missing (the GitHub release of librashader links
+				// D3DX9_43.dll, d3dcompiler_47.dll and the Visual C++ runtime at load time)
+				std::string f = program_dir() + name;
+				if (GetFileAttributesA(f.c_str()) != INVALID_FILE_ATTRIBUTES)
+					lib_why = "librashader.dll could not be loaded: it needs the Visual C++ 2015-2022 Redistributable "
+						"(x64), D3DX9_43.dll (DirectX End-User Runtime, June 2010) and d3dcompiler_47.dll";
+#endif
+			}
+			fprintf(stderr, "gens-fltk: %s: no shaders\n", lib_why.c_str());
+		}
 	}
 	return lib_state > 0;
 }
@@ -631,7 +656,7 @@ void Gui_Shader_Step(int dir)
 {
 	if (!load_library())
 	{
-		Gui_Info("Shaders: librashader not found", 2000, false);
+		Gui_Info(("Shaders: " + lib_why).c_str(), 3000, false);
 		return;
 	}
 	std::vector<std::string> lib_list = library();
@@ -803,13 +828,7 @@ static void dialog_update(void)
 	fill_list();
 	std::string status;
 	if (!load_library())
-		status = "librashader not found: no shaders. Put librashader" +
-#ifdef _WIN32
-			std::string(".dll")
-#else
-			std::string(".so")
-#endif
-			+ " beside the program.";
+		status = "No shaders: " + lib_why + ".";
 	else if (!chain_error.empty())
 		status = "Error: " + chain_error;
 	else if (!any_on())
