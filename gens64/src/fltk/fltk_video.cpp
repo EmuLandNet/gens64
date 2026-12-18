@@ -691,11 +691,22 @@ static int screen_handle(int e)
 	switch (e)
 	{
 	case FL_PUSH:
-		if (Fl::event_button() == FL_LEFT_MOUSE && Fl::event_clicks())
+		if (Fl::event_button() == FL_LEFT_MOUSE)
 		{
-			Fl::event_clicks(0);
-			Gui_Toggle_Full_Screen();
-			return 1;
+			// a double click of its own: 0.4 s and 4 points apart at most (FLTK on X11 takes up to 1 s)
+			static unsigned int last_ms;
+			static int last_x, last_y;
+			unsigned int now = Core_Time_Ms();
+			int x = Fl::event_x_root(), y = Fl::event_y_root();
+			bool dbl = last_ms && now - last_ms <= 400 && abs(x - last_x) <= 4 && abs(y - last_y) <= 4;
+			last_ms = dbl ? 0 : now;
+			last_x = x;
+			last_y = y;
+			if (dbl)
+			{
+				Gui_Toggle_Full_Screen();
+				return 1;
+			}
 		}
 		if (Fl::event_button() == FL_RIGHT_MOUSE)
 		{

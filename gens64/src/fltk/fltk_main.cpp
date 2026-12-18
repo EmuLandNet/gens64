@@ -151,11 +151,21 @@ void Gui_Hard_Reset(void)
 	Core_Lua_Event(0);	// LUACALL_ONSTART: no Lua yet
 }
 
+// full screen: paused while its menu is shown (Gui_Menu_Pause); the pause of the user is kept
+static bool menu_paused = false;
+
 // ID_EMULATION_PAUSED (G_main.cpp)
 static void toggle_pause(void)
 {
 	if (!Game)
 		return;
+	if (menu_paused)
+	{
+		menu_paused = false;	// Pause chosen in the menu that paused it: stays paused
+		Core_Info_L("Emulation paused", "Emulation paused");
+		Gui_Update_Menu();
+		return;
+	}
 	if (Paused)
 	{
 		Paused = 0;
@@ -172,6 +182,24 @@ static void toggle_pause(void)
 }
 
 bool Gui_Paused(void) { return Paused != 0; }
+
+void Gui_Menu_Pause(bool on)
+{
+	if (on)
+	{
+		if (!Game || Paused || Netplay_Active())	// netplay: no pause
+			return;
+		Paused = 1;
+		menu_paused = true;
+		Sound_Out_Clear();
+	}
+	else if (menu_paused)
+	{
+		menu_paused = false;
+		if (Paused)
+			Paused = 0;
+	}
+}
 
 static bool fast_forward_toggle;	// Shift+Tab (TurboToggle)
 bool Gui_Fast_Forward_Toggled(void) { return fast_forward_toggle; }

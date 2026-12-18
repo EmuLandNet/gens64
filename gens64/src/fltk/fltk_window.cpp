@@ -798,6 +798,7 @@ static void top_menu_check(void *)
 	if (!full_screen || (!close_by && !Fl::grab()))
 	{
 		top_win->hide();
+		Gui_Menu_Pause(false);
 		return;
 	}
 	Fl::repeat_timeout(0.2, top_menu_check);
@@ -827,6 +828,7 @@ void Gui_Full_Screen_Top_Edge(void)
 	top_win->resize(main_win->x(), main_win->y(), main_win->w(), MENU_H);
 	top_bar->resize(0, 0, main_win->w(), MENU_H);
 	top_win->show();
+	Gui_Menu_Pause(true);	// paused while the menu is shown (user's decision 18.12)
 	Fl::remove_timeout(top_menu_check);
 	Fl::add_timeout(0.2, top_menu_check);
 }
@@ -843,6 +845,7 @@ void Gui_Toggle_Full_Screen(void)
 	{
 		if (top_win)
 			top_win->hide();
+		Gui_Menu_Pause(false);
 		main_win->fullscreen_off();
 		menubar->show();
 		main_win->cursor(FL_CURSOR_DEFAULT);

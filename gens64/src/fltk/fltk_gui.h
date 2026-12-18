@@ -197,6 +197,7 @@ bool Gui_Window_Shown(void);
 bool Gui_Window_Active(void);	// the main window has the keyboard
 void Gui_Set_Scale(int scale);	// the window: 320x240 times scale, plus the menu
 void Gui_Set_Title(const char *title);
+void Gui_Menu_Pause(bool on);	// full screen: the emulation paused while the menu is shown
 void Gui_Lang_Changed(void);	// the language of the interface changed: the menu, the title (fltk_lang.h)
 void Gui_Redraw_Screen(void);	// draw MD_Screen32 again (with the next pass of the event loop)
 void Gui_Update_Menu(void);	// the menu from the emulator's state (checked, active items, ROM history)
