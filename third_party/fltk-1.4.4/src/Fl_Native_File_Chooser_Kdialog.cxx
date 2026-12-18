@@ -111,8 +111,14 @@ void Fl_Kdialog_Native_File_Chooser_Driver::build_command(Fl_String& command) {
   }
   command += " ";
   command += option;
-  command += " ";
-  command += preset;
+  // gens64: the preset quoted (a ROM name such as "Comix Zone (U) [!]" was a syntax error of sh: the
+  // dialog did not open); without a preset file, the directory
+  Fl_String quoted_preset = preset[0] ? preset : (_directory ? _directory : "");
+  if (quoted_preset != "") {
+    shell_quote(quoted_preset);
+    command += " ";
+    command += quoted_preset;
+  }
   if (_parsedfilt) {
     Fl_String quoted_filt = _parsedfilt; shell_quote(quoted_filt);     // NOTE: orig code used double quoting -erco 1/10/24
     command += " ";

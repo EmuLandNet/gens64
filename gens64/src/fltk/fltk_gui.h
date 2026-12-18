@@ -251,6 +251,7 @@ void Debugger_Update_Z80_Hooks(void);	// after a z80 Debug or Lua window opened 
 enum { GUI_RECORD_TOGGLE = 850, GUI_RECORD_SETTINGS, GUI_WAV_DUMP, GUI_GYM_DUMP };
 void Gui_Record_Command(int command);
 bool Record_Active(void);		// a video is being recorded: every frame is rendered
+bool Record_Status(char *text, int size, bool *waiting);	// the REC sign over the picture
 void Record_Hold(bool hold);		// frames emulated again (frame search): not recorded
 void Record_Sound_Frame(void);		// Core_Sound_Frame_Done
 void Record_Video_Frame(int rendered);	// Core_Video_Frame_Done

@@ -920,6 +920,31 @@ static short frame_pcm[882 * 2];
 static int frame_samples = -1;		// the sound of this frame (Core_Sound_Frame_Done); -1: none yet
 
 bool Record_Active(void) { return rec_on; }
+
+static const char *base_name(const char *path)
+{
+	const char *b = path;
+	for (const char *p = path; *p; p++)
+		if (*p == '/' || *p == '\\')
+			b = p + 1;
+	return b;
+}
+
+// the sign over the picture while recording (not in the video): "REC 0:12", or waiting for the movie
+bool Record_Status(char *text, int size, bool *waiting)
+{
+	if (!rec_on)
+		return false;
+	*waiting = Rec_Wait_Movie && !(MainMovie.Status == MOVIE_PLAYING || MainMovie.Status == MOVIE_FINISHED);
+	if (*waiting)
+		snprintf(text, size, "REC: waiting for a movie");
+	else
+	{
+		unsigned long long s = rec_frames / (rec_fps > 0 ? rec_fps : 60);
+		snprintf(text, size, "REC %llu:%02llu", s / 60, s % 60);
+	}
+	return true;
+}
 void Record_Hold(bool hold) { rec_hold += hold ? 1 : -1; }
 
 static void close_part(void)
@@ -1082,7 +1107,10 @@ static void record_stop(bool quiet)
 	if (!quiet)
 	{
 		char m[256];
-		snprintf(m, sizeof(m), "Recording stopped: %llu frames", (unsigned long long) rec_frames);
+		if (rec_frames)
+			snprintf(m, sizeof(m), "Saved: %s (%llu frames)", base_name(rec_name), (unsigned long long) rec_frames);
+		else
+			snprintf(m, sizeof(m), "Recording stopped: no frames (no movie played)");
 		Core_Info(m);
 	}
 	if (!rec_error.empty())
@@ -1209,7 +1237,7 @@ static void record_start(void)
 	frame_samples = -1;
 	rec_on = true;
 	char m[1200];
-	snprintf(m, sizeof(m), "Recording to %s", rec_name);
+	snprintf(m, sizeof(m), "Recording: %s", base_name(rec_name));
 	Core_Info(m);
 	Gui_Update_Menu();
 }

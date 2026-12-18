@@ -129,6 +129,26 @@ static void draw_overlays(const Pic_Rect &r)
 		draw_led(r.x, r.y, r.k);
 	if (Game)
 		Gui_Draw_Movie_Overlay(r.x, r.y, r.w, r.h, r.k);
+	char rec[64];
+	bool waiting;
+	if (Game && Record_Status(rec, sizeof(rec), &waiting))
+	{
+		// recording (fltk_record.cpp): a red dot and the time in the top right corner (not in the video)
+		int size = (int) (8 * r.k + 0.5);
+		if (size < 10)
+			size = 10;
+		fl_font(FL_HELVETICA_BOLD, size);
+		int tw = (int) fl_width(rec), d = size * 3 / 4;
+		int x = r.x + r.w - tw - d - size / 2 - 4, y = r.y + 4;
+		fl_rectf(x - 4, y, tw + d + size / 2 + 8, fl_height() + 4, FL_BLACK);
+		if (!waiting || (Core_Time_Ms() / 500) % 2)
+		{
+			fl_color(FL_RED);
+			fl_pie(x, y + 2 + (fl_height() - d) / 2, d, d, 0, 360);
+		}
+		fl_color(waiting ? FL_YELLOW : FL_WHITE);
+		fl_draw(rec, x + d + size / 2, y + 2 + fl_height() - fl_descent());
+	}
 	if (info_shown && (int) (info_until - Core_Time_Ms()) <= 0)
 		info_shown = false;
 	if (info_shown)
