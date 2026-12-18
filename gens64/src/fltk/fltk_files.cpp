@@ -141,7 +141,7 @@ void Gui_Open_File(const char *dropped)
 	case FILETYPE_CONFIG:
 		if (Gui_Load_Config(filename))
 		{
-			snprintf(text, sizeof(text), "config loaded from %s", base);
+			snprintf(text, sizeof(text), tr("config loaded from %s"), base);
 			Core_Info(text);
 		}
 		break;
@@ -152,7 +152,7 @@ void Gui_Open_File(const char *dropped)
 				size_t n = fread(SRAM, 1, 64 * 1024, file);
 				(void) n;
 				fclose(file);
-				snprintf(text, sizeof(text), "SRAM loaded from %s", base);
+				snprintf(text, sizeof(text), tr("SRAM loaded from %s"), base);
 				Core_Info(text);
 			}
 		break;
@@ -165,7 +165,7 @@ void Gui_Open_File(const char *dropped)
 					n = fread(Ram_Backup_Ex, 1, (8 << BRAM_Ex_Size) * 1024, file);
 				(void) n;
 				fclose(file);
-				snprintf(text, sizeof(text), "BRAM loaded from %s", base);
+				snprintf(text, sizeof(text), tr("BRAM loaded from %s"), base);
 				Core_Info(text);
 			}
 		break;
@@ -181,7 +181,7 @@ void Gui_Open_File(const char *dropped)
 		break;
 	}
 	case FILETYPE_GYM:
-		snprintf(text, sizeof(text), "%s: not supported by gens-fltk yet", base);
+		snprintf(text, sizeof(text), tr("%s: not supported by gens-fltk yet"), base);
 		Core_Info(text);
 		break;
 	default:
@@ -195,7 +195,7 @@ static void cb_choose(Fl_Widget *w, void *v)
 {
 	int *result = (int *) v;
 	Fl_Window *win = w->window();
-	if (!strcmp(w->label() ? w->label() : "", "Cancel"))
+	if (!strcmp(w->label() ? w->label() : "", tr("Cancel")))
 		*result = -1;
 	else if (Fl_Hold_Browser *b = (Fl_Hold_Browser *) win->user_data())
 	{
@@ -225,7 +225,7 @@ static int choose_in_archive(const char *type, const std::vector<std::string> &n
 		return 0;
 	int result = -1;
 	char title[64];
-	snprintf(title, sizeof(title), "Choose File in %s Archive", type);
+	snprintf(title, sizeof(title), tr("Choose File in %s Archive"), type);
 	Fl_Double_Window *win = new Fl_Double_Window(480, 360);
 	win->copy_label(title);
 	Fl_Hold_Browser *list = new Fl_Hold_Browser(10, 10, 460, 300);
@@ -237,7 +237,7 @@ static int choose_in_archive(const char *type, const std::vector<std::string> &n
 	win->user_data(list);
 	Fl_Return_Button *ok = new Fl_Return_Button(290, 320, 85, 28, "OK");
 	ok->callback(cb_choose, &result);
-	Fl_Button *cancel = new Fl_Button(385, 320, 85, 28, "Cancel");
+	Fl_Button *cancel = new Fl_Button(385, 320, 85, 28, tr("Cancel"));
 	cancel->callback(cb_choose, &result);
 	win->resizable(list);
 	win->end();

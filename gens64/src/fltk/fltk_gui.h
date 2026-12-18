@@ -93,6 +93,7 @@ void Cpu_Sound_Save_Config(void (*set)(const char *section, const char *key, con
 class Fl_Window;
 #include <vector>
 #include <string>
+#include "fltk_lang.h"
 extern int Video_OpenGL, W_VSync, Integer_Scale, Correct_256_Aspect_Ratio, Effect_Color;
 void Video_Create(Fl_Window *parent, int X, int Y, int W, int H);
 void Video_Layout(int X, int Y, int W, int H);
@@ -196,6 +197,7 @@ bool Gui_Window_Shown(void);
 bool Gui_Window_Active(void);	// the main window has the keyboard
 void Gui_Set_Scale(int scale);	// the window: 320x240 times scale, plus the menu
 void Gui_Set_Title(const char *title);
+void Gui_Lang_Changed(void);	// the language of the interface changed: the menu, the title (fltk_lang.h)
 void Gui_Redraw_Screen(void);	// draw MD_Screen32 again (with the next pass of the event loop)
 void Gui_Update_Menu(void);	// the menu from the emulator's state (checked, active items, ROM history)
 // a message over the picture (Put_Info of Gens.exe): ms long; immediate: drawn now, else with the next frame

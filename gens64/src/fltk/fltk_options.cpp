@@ -166,7 +166,7 @@ static void ok_cancel(Dialog_Result &r, int W, int H)
 {
 	Fl_Return_Button *ok = new Fl_Return_Button(W - 190, H - 40, 85, 28, "OK");
 	ok->callback(cb_ok, &r);
-	Fl_Button *cancel = new Fl_Button(W - 95, H - 40, 85, 28, "Cancel");
+	Fl_Button *cancel = new Fl_Button(W - 95, H - 40, 85, 28, tr("Cancel"));
 	cancel->callback(cb_cancel, &r);
 	r.win->callback(cb_cancel, &r);
 }
@@ -200,65 +200,65 @@ static Fl_Slider *color_slider(int x, int y, int value)
 
 void Gui_General_Options(void)
 {
-	const int W = 470, H = 600;
+	const int W = 540, H = 600;	// room for the Russian texts
 	Dialog_Result r;
-	r.win = new Fl_Double_Window(W, H, "General Options");
+	r.win = new Fl_Double_Window(W, H, tr("General Options"));
 
-	frame(10, 10, W - 20, 70, "System");
-	Fl_Check_Button *fix_cs = check(20, 30, 200, "Auto Fix Checksum", Auto_Fix_CS);
+	frame(10, 10, W - 20, 70, tr("System"));
+	Fl_Check_Button *fix_cs = check(20, 30, 250, tr("Auto Fix Checksum"), Auto_Fix_CS);
 	if (Netplay_Settings_Locked())
 		fix_cs->deactivate();	// changes the ROM: not in netplay
-	Fl_Check_Button *auto_pause = check(240, 30, 210, "Pause in background", Auto_Pause);
-	Fl_Check_Button *blur = check(20, 52, 200, "Fast Blur", Fast_Blur);
-	Fl_Check_Button *led = check(240, 52, 210, "Show Sega-CD LED", Show_LED);
+	Fl_Check_Button *auto_pause = check(290, 30, 230, tr("Pause in background"), Auto_Pause);
+	Fl_Check_Button *blur = check(20, 52, 250, tr("Fast Blur"), Fast_Blur);
+	Fl_Check_Button *led = check(290, 52, 230, tr("Show Sega-CD LED"), Show_LED);
 	Fl_Group::current()->end();
 
 	frame(10, 88, W - 20, 90, "FPS");
-	Fl_Check_Button *fps = check(20, 108, 200, "Enable", Show_FPS);
-	Fl_Check_Button *fps_x2 = check(240, 108, 210, "Double Sized", FPS_Style & 0x10);
-	Fl_Check_Button *fps_tr = check(20, 132, 200, "Transparency", FPS_Style & 0x8);
-	Fl_Slider *fps_color = color_slider(240, 130, (FPS_Style >> 1) & 3);
+	Fl_Check_Button *fps = check(20, 108, 200, tr("Enable"), Show_FPS);
+	Fl_Check_Button *fps_x2 = check(290, 108, 230, tr("Double Sized"), FPS_Style & 0x10);
+	Fl_Check_Button *fps_tr = check(20, 132, 200, tr("Transparency"), FPS_Style & 0x8);
+	Fl_Slider *fps_color = color_slider(290, 130, (FPS_Style >> 1) & 3);
 	Fl_Group::current()->end();
 
-	frame(10, 186, W - 20, 90, "Message");
-	Fl_Check_Button *msg = check(20, 206, 200, "Enable", Show_Message);
-	Fl_Check_Button *msg_x2 = check(240, 206, 210, "Double Sized", Message_Style & 0x10);
-	Fl_Check_Button *msg_tr = check(20, 230, 200, "Transparency", Message_Style & 0x8);
-	Fl_Slider *msg_color = color_slider(240, 228, (Message_Style >> 1) & 3);
+	frame(10, 186, W - 20, 90, tr("Message"));
+	Fl_Check_Button *msg = check(20, 206, 200, tr("Enable"), Show_Message);
+	Fl_Check_Button *msg_x2 = check(290, 206, 230, tr("Double Sized"), Message_Style & 0x10);
+	Fl_Check_Button *msg_tr = check(20, 230, 200, tr("Transparency"), Message_Style & 0x8);
+	Fl_Slider *msg_color = color_slider(290, 228, (Message_Style >> 1) & 3);
 	Fl_Group::current()->end();
 
-	frame(10, 284, W - 20, 70, "Misc");
-	Fl_Check_Button *blue = check(20, 304, 300, "Disable Pause Blue Screen Effect", Disable_Blue_Screen);
+	frame(10, 284, W - 20, 70, tr("Misc"));
+	Fl_Check_Button *blue = check(20, 304, 400, tr("Disable Pause Blue Screen Effect"), Disable_Blue_Screen);
 	// the intro effect of Gens (Intro Style 2, the only one kept), drawn by OpenGL when no game runs
-	Fl_Check_Button *intro = check(20, 328, 190, "Intro effect", Intro_Style == 2);
-	Fl_Choice *intro_color = new Fl_Choice(300, 328, 150, 22, "Colour:");
-	intro_color->add("Coloured|Blue|Green|Cyan|Red|Magenta|Yellow|White");	// Effect_Color: 1-7 = the mask B, G, R
+	Fl_Check_Button *intro = check(20, 328, 250, tr("Intro effect"), Intro_Style == 2);
+	Fl_Choice *intro_color = new Fl_Choice(370, 328, 150, 22, tr("Colour:"));
+	intro_color->add(tr("Coloured|Blue|Green|Cyan|Red|Magenta|Yellow|White"));	// Effect_Color: 1-7 = the mask B, G, R
 	intro_color->value(Effect_Color >= 0 && Effect_Color <= 7 ? Effect_Color : 0);
 	Fl_Group::current()->end();
 
-	frame(10, 362, W - 20, 182, "Movie");
-	Fl_Check_Button *fc = check(20, 382, 190, "Show frame counter", FrameCounterEnabled);
-	Fl_Check_Button *fc_frames = check(210, 382, 100, "in frames", FrameCounterFrames);
-	Fl_Check_Button *lc = check(20, 404, 190, "Show lag frame counter", LagCounterEnabled);
-	Fl_Check_Button *lc_frames = check(210, 404, 100, "in frames", LagCounterFrames);
-	Fl_Check_Button *input = check(20, 426, 190, "Show Input", ShowInputEnabled);
-	Fl_Check_Button *backup = check(20, 448, 190, "Automatic backup", AutoBackupEnabled);
-	Fl_Check_Button *ro = check(20, 470, 190, "Default Read Only", Def_Read_Only);
-	Fl_Check_Button *close = check(20, 492, 330, "Automatic Close Movie (On Reset/Movie End)", AutoCloseMovie);
-	Fl_Check_Button *bind = check(20, 514, 200, "Bind QuickSave to Movie", UseMovieStates);
-	Fl_Int_Input *delay = new Fl_Int_Input(400, 514, 50, 22, "Frame Advance Delay:");
+	frame(10, 362, W - 20, 182, tr("Movie"));
+	Fl_Check_Button *fc = check(20, 382, 210, tr("Show frame counter"), FrameCounterEnabled);
+	Fl_Check_Button *fc_frames = check(240, 382, 110, tr("in frames"), FrameCounterFrames);
+	Fl_Check_Button *lc = check(20, 404, 210, tr("Show lag frame counter"), LagCounterEnabled);
+	Fl_Check_Button *lc_frames = check(240, 404, 110, tr("in frames"), LagCounterFrames);
+	Fl_Check_Button *input = check(20, 426, 190, tr("Show Input"), ShowInputEnabled);
+	Fl_Check_Button *backup = check(20, 448, 190, tr("Automatic backup"), AutoBackupEnabled);
+	Fl_Check_Button *ro = check(20, 470, 190, tr("Default Read Only"), Def_Read_Only);
+	Fl_Check_Button *close = check(20, 492, 400, tr("Automatic Close Movie (On Reset/Movie End)"), AutoCloseMovie);
+	Fl_Check_Button *bind = check(20, 514, 250, tr("Bind QuickSave to Movie"), UseMovieStates);
+	Fl_Int_Input *delay = new Fl_Int_Input(470, 470, 50, 22, tr("Frame Advance Delay:"));
 	char text[16];
 	snprintf(text, sizeof(text), "%d", Frame_Advance_Delay);
 	delay->value(text);
-	Fl_Box *pos_label = new Fl_Box(330, 382, 60, 22, "Position:");
-	pos_label->align(FL_ALIGN_LEFT | FL_ALIGN_INSIDE);
-	Fl_Group *pos = new Fl_Group(390, 382, 64, 64);
+	Fl_Box *pos_label = new Fl_Box(360, 382, 90, 22, tr("Position:"));
+	pos_label->align(FL_ALIGN_RIGHT | FL_ALIGN_INSIDE);
+	Fl_Group *pos = new Fl_Group(456, 382, 64, 64);
 	pos->box(FL_DOWN_FRAME);
 	static const int places[4] = { FRAME_COUNTER_TOP_LEFT, FRAME_COUNTER_TOP_RIGHT, FRAME_COUNTER_BOTTOM_LEFT, FRAME_COUNTER_BOTTOM_RIGHT };
 	Fl_Round_Button *pb[4];
 	for (int i = 0; i < 4; i++)
 	{
-		pb[i] = new Fl_Round_Button(392 + (i & 1) * 40, 384 + (i >> 1) * 40, 20, 20);
+		pb[i] = new Fl_Round_Button(458 + (i & 1) * 40, 384 + (i >> 1) * 40, 20, 20);
 		pb[i]->type(FL_RADIO_BUTTON);
 		pb[i]->value(FrameCounterPosition == places[i]);
 	}
@@ -312,12 +312,12 @@ public:
 	int code = 0, mod = 0, vk = 0;	// the result: a code of Keys_Def, or for a hotkey "di,mod,vk"
 	bool done = false, cancelled = false, hotkey;
 
-	Capture_Window(const char *what, bool hk) : Fl_Double_Window(360, 110, "Set key"), hotkey(hk)
+	Capture_Window(const char *what, bool hk) : Fl_Double_Window(360, 110, tr("Set key")), hotkey(hk)
 	{
 		Fl_Box *b = new Fl_Box(10, 10, 340, 60);
 		b->copy_label(what);
 		b->align(FL_ALIGN_WRAP | FL_ALIGN_CENTER | FL_ALIGN_INSIDE);
-		Fl_Box *n = new Fl_Box(10, 74, 340, 26, "Press a key or a joypad button. Escape: cancel");
+		Fl_Box *n = new Fl_Box(10, 74, 340, 26, tr("Press a key or a joypad button. Escape: cancel"));
 		n->labelsize(12);
 		end();
 		set_modal();
@@ -495,7 +495,7 @@ static void redefine_keys(int pad, bool six)
 	const int W = 420, H = 70 + count * 28 + 50;
 	Dialog_Result r;
 	char title[64];
-	snprintf(title, sizeof(title), "Player %s keys", Pad_Cfg_Names[pad] + 1);
+	snprintf(title, sizeof(title), tr("Player %s keys"), Pad_Cfg_Names[pad] + 1);
 	r.win = new Fl_Double_Window(W, H);
 	r.win->copy_label(title);
 	Keys_Dialog d;
@@ -514,16 +514,16 @@ static void redefine_keys(int pad, bool six)
 		d.names[b]->align(FL_ALIGN_LEFT | FL_ALIGN_INSIDE | FL_ALIGN_CLIP);
 		kb[i].d = &d;
 		kb[i].b = b;
-		(new Fl_Button(258, y, 70, 24, "Set..."))->callback(cb_set_key, &kb[i]);
-		(new Fl_Button(334, y, 76, 24, "Clear"))->callback(cb_clear_key, &kb[i]);
+		(new Fl_Button(258, y, 70, 24, tr("Set...")))->callback(cb_set_key, &kb[i]);
+		(new Fl_Button(334, y, 76, 24, tr("Clear")))->callback(cb_clear_key, &kb[i]);
 	}
 	keys_refresh(&d);
 	Keys_All all = { &d, count };
 	int y = 16 + count * 28;
-	(new Fl_Button(10, y, 120, 26, "Set All..."))->callback(cb_set_all, &all);
-	(new Fl_Button(140, y, 120, 26, "Default"))->callback(cb_default_keys, &d);
+	(new Fl_Button(10, y, 120, 26, tr("Set All...")))->callback(cb_set_all, &all);
+	(new Fl_Button(140, y, 120, 26, tr("Default")))->callback(cb_default_keys, &d);
 	char pads[64];
-	snprintf(pads, sizeof(pads), "Joypads connected: %d", Input_Pad_Count());
+	snprintf(pads, sizeof(pads), tr("Joypads connected: %d"), Input_Pad_Count());
 	Fl_Box *np = new Fl_Box(10, H - 40, 200, 28);
 	np->copy_label(pads);
 	np->align(FL_ALIGN_LEFT | FL_ALIGN_INSIDE);
@@ -662,9 +662,9 @@ static void cb_disable(Fl_Widget *, void *v) { modify_selected((Input_Dialog *) 
 
 void Gui_Input_Options(void)
 {
-	const int W = 720, H = 560;
+	const int W = 820, H = 560;	// the list of the hotkeys: room for the Russian names
 	Dialog_Result r;
-	r.win = new Fl_Double_Window(W, H, "Input Settings");
+	r.win = new Fl_Double_Window(W, H, tr("Input Settings"));
 	Input_Dialog d;
 	Pad_Button pb[8];
 	Pad_Def keys_before[8];
@@ -676,23 +676,23 @@ void Gui_Input_Options(void)
 	for (int port = 0; port < 2; port++)
 	{
 		int y0 = 10 + port * 190;
-		frame(10, y0, 300, 180, port ? "Port 2" : "Port 1");
-		d.port[port] = new Fl_Choice(180, y0 + 22, 120, 24, "Controller connected:");
-		d.port[port]->add("pad");
+		frame(10, y0, 300, 180, port ? tr("Port 2") : tr("Port 1"));
+		d.port[port] = new Fl_Choice(180, y0 + 22, 120, 24, tr("Controller connected:"));
+		d.port[port]->add(tr("pad"));
 		if (port == 0)
-			d.port[port]->add("4 way play");	// before the teamplayer (port 1: pad, 4 way play, teamplayer)
-		d.port[port]->add("teamplayer");
+			d.port[port]->add(tr("4 way play"));	// before the teamplayer (port 1: pad, 4 way play, teamplayer)
+		d.port[port]->add(tr("teamplayer"));
 		d.port[port]->callback(cb_port, &d);
 		for (int j = 0; j < 4; j++)
 		{
 			int i = port * 4 + j, y = y0 + 56 + j * 30;
-			d.type[i] = new Fl_Choice(100, y, 100, 24, rows[i]);
-			d.type[i]->add("3 buttons");
-			d.type[i]->add("6 buttons");
+			d.type[i] = new Fl_Choice(100, y, 100, 24, tr(rows[i]));
+			d.type[i]->add(tr("3 buttons"));
+			d.type[i]->add(tr("6 buttons"));
 			d.type[i]->value((*types[i] & 1) ? 1 : 0);
 			pb[i].d = &d;
 			pb[i].row = i;
-			d.keys[i] = new Fl_Button(206, y, 94, 24, "Redefine Keys");
+			d.keys[i] = new Fl_Button(206, y, 94, 24, tr("Redefine Keys"));
 			d.keys[i]->labelsize(12);
 			d.keys[i]->callback(cb_keys, &pb[i]);
 		}
@@ -701,29 +701,29 @@ void Gui_Input_Options(void)
 	d.port[0]->value((Controller_1_Type & 0x30) == 0x30 ? 1 : (Controller_1_Type & 0x10) ? 2 : 0);
 	d.port[1]->value((Controller_2_Type & 0x10) ? 1 : 0);
 
-	frame(10, 390, 300, 104, "Options");
-	Fl_Check_Button *bg = check(20, 406, 280, "Allow Background Input (joypads)", BackgroundInput);
-	Fl_Check_Button *lr = check(20, 428, 280, "Allow L+R/U+D", LeftRightEnabled);
-	Fl_Check_Button *sl = check(20, 450, 280, "Frame Advance skips lag frames", frameadvSkipLag);
+	frame(10, 390, 300, 104, tr("Options"));
+	Fl_Check_Button *bg = check(20, 406, 280, tr("Allow Background Input (joypads)"), BackgroundInput);
+	Fl_Check_Button *lr = check(20, 428, 280, tr("Allow L+R/U+D"), LeftRightEnabled);
+	Fl_Check_Button *sl = check(20, 450, 280, tr("Frame Advance skips lag frames"), frameadvSkipLag);
 	char pads[64];
-	snprintf(pads, sizeof(pads), "Joypads connected: %d", Input_Pad_Count());
+	snprintf(pads, sizeof(pads), tr("Joypads connected: %d"), Input_Pad_Count());
 	Fl_Box *np = new Fl_Box(20, 470, 280, 22);
 	np->copy_label(pads);
 	np->align(FL_ALIGN_LEFT | FL_ALIGN_INSIDE);
 	Fl_Group::current()->end();
 
-	frame(320, 10, W - 330, 484, "Hotkeys");
+	frame(320, 10, W - 330, 484, tr("Hotkeys"));
 	d.list = new Fl_Multi_Browser(330, 32, W - 350, 418);
-	static int widths[] = { 200, 0 };
+	static int widths[] = { 300, 0 };
 	d.list->column_widths(widths);
 	d.list->column_char('\t');
 	d.list->callback(cb_list, &d);
 	d.list->when(FL_WHEN_CHANGED | FL_WHEN_NOT_CHANGED);
 	int bw = (W - 350 - 18) / 4;
-	d.reassign = new Fl_Button(330, 456, bw, 28, "Reassign...");
-	d.revert = new Fl_Button(330 + (bw + 6), 456, bw, 28, "Revert");
-	d.def = new Fl_Button(330 + 2 * (bw + 6), 456, bw, 28, "Use Default");
-	d.disable = new Fl_Button(330 + 3 * (bw + 6), 456, bw, 28, "Disable");
+	d.reassign = new Fl_Button(330, 456, bw, 28, tr("Reassign..."));
+	d.revert = new Fl_Button(330 + (bw + 6), 456, bw, 28, tr("Revert"));
+	d.def = new Fl_Button(330 + 2 * (bw + 6), 456, bw, 28, tr("Use Default"));
+	d.disable = new Fl_Button(330 + 3 * (bw + 6), 456, bw, 28, tr("Disable"));
 	d.reassign->callback(cb_reassign, &d);
 	d.revert->callback(cb_revert, &d);
 	d.def->callback(cb_default, &d);
@@ -791,7 +791,7 @@ static void cb_change_path(Fl_Widget *, void *v)
 	fc.title(p->title);
 	fc.type(p->dir ? Fl_Native_File_Chooser::BROWSE_DIRECTORY : Fl_Native_File_Chooser::BROWSE_FILE);
 	if (!p->dir)
-		fc.filter("BIOS files\t*.{bin,md,gen,smd,rom}\nAll files\t*");
+		fc.filter(tr_filter("BIOS files\t*.{bin,md,gen,smd,rom}\nAll files\t*").c_str());
 	std::string cur = p->in->value();
 	if (!cur.empty())
 	{
@@ -815,7 +815,7 @@ static void cb_change_path(Fl_Widget *, void *v)
 static bool path_dialog(const char *title, const char *const *labels, char **values, int n, bool dir,
 	const char *const *groups = NULL, const int *group_start = NULL, int ngroups = 0)
 {
-	const int W = 560, row = 32;
+	const int W = 600, row = 32, LW = 170;	// LW: the names (room for the Russian ones)
 	int H = 20 + n * row + ngroups * 30 + 60;
 	Dialog_Result r;
 	r.win = new Fl_Double_Window(W, H);
@@ -827,19 +827,19 @@ static bool path_dialog(const char *title, const char *const *labels, char **val
 		if (g < ngroups && group_start[g] == i)
 		{
 			Fl_Box *gb = new Fl_Box(10, y, W - 20, 24);
-			gb->copy_label(groups[g]);
+			gb->copy_label(tr(groups[g]));
 			gb->labelfont(FL_HELVETICA_BOLD);
 			gb->align(FL_ALIGN_LEFT | FL_ALIGN_INSIDE);
 			y += 30;
 			g++;
 		}
-		Fl_Box *l = new Fl_Box(10, y, 130, 26, labels[i]);
+		Fl_Box *l = new Fl_Box(10, y, LW, 26, tr(labels[i]));
 		l->align(FL_ALIGN_LEFT | FL_ALIGN_INSIDE);
-		rows[i].in = new Fl_Input(140, y, W - 240, 26);
+		rows[i].in = new Fl_Input(10 + LW, y, W - LW - 110, 26);
 		rows[i].in->value(values[i]);
 		rows[i].dir = dir;
-		rows[i].title = labels[i];
-		(new Fl_Button(W - 92, y, 82, 26, "Change"))->callback(cb_change_path, &rows[i]);
+		rows[i].title = tr(labels[i]);
+		(new Fl_Button(W - 92, y, 82, 26, tr("Change")))->callback(cb_change_path, &rows[i]);
 		y += row;
 	}
 	ok_cancel(r, W, H);
@@ -871,7 +871,7 @@ void Gui_Directories(void)
 	snprintf(shaders, sizeof(shaders), "%s", Shader_Folder().c_str());
 	char *values[] = { State_Dir, SRAM_Dir, BRAM_Dir, Dump_Dir, Dump_GYM_Dir, ScrShot_Dir, Patch_Dir, IPS_Dir, Movie_Dir,
 		Watch_Dir, Lua_Dir, shaders };
-	if (path_dialog("Directories Configuration", labels, values, 12, true))
+	if (path_dialog(tr("Directories Configuration"), labels, values, 12, true))
 	{
 		std::string def = Shader_Folder();
 		Shader_Dir[0] = 0;
@@ -887,7 +887,7 @@ void Gui_Bios_Files(void)
 	char *values[] = { Genesis_Bios, _32X_Genesis_Bios, _32X_Master_Bios, _32X_Slave_Bios, US_CD_Bios, EU_CD_Bios, JA_CD_Bios };
 	static const char *groups[] = { "Genesis BIOS file", "32X BIOS files", "SEGA CD BIOS files" };
 	static const int starts[] = { 0, 1, 4 };
-	if (path_dialog("BIOS files configuration", labels, values, 7, false, groups, starts, 3))
+	if (path_dialog(tr("BIOS files configuration"), labels, values, 7, false, groups, starts, 3))
 		Init_Genesis_Bios();
 }
 
@@ -897,15 +897,15 @@ void Gui_Bios_Files(void)
 void Gui_Load_Config_As(void)
 {
 	Fl_Native_File_Chooser fc;
-	fc.title("Load Config");
+	fc.title(tr("Load Config"));
 	fc.type(Fl_Native_File_Chooser::BROWSE_FILE);
-	fc.filter("Config files\t*.cfg\nAll files\t*");
+	fc.filter(tr_filter("Config files\t*.cfg\nAll files\t*").c_str());
 	fc.directory(Gens_Path);
 	if (fc.show() != 0)
 		return;
 	if (Gui_Load_Config(fc.filename()))
 	{
-		std::string text = std::string("config loaded from ") + fc.filename();
+		std::string text = tr_fmt("config loaded from %s", fc.filename());
 		Core_Info(text.c_str());
 	}
 	else
@@ -915,10 +915,10 @@ void Gui_Load_Config_As(void)
 void Gui_Save_Config_As(void)
 {
 	Fl_Native_File_Chooser fc;
-	fc.title("Save Config As");
+	fc.title(tr("Save Config As"));
 	fc.type(Fl_Native_File_Chooser::BROWSE_SAVE_FILE);
 	fc.options(Fl_Native_File_Chooser::SAVEAS_CONFIRM | Fl_Native_File_Chooser::USE_FILTER_EXT);
-	fc.filter("Config files\t*.cfg\nAll files\t*");
+	fc.filter(tr_filter("Config files\t*.cfg\nAll files\t*").c_str());
 	fc.directory(Gens_Path);
 	if (fc.show() != 0)
 		return;
@@ -928,11 +928,11 @@ void Gui_Save_Config_As(void)
 	// the whole configuration: gens.cfg as it is (the keys of the emulation, of Gens.exe), then ours
 	if (Gui_Copy_Config_To(name.c_str()))
 	{
-		std::string text = std::string("config saved in ") + name;
+		std::string text = tr_fmt("config saved in %s", name.c_str());
 		Core_Info(text.c_str());
 	}
 	else
-		fl_alert("Cannot write %s", name.c_str());
+		fl_alert(tr("Cannot write %s"), name.c_str());
 }
 
 // ---------------------------------------------------------------------------------------------------
@@ -953,7 +953,7 @@ void Gui_SegaCD_SRAM_Size(int num)
 		char text[64];
 		BRAM_Ex_State |= 0x100;
 		BRAM_Ex_Size = num;
-		snprintf(text, sizeof(text), "SegaCD SRAM cart plugged (%d Kb)", 8 << num);
+		snprintf(text, sizeof(text), tr("SegaCD SRAM cart plugged (%d Kb)"), 8 << num);
 		Core_Info(text);
 	}
 	Load_BRAM();

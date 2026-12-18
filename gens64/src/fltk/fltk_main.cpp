@@ -68,9 +68,9 @@ int Gui_Open_Rom(const char *name)
 	if (!name)
 	{
 		Fl_Native_File_Chooser fc;
-		fc.title("Open ROM");
+		fc.title(tr("Open ROM"));
 		fc.type(Fl_Native_File_Chooser::BROWSE_FILE);
-		fc.filter("Genesis / 32X / Sega CD\t*.{bin,smd,gen,md,32x,iso,cue,chd,raw,zip,7z}\nAll files\t*");
+		fc.filter(tr_filter("Genesis / 32X / Sega CD\t*.{bin,smd,gen,md,32x,iso,cue,chd,raw,zip,7z}\nAll files\t*").c_str());
 		if (Rom_Dir[0])
 			fc.directory(Rom_Dir);
 		if (fc.show() != 0)
@@ -188,10 +188,10 @@ void Gui_Set_State_Slot(int slot, bool message)
 		if (f)
 		{
 			fclose(f);
-			sprintf(text, "SLOT %d [OCCUPIED]", Current_State);
+			sprintf(text, tr("SLOT %d [OCCUPIED]"), Current_State);
 		}
 		else
-			sprintf(text, "SLOT %d [EMPTY]", Current_State);
+			sprintf(text, tr("SLOT %d [EMPTY]"), Current_State);
 		Core_Info(text);
 	}
 	Gui_Update_Menu();
@@ -229,9 +229,9 @@ static void state_as(bool save)
 	if (!Game)
 		return;
 	Fl_Native_File_Chooser fc;
-	fc.title(save ? "Save state" : "Load state");
+	fc.title(save ? tr("Save state") : tr("Load state"));
 	fc.type(save ? Fl_Native_File_Chooser::BROWSE_SAVE_FILE : Fl_Native_File_Chooser::BROWSE_FILE);
-	fc.filter("State Files\t*.{gs0,gs1,gs2,gs3,gs4,gs5,gs6,gs7,gs8,gs9,gst}\nAll Files\t*");
+	fc.filter(tr_filter("State Files\t*.{gs0,gs1,gs2,gs3,gs4,gs5,gs6,gs7,gs8,gs9,gst}\nAll Files\t*").c_str());
 	if (save)
 		fc.options(Fl_Native_File_Chooser::SAVEAS_CONFIRM);
 	if (State_Dir[0])
@@ -257,7 +257,7 @@ void Gui_Set_Sound_Rate(int rate)
 {
 	Sound_Rate = rate;
 	char text[64];
-	sprintf(text, "Sound rate set to %d", rate);
+	sprintf(text, tr("Sound rate set to %d"), rate);
 	Core_Info(text);
 	if (Sound_Enable)
 	{

@@ -27,6 +27,7 @@
 #include "natpmp.h"
 
 #include "fltk_netplay_nat.h"
+#include "fltk_lang.h"
 
 static int nat_port;
 static void (*nat_log)(void *, const char *);
@@ -98,9 +99,9 @@ static std::string local_address(void)
 
 static void say_cgnat(const char *wan)
 {
-	say("The router's address on the Internet side, %s, is not a public one: the provider puts the router behind its "
+	say(tr("The router's address on the Internet side, %s, is not a public one: the provider puts the router behind its "
 		"own NAT, and players from the Internet cannot reach your server even with the port open. Play on a public "
-		"server, or let a player with a public address run the server.", wan);
+		"server, or let a player with a public address run the server."), wan);
 }
 
 // ---------------------------------------------------------------------------------------------------
@@ -146,13 +147,13 @@ static bool upnp_open(std::string &wan_out, int &lease_out)
 				wan_out = wan;
 		}
 		else if (r == 718)
-			say("UPnP: the router already gives TCP port %d to another computer: choose another port for the server.",
+			say(tr("UPnP: the router already gives TCP port %d to another computer: choose another port for the server."),
 				nat_port);
 		else
-			say("UPnP: the router refused to open the port (%d %s).", r, strupnperror(r) ? strupnperror(r) : "");
+			say(tr("UPnP: the router refused to open the port (%d %s)."), r, strupnperror(r) ? strupnperror(r) : "");
 	}
 	else
-		say("UPnP: the router answered, but is not connected to the Internet.");
+		say(tr("UPnP: the router answered, but is not connected to the Internet."));
 	FreeUPNPUrls(&urls);
 	return ok;
 }
@@ -232,23 +233,23 @@ static void nat_work(void)
 	else if (how)
 	{
 		if (wan.empty())
-			say("TCP port %d is open on the router (%s). Players from the Internet connect to your Internet address, "
-				"port %d.", nat_port, how, nat_port);
+			say(tr("TCP port %d is open on the router (%s). Players from the Internet connect to your Internet address, "
+				"port %d."), nat_port, how, nat_port);
 		else if (not_public(wan.c_str()))
 		{
-			say("TCP port %d is open on the router (%s).", nat_port, how);
+			say(tr("TCP port %d is open on the router (%s)."), nat_port, how);
 			say_cgnat(wan.c_str());
 		}
 		else
-			say("TCP port %d is open on the router (%s). Players from the Internet connect to %s:%d", nat_port, how,
+			say(tr("TCP port %d is open on the router (%s). Players from the Internet connect to %s:%d"), nat_port, how,
 				wan.c_str(), nat_port);
 	}
 	else
-		say("The port could not be opened on the router by itself (no UPnP or NAT-PMP, or they are off): for players "
-			"from the Internet open TCP port %d on the router by hand (to %s), or play on a public server.", nat_port,
-			lan.empty() ? "this computer" : lan.c_str());
+		say(tr("The port could not be opened on the router by itself (no UPnP or NAT-PMP, or they are off): for players "
+			"from the Internet open TCP port %d on the router by hand (to %s), or play on a public server."), nat_port,
+			lan.empty() ? tr("this computer") : lan.c_str());
 	if (!lan.empty() && !nat_stop)
-		say("Players in your local network connect to %s:%d", lan.c_str(), nat_port);
+		say(tr("Players in your local network connect to %s:%d"), lan.c_str(), nat_port);
 	// a lease: renew it every hour while the server runs
 	for (int s = 0; lease && !nat_stop; s++)
 	{
@@ -258,7 +259,7 @@ static void nat_work(void)
 			s = 0;
 			bool ok = mapped == 1 ? upnp_renew() : natpmp_map(7200, NULL);
 			if (!ok)
-				say("The router did not renew the opened port.");
+				say(tr("The router did not renew the opened port."));
 		}
 	}
 }

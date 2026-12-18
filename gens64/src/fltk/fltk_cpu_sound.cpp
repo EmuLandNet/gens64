@@ -150,7 +150,7 @@ void Gui_Change_Country_Order(int num)
 	if (Country == -1)
 		Gui_Change_Country(-1);
 	char text[128];
-	snprintf(text, sizeof(text), "Country detec.order : %s %s %s", names[Country_Order[0] % 3], names[Country_Order[1] % 3],
+	snprintf(text, sizeof(text), tr("Country detec.order : %s %s %s"), names[Country_Order[0] % 3], names[Country_Order[1] % 3],
 		names[Country_Order[2] % 3]);
 	Core_Info(text);
 	Gui_Update_Menu();
@@ -213,8 +213,8 @@ void Gui_M68K_Speed_Custom(void)
 	if (m68k_locked())
 		return;
 	Speed_Dialog d;
-	d.win = new Fl_Double_Window(320, 110, "68000 Speed");
-	d.in = new Fl_Int_Input(110, 14, 80, 26, "Speed (%):");
+	d.win = new Fl_Double_Window(320, 110, tr("68000 Speed"));
+	d.in = new Fl_Int_Input(110, 14, 80, 26, tr("Speed (%):"));
 	char text[16];
 	snprintf(text, sizeof(text), "%d", M68K_Speed_Setting);
 	d.in->value(text);
@@ -224,7 +224,7 @@ void Gui_M68K_Speed_Custom(void)
 	d.mhz->align(FL_ALIGN_LEFT | FL_ALIGN_INSIDE);
 	d.ok = new Fl_Return_Button(130, 70, 85, 28, "OK");
 	d.ok->callback(speed_ok, &d);
-	Fl_Button *cancel = new Fl_Button(225, 70, 85, 28, "Cancel");
+	Fl_Button *cancel = new Fl_Button(225, 70, 85, 28, tr("Cancel"));
 	cancel->callback(speed_cancel, &d);
 	d.win->callback(speed_cancel, &d);
 	d.win->end();
@@ -312,18 +312,18 @@ void Gui_Sound_Chip(int which)
 	bool now = false;
 	switch (which)
 	{
-	case GUI_SOUND_Z80: Z80_State ^= 1; now = Z80_State & 1; on = "Z80 Enabled"; off = "Z80 Disabled"; break;
-	case GUI_SOUND_YM2612: now = YM2612_Enable = !YM2612_Enable; on = "YM2612 Enabled"; off = "YM2612 Disabled"; break;
-	case GUI_SOUND_PSG: now = PSG_Enable = !PSG_Enable; on = "PSG Enabled"; off = "PSG Disabled"; break;
-	case GUI_SOUND_DAC: now = DAC_Enable = !DAC_Enable; on = "DAC Enabled"; off = "DAC Disabled"; break;
-	case GUI_SOUND_PCM: now = PCM_Enable = !PCM_Enable; on = "PCM Sound Enabled"; off = "PCM Sound Disabled"; break;
-	case GUI_SOUND_PWM: now = PWM_Enable = !PWM_Enable; on = "PWM Sound Enabled"; off = "PWM Sound Disabled"; break;
-	case GUI_SOUND_CDDA: now = CDDA_Enable = !CDDA_Enable; on = "CD Audio Enabled"; off = "CD Audio Sound Disabled"; break;
-	case GUI_SOUND_DAC_HQ: now = DAC_Improv = !DAC_Improv; on = "High Quality DAC sound"; off = "Normal DAC sound"; break;
+	case GUI_SOUND_Z80: Z80_State ^= 1; now = Z80_State & 1; on = tr("Z80 Enabled"); off = tr("Z80 Disabled"); break;
+	case GUI_SOUND_YM2612: now = YM2612_Enable = !YM2612_Enable; on = tr("YM2612 Enabled"); off = tr("YM2612 Disabled"); break;
+	case GUI_SOUND_PSG: now = PSG_Enable = !PSG_Enable; on = tr("PSG Enabled"); off = tr("PSG Disabled"); break;
+	case GUI_SOUND_DAC: now = DAC_Enable = !DAC_Enable; on = tr("DAC Enabled"); off = tr("DAC Disabled"); break;
+	case GUI_SOUND_PCM: now = PCM_Enable = !PCM_Enable; on = tr("PCM Sound Enabled"); off = tr("PCM Sound Disabled"); break;
+	case GUI_SOUND_PWM: now = PWM_Enable = !PWM_Enable; on = tr("PWM Sound Enabled"); off = tr("PWM Sound Disabled"); break;
+	case GUI_SOUND_CDDA: now = CDDA_Enable = !CDDA_Enable; on = tr("CD Audio Enabled"); off = tr("CD Audio Sound Disabled"); break;
+	case GUI_SOUND_DAC_HQ: now = DAC_Improv = !DAC_Improv; on = tr("High Quality DAC sound"); off = tr("Normal DAC sound"); break;
 	case GUI_SOUND_YM2612_HQ:
 		now = YM2612_Improv = !YM2612_Improv;
-		on = "High Quality YM2612 emulation";
-		off = "Normal YM2612 emulation";
+		on = tr("High Quality YM2612 emulation");
+		off = tr("Normal YM2612 emulation");
 		{
 			unsigned char Reg_1[0x200];
 			YM2612_Save(Reg_1);
@@ -365,7 +365,7 @@ void Gui_Volume_Control(void)
 	}
 	static const char *names[7] = { "Master", "YM2612", "PSG", "DAC", "PCM", "CDDA", "PWM" };
 	const int W = 7 * 62 + 20, H = 290;
-	volume_win = new Fl_Double_Window(W, H, "Volume Control");
+	volume_win = new Fl_Double_Window(W, H, tr("Volume Control"));
 	for (int i = 0; i < 7; i++)
 	{
 		volume_before[i] = *volumes[i];
@@ -376,12 +376,12 @@ void Gui_Volume_Control(void)
 		int v = *volumes[i] > 256 ? 256 : *volumes[i];
 		s->value(256 - v);
 		s->callback(volume_slider, (void *) (intptr_t) i);
-		Fl_Box *l = new Fl_Box(10 + i * 62, 218, 58, 20, names[i]);
+		Fl_Box *l = new Fl_Box(10 + i * 62, 218, 58, 20, tr(names[i]));
 		l->labelsize(12);
 	}
 	Fl_Return_Button *ok = new Fl_Return_Button(W - 190, H - 40, 85, 28, "OK");
 	ok->callback(volume_close, NULL);
-	Fl_Button *cancel = new Fl_Button(W - 95, H - 40, 85, 28, "Cancel");
+	Fl_Button *cancel = new Fl_Button(W - 95, H - 40, 85, 28, tr("Cancel"));
 	cancel->callback(volume_close, (void *) 1);
 	volume_win->callback(volume_close, NULL);
 	volume_win->end();

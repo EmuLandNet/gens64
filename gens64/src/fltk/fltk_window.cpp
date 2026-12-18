@@ -63,6 +63,17 @@ static void cb_load(Fl_Widget *, void *) { Gui_Load_State(-1); }
 static void cb_size(Fl_Widget *, void *v) { Gui_Set_Scale((int) (intptr_t) v); Gui_Update_Menu(); }
 static void cb_rate(Fl_Widget *, void *v) { Gui_Set_Sound_Rate((int) (intptr_t) v); }
 static void cb_theme(Fl_Widget *, void *v) { Theme_Set_Mode((int) (intptr_t) v); Gui_Update_Menu(); }
+static void cb_lang(Fl_Widget *, void *v)
+{
+	bool was = Lang_Russian();
+	Lang_Set((int) (intptr_t) v);
+	char val[8];
+	snprintf(val, sizeof(val), "%d", Lang_Setting());
+	Gui_Config_Set_Now("FLTK", "Language", val);
+	if (Lang_Russian() != was)
+		Gui_Lang_Changed();
+	Gui_Update_Menu();
+}
 static void cb_country(Fl_Widget *, void *v) { Gui_Change_Country((int) (intptr_t) v); }
 static void cb_country_order(Fl_Widget *, void *v) { Gui_Change_Country_Order((int) (intptr_t) v); }
 static void cb_m68k_speed(Fl_Widget *, void *v) { if (v) Gui_M68K_Speed((int) (intptr_t) v); else Gui_M68K_Speed_Custom(); }
@@ -106,7 +117,7 @@ static int window_scale = 2;
 // one item: label, hotkey name (or NULL), callback, data, flags
 static int item(const char *label, const char *hotkey, Fl_Callback *cb, intptr_t data, int flags = 0)
 {
-	return menubar->add(label, hotkey ? Hotkeys_Shortcut(hotkey) : 0, cb, (void *) data, flags);
+	return Lang_Menu_Add(menubar, label, hotkey ? Hotkeys_Shortcut(hotkey) : 0, cb, (void *) data, flags);
 }
 
 // the name of a file of a history in the menu: without the folders; a file in an archive
@@ -243,7 +254,7 @@ static void build_menu(void)
 		sprintf(label, "&Graphics/Latency &Compensation/&%d (%s)", n, latency_names[n]);
 		item(label, key, cb_latency, n, R | (VideoLatencyCompensation == n || (n == 0 && VideoLatencyCompensation < 0) ? FL_MENU_VALUE : 0));
 	}
-	menubar->mode(menubar->find_index("&Graphics/Latency &Compensation"), FL_SUBMENU | D);
+	menubar->mode(Lang_Menu_Find(menubar, "&Graphics/Latency &Compensation"), FL_SUBMENU | D);
 	item("&Graphics/Screen Shot To &File", "ScreenshotFileKey", cb_cmd, GUI_SCREENSHOT, game);
 	item("&Graphics/Screen Shot To Clip&board", "ScreenshotClipboardKey", cb_cmd, GUI_SCREENSHOT_CLIPBOARD, game | D);
 	// Debug / Ripping: the switches of the renderer (the picture only); marked when one is not normal
@@ -264,7 +275,7 @@ static void build_menu(void)
 			item(label, NULL, cb_ripping, GUI_SPRITE_BOXING, T | (Sprite_Boxing ? FL_MENU_VALUE : 0));
 		}
 		if (i == 16)	// the 32X planes: always there, as in Gens.exe
-			menubar->mode(menubar->find_index((std::string(rip) + "&32X").c_str()), FL_SUBMENU | D);
+			menubar->mode(Lang_Menu_Find(menubar, (std::string(rip) + "&32X").c_str()), FL_SUBMENU | D);
 		(void) idx;
 	}
 	sprintf(label, "%sPink &Background", rip);
@@ -319,7 +330,7 @@ static void build_menu(void)
 	if (cd_menu)
 		item("&CPU/&Perfect SegaCD Synchro", NULL, cb_segacd_synchro, 0, T | (SegaCD_Accurate ? FL_MENU_VALUE : 0) | D | NL);
 	else
-		menubar->mode(menubar->find_index("&CPU/Reset &Z80"), menubar->mode(menubar->find_index("&CPU/Reset &Z80")) | D);
+		menubar->mode(Lang_Menu_Find(menubar, "&CPU/Reset &Z80"), menubar->mode(Lang_Menu_Find(menubar, "&CPU/Reset &Z80")) | D);
 	item("&CPU/&Pause", "PauseKey0", cb_cmd, GUI_PAUSE, game | T | (Gui_Paused() ? FL_MENU_VALUE : 0) | (Netplay_Active() ? I : 0));
 
 	item("&Sound/&Enable", NULL, cb_cmd, GUI_SOUND_ENABLE, T | (Sound_Enable ? FL_MENU_VALUE : 0) | D | NL);
@@ -364,8 +375,8 @@ static void build_menu(void)
 	}
 	if (!n)
 		item("&Tools/&Movie/&Movie History", NULL, NULL, 0, I);
-	menubar->mode(menubar->find_index("&Tools/&Movie/&Movie History"),
-		menubar->mode(menubar->find_index("&Tools/&Movie/&Movie History")) | D);
+	menubar->mode(Lang_Menu_Find(menubar, "&Tools/&Movie/&Movie History"),
+		menubar->mode(Lang_Menu_Find(menubar, "&Tools/&Movie/&Movie History")) | D);
 	item("&Tools/&Movie/&Play Movie...", "PlayMovieKey", cb_cmd, GUI_PLAY_MOVIE, T | (MainMovie.Status == MOVIE_PLAYING ? FL_MENU_VALUE : 0) | NL);
 	item("&Tools/&Movie/&Watch From Beginning", "WatchFromBeginningKey", cb_cmd, GUI_WATCH_FROM_BEGINNING, movie | D | NL);
 	item("&Tools/&Movie/Record &New Movie...", "RecordMovieKey", cb_cmd, GUI_RECORD_MOVIE, T | (MainMovie.Status == MOVIE_RECORDING ? FL_MENU_VALUE : 0) | NL);
@@ -378,14 +389,14 @@ static void build_menu(void)
 	item("&Tools/&Movie/&Tracks/Player &2", "Track2Key", cb_cmd, GUI_TRACK_2, T | ((track & 2) ? FL_MENU_VALUE : 0));
 	item("&Tools/&Movie/&Tracks/Player &3", "Track3Key", cb_cmd, GUI_TRACK_3,
 		T | ((track & 4) ? FL_MENU_VALUE : 0) | (MainMovie.TriplePlayerHack ? 0 : M));
-	menubar->mode(menubar->find_index("&Tools/&Movie/&Tracks"), FL_SUBMENU | movie | D);
+	menubar->mode(Lang_Menu_Find(menubar, "&Tools/&Movie/&Tracks"), FL_SUBMENU | movie | D);
 	item("&Tools/&Movie/&Stop Movie", "StopMovieKey", cb_cmd, GUI_STOP_MOVIE, file);
-	menubar->mode(menubar->find_index("&Tools/&Movie"), FL_SUBMENU);
+	menubar->mode(Lang_Menu_Find(menubar, "&Tools/&Movie"), FL_SUBMENU);
 	// Tools > AVI (Tools_AVI of Gens.exe): the video recording (fltk_record.cpp)
-	item(Record_Active() ? "&Tools/&AVI/&Stop Recording" : "&Tools/&AVI/&Start Recording...", "AVIKey", cb_cmd,
+	item(Record_Active() ? "&Tools/&Video/&Stop Recording" : "&Tools/&Video/&Start Recording...", "AVIKey", cb_cmd,
 		GUI_RECORD_TOGGLE, (Record_Active() ? 0 : game) | D);
-	item("&Tools/&AVI/Recording S&ettings...", NULL, cb_cmd, GUI_RECORD_SETTINGS, Record_Active() ? I : 0);
-	menubar->mode(menubar->find_index("&Tools/&AVI"), FL_SUBMENU | D);
+	item("&Tools/&Video/Recording S&ettings...", NULL, cb_cmd, GUI_RECORD_SETTINGS, Record_Active() ? I : 0);
+	menubar->mode(Lang_Menu_Find(menubar, "&Tools/&Video"), FL_SUBMENU | D);
 	// Lua Scripting, Tracer tools, Slow Mode (TAS_Tools of Gens.exe)
 	item("&Tools/&Lua Scripting/&New Lua Script Window...", "OpenNewLuaScriptWindow", cb_cmd, GUI_LUA_NEW);
 	int last_lua = item("&Tools/&Lua Scripting/&Close All Lua Windows", "CloseLuaScriptWindows", cb_cmd, GUI_LUA_CLOSE_ALL,
@@ -426,7 +437,7 @@ static void build_menu(void)
 	}
 	item("&Tools/&Tracer tools/&Trace", "TraceKey", cb_cmd, GUI_TRACE, T | (trace_map ? FL_MENU_VALUE : 0));
 	item("&Tools/&Tracer tools/&Hook RAM", "HookKey", cb_cmd, GUI_HOOK_RAM, T | (hook_trace ? FL_MENU_VALUE : 0));
-	menubar->mode(menubar->find_index("&Tools/&Tracer tools"), FL_SUBMENU | D);
+	menubar->mode(Lang_Menu_Find(menubar, "&Tools/&Tracer tools"), FL_SUBMENU | D);
 	item("&Tools/S&low Mode/Speed &Up", "SpeedUpKey", cb_cmd, GUI_SLOW_SPEED_UP, SlowDownMode ? 0 : I);
 	item("&Tools/S&low Mode/Slow &Down", "SlowDownKey", cb_cmd, GUI_SLOW_SPEED_DOWN,
 		((SlowDownMode == 0 || SlowDownSpeed < 31) ? 0 : I) | D);
@@ -437,7 +448,7 @@ static void build_menu(void)
 		sprintf(label, "&Tools/S&low Mode/%d%%", Tas_Slow_Percent(s));
 		item(label, NULL, cb_cmd, GUI_SLOW_SPEED_FIRST + s, R | (SlowDownSpeed == s ? FL_MENU_VALUE : 0));
 	}
-	menubar->mode(menubar->find_index("&Tools/S&low Mode"), FL_SUBMENU | D);
+	menubar->mode(Lang_Menu_Find(menubar, "&Tools/S&low Mode"), FL_SUBMENU | D);
 	item("&Tools/RAM &Search", "RamSearchKey", cb_cmd, GUI_RAM_SEARCH, game);
 	item("&Tools/RAM &Watch", "RamWatchKey", cb_cmd, GUI_RAM_WATCH);
 	item("&Tools/RAM &Dump", NULL, cb_cmd, GUI_RAM_DUMP, game);
@@ -471,9 +482,16 @@ static void build_menu(void)
 		sprintf(label, "&Options/Sega CD &SRAM Size/%s", sram[i]);
 		item(label, NULL, cb_sram, i - 1, R | (sram_now == i - 1 ? FL_MENU_VALUE : 0) | NL);
 	}
-	menubar->mode(menubar->find_index("&Options/Sega CD &SRAM Size"), FL_SUBMENU | D);
+	menubar->mode(Lang_Menu_Find(menubar, "&Options/Sega CD &SRAM Size"), FL_SUBMENU | D);
 	item("&Options/&Load Config...", NULL, cb_options, 4, NL);
 	item("&Options/Save Config &As...", NULL, cb_options, 5, D);
+	// the language: the names of the languages in their own language
+	item("&Options/&Language/&System", NULL, cb_lang, LANG_SYSTEM, R | (Lang_Setting() == LANG_SYSTEM ? FL_MENU_VALUE : 0));
+	std::string lang_menu = tr_path("&Options/&Language");
+	menubar->add((lang_menu + "/&English").c_str(), 0, cb_lang, (void *) (intptr_t) LANG_EN,
+		R | (Lang_Setting() == LANG_EN ? FL_MENU_VALUE : 0));
+	menubar->add((lang_menu + "/&\xD0\xA0\xD1\x83\xD1\x81\xD1\x81\xD0\xBA\xD0\xB8\xD0\xB9").c_str(), 0, cb_lang,	// "Russian" in Russian
+		(void *) (intptr_t) LANG_RU, R | (Lang_Setting() == LANG_RU ? FL_MENU_VALUE : 0));
 	item("&Options/&Theme/&Light", NULL, cb_theme, THEME_LIGHT, R | (Theme_Mode() == THEME_LIGHT ? FL_MENU_VALUE : 0));
 	item("&Options/&Theme/&Dark", NULL, cb_theme, THEME_DARK, R | (Theme_Mode() == THEME_DARK ? FL_MENU_VALUE : 0));
 	item("&Options/&Theme/&System", NULL, cb_theme, THEME_SYSTEM, R | (Theme_Mode() == THEME_SYSTEM ? FL_MENU_VALUE : 0));
@@ -482,7 +500,7 @@ static void build_menu(void)
 	for (auto &sc : schemes)
 	{
 		sprintf(label, "&Options/Interface &Style/%s", sc[0]);
-		menubar->add(label, 0, cb_scheme, (void *) sc[1], R | (!strcmp(sc[1], Theme_Scheme()) ? FL_MENU_VALUE : 0));
+		Lang_Menu_Add(menubar, label, 0, cb_scheme, (void *) sc[1], R | (!strcmp(sc[1], Theme_Scheme()) ? FL_MENU_VALUE : 0));
 	}
 
 	item("&Help/&About", NULL, cb_about, 0);
@@ -646,7 +664,8 @@ void Gui_Create_Window(int scale)
 	window_scale = scale;
 	Gui_Set_Icons();	// the Sonic icon of Gens.exe for every window (fltk_about.cpp)
 	int W = SCREEN_W * scale, H = SCREEN_H * scale;
-	main_win = new Gens_Window(W, H + MENU_H, GENS_NAME " - Idle");
+	main_win = new Gens_Window(W, H + MENU_H, "");
+	Gui_Set_Title(GENS_NAME " - Idle");
 	main_win->callback(window_close);
 	menubar = new Fl_Menu_Bar(0, 0, W, MENU_H);
 	menubar->box(FL_FLAT_BOX);
@@ -838,7 +857,7 @@ void Gui_Context_Menu(void)
 {
 	std::vector<Fl_Menu_Item> m;
 	auto add = [&](const char *text, int cmd, int flags = 0) {
-		Fl_Menu_Item it = { text, 0, NULL, (void *) (intptr_t) cmd, flags, 0, 0, 0, 0 };
+		Fl_Menu_Item it = { tr(text), 0, NULL, (void *) (intptr_t) cmd, flags, 0, 0, 0, 0 };
 		m.push_back(it);
 	};
 	auto divider = [&]() { if (!m.empty()) m.back().flags |= FL_MENU_DIVIDER; };
@@ -891,9 +910,25 @@ void Gui_Popup_Menu(void)
 		menubar->picked(m);
 }
 
+static std::string title_raw;	// as the core gave it (" - Idle" in English)
+
 void Gui_Set_Title(const char *title)
 {
 	static char label[1100];
-	strncpy(label, title, sizeof(label) - 1);
+	if (title != title_raw.c_str())
+		title_raw = title;
+	// " - Idle" of the core in the language of the interface
+	const char *idle = " - Idle";
+	size_t n = title_raw.size(), ni = strlen(idle);
+	if (n >= ni && !strcmp(title_raw.c_str() + n - ni, idle))
+		snprintf(label, sizeof(label), "%.*s%s", (int) (n - ni), title_raw.c_str(), tr(idle));
+	else
+		snprintf(label, sizeof(label), "%s", title_raw.c_str());
 	main_win->label(label);
+}
+
+void Gui_Lang_Changed(void)
+{
+	Gui_Set_Title(title_raw.c_str());
+	Gui_Info(tr("The windows opened before change the language after a restart"), 4000, true);
 }

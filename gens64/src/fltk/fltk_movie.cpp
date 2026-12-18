@@ -54,7 +54,7 @@ static bool choose_file(char *name, const char *dir, const char *title, const ch
 	Fl_Native_File_Chooser fc;
 	fc.title(title);
 	fc.type(save ? Fl_Native_File_Chooser::BROWSE_SAVE_FILE : Fl_Native_File_Chooser::BROWSE_FILE);
-	fc.filter(filter);
+	fc.filter(tr_filter(filter).c_str());
 	if (save)
 		fc.options(Fl_Native_File_Chooser::SAVEAS_CONFIRM | Fl_Native_File_Chooser::USE_FILTER_EXT);
 	if (dir && dir[0])
@@ -73,7 +73,7 @@ static void set_text(Fl_Widget *w, const char *text) { w->copy_label(text); w->r
 
 static const char *buttons(int config)
 {
-	return config == 3 ? "3 BUTTONS" : config == 6 ? "6 BUTTONS" : "UNKNOWN";
+	return config == 3 ? tr("3 BUTTONS") : config == 6 ? tr("6 BUTTONS") : tr("UNKNOWN");
 }
 
 // runs a dialog window until it is hidden
@@ -134,20 +134,20 @@ static void play_movie_changed(Fl_Widget *, void *v)
 	set_text(d->vfresh, !SubMovie.Ok ? "0" : SubMovie.Vfreq ? "50" : "60");
 	set_text(d->version, SubMovie.Header);
 	set_text(d->comment, SubMovie.Note);
-	sprintf(text, "%s (now %s)", buttons(SubMovie.PlayerConfig[0]), (Controller_1_Type & 1) ? "6 BUTTONS" : "3 BUTTONS");
+	sprintf(text, tr("%s (now %s)"), buttons(SubMovie.PlayerConfig[0]), (Controller_1_Type & 1) ? tr("6 BUTTONS") : tr("3 BUTTONS"));
 	set_text(d->con1, text);
-	sprintf(text, "%s (now %s)", buttons(SubMovie.PlayerConfig[1]), (Controller_2_Type & 1) ? "6 BUTTONS" : "3 BUTTONS");
+	sprintf(text, tr("%s (now %s)"), buttons(SubMovie.PlayerConfig[1]), (Controller_2_Type & 1) ? tr("6 BUTTONS") : tr("3 BUTTONS"));
 	set_text(d->con2, text);
 	const char *warning = "";
 	if (SubMovie.Ok && ((SubMovie.PlayerConfig[0] != 3 && SubMovie.PlayerConfig[0] != 6)
 		|| (SubMovie.PlayerConfig[1] != 3 && SubMovie.PlayerConfig[1] != 6)))
-		warning = "Warning: Controller settings cannot be loaded from movie.";
+		warning = tr("Warning: Controller settings cannot be loaded from movie.");
 	else if (SubMovie.Ok && (SubMovie.PlayerConfig[0] != (int) ((Controller_1_Type & 1) + 1) * 3
 		|| SubMovie.PlayerConfig[1] != (int) ((Controller_2_Type & 1) + 1) * 3))
-		warning = "Controller settings will be loaded from movie.";
+		warning = tr("Controller settings will be loaded from movie.");
 	set_text(d->con_warning, warning);
-	set_text(d->state_req, SubMovie.StateRequired ? "Savestate required !" : "");
-	set_text(d->players3, SubMovie.TriplePlayerHack ? "3 players movie.  Configure controllers with Teamplay and 3 buttons setting" : "");
+	set_text(d->state_req, SubMovie.StateRequired ? tr("Savestate required !") : "");
+	set_text(d->players3, SubMovie.TriplePlayerHack ? tr("3 players movie.  Configure controllers with Teamplay and 3 buttons setting") : "");
 
 	if (!(SubMovie.Ok && (!SubMovie.UseState || SubMovie.StateOk) && (!SubMovie.StateRequired || SubMovie.StateOk)))
 	{
@@ -187,14 +187,14 @@ static void play_state_changed(Fl_Widget *, void *v)
 		set_text(d->state_frame, text);
 		if (SubMovie.StateFrame > SubMovie.LastFrame)
 		{
-			set_text(d->state_warning, "Warning: The savestate is after the end of the movie");
+			set_text(d->state_warning, tr("Warning: The savestate is after the end of the movie"));
 			SubMovie.StateOk = 0;
 		}
 		else
 			set_text(d->state_warning, "");
 	}
 	else
-		set_text(d->state_warning, "Warning: Invalid save state");
+		set_text(d->state_warning, tr("Warning: Invalid save state"));
 	play_use_state(d, true);
 }
 
@@ -204,7 +204,7 @@ static void play_browse_movie(Fl_Widget *, void *v)
 	char name[1024];
 	strncpy(name, d->movie->value(), 1023);
 	name[1023] = 0;
-	if (choose_file(name, Movie_Dir, "Load Movie", "GENs Movie\t*.gmv\nAll Files\t*", false))
+	if (choose_file(name, Movie_Dir, tr("Load Movie"), "GENs Movie\t*.gmv\nAll Files\t*", false))
 	{
 		d->movie->value(name);
 		play_movie_changed(NULL, d);
@@ -217,7 +217,7 @@ static void play_browse_state(Fl_Widget *, void *v)
 	char name[1024];
 	strncpy(name, d->state->value(), 1023);
 	name[1023] = 0;
-	if (choose_file(name, Movie_Dir, "Load state", "State Files\t*.{gs0,gs1,gs2,gs3,gs4,gs5,gs6,gs7,gs8,gs9,gst}\nAll Files\t*", false))
+	if (choose_file(name, Movie_Dir, tr("Load state"), "State Files\t*.{gs0,gs1,gs2,gs3,gs4,gs5,gs6,gs7,gs8,gs9,gst}\nAll Files\t*", false))
 	{
 		d->state->value(name);
 		play_state_changed(NULL, d);
@@ -237,7 +237,7 @@ static void cb_play_ro(Fl_Widget *w, void *v)
 }
 static void cb_play_sram(Fl_Widget *w, void *) { SubMovie.ClearSRAM = ((Fl_Check_Button *) w)->value() != 0; }
 
-static Fl_Box *field(int x, int y, int w, const char *name, int name_w = 90)
+static Fl_Box *field(int x, int y, int w, const char *name, int name_w = 110)
 {
 	Fl_Box *n = new Fl_Box(x, y, name_w, 20, name);
 	n->align(FL_ALIGN_LEFT | FL_ALIGN_INSIDE);
@@ -251,48 +251,48 @@ static int play_movie_dialog(void)
 {
 	Play_Dialog d;
 	InitMovie(&SubMovie);
-	d.win = new Fl_Double_Window(560, 420, "Play Movie");
-	d.movie = new Fl_Input(70, 10, 380, 24, "Movie:");
+	d.win = new Fl_Double_Window(620, 420, tr("Play Movie"));	// room for the Russian texts
+	d.movie = new Fl_Input(110, 10, 390, 24, tr("Movie:"));
 	d.movie->when(FL_WHEN_CHANGED);
 	d.movie->callback(play_movie_changed, &d);
-	(new Fl_Button(460, 10, 90, 24, "Browse..."))->callback(play_browse_movie, &d);
+	(new Fl_Button(510, 10, 100, 24, tr("Browse...")))->callback(play_browse_movie, &d);
 
-	d.frames = field(10, 44, 260, "Frames:");
-	d.length = field(290, 44, 260, "Length:");
-	d.rerecords = field(10, 66, 260, "Rerecords:");
-	d.vfresh = field(290, 66, 260, "Refresh (Hz):");
-	d.version = field(10, 88, 540, "Version:");
-	d.comment = field(10, 110, 540, "Comment:");
-	d.con1 = field(10, 140, 540, "Controller 1:");
-	d.con2 = field(10, 162, 540, "Controller 2:");
-	d.con_warning = field(10, 184, 540, "", 0);
-	d.state_req = field(10, 206, 540, "", 0);
+	d.frames = field(10, 44, 290, tr("Frames:"));
+	d.length = field(320, 44, 290, tr("Length:"));
+	d.rerecords = field(10, 66, 290, tr("Rerecords:"));
+	d.vfresh = field(320, 66, 290, tr("Refresh (Hz):"));
+	d.version = field(10, 88, 600, tr("Version:"));
+	d.comment = field(10, 110, 600, tr("Comment:"));
+	d.con1 = field(10, 140, 600, tr("Controller 1:"));
+	d.con2 = field(10, 162, 600, tr("Controller 2:"));
+	d.con_warning = field(10, 184, 600, "", 0);
+	d.state_req = field(10, 206, 600, "", 0);
 	d.state_req->labelcolor(FL_RED);
-	d.players3 = field(10, 228, 540, "", 0);
+	d.players3 = field(10, 228, 600, "", 0);
 
-	d.from_start = new Fl_Round_Button(10, 258, 200, 22, "Play from start");
+	d.from_start = new Fl_Round_Button(10, 258, 250, 22, tr("Play from start"));
 	d.from_start->type(FL_RADIO_BUTTON);
 	d.from_start->callback(cb_play_start, &d);
-	d.from_state = new Fl_Round_Button(10, 282, 160, 22, "Play from savestate:");
+	d.from_state = new Fl_Round_Button(10, 282, 190, 22, tr("Play from savestate:"));
 	d.from_state->type(FL_RADIO_BUTTON);
 	d.from_state->callback(cb_play_state, &d);
-	d.state = new Fl_Input(170, 281, 280, 24);
+	d.state = new Fl_Input(200, 281, 300, 24);
 	d.state->when(FL_WHEN_CHANGED);
 	d.state->callback(play_state_changed, &d);
-	(new Fl_Button(460, 281, 90, 24, "Browse..."))->callback(play_browse_state, &d);
-	d.state_frame = field(30, 308, 250, "State frame:");
-	d.state_warning = field(290, 308, 260, "", 0);
+	(new Fl_Button(510, 281, 100, 24, tr("Browse...")))->callback(play_browse_state, &d);
+	d.state_frame = field(30, 308, 280, tr("State frame:"), 140);
+	d.state_warning = field(320, 308, 290, "", 0);
 
-	d.read_only = new Fl_Check_Button(10, 340, 140, 22, "Read-only");
+	d.read_only = new Fl_Check_Button(10, 340, 160, 22, tr("Read-only"));
 	d.read_only->callback(cb_play_ro, &d);
-	d.clear_sram = new Fl_Check_Button(160, 340, 200, 22, "Clear SRAM / BRAM");
+	d.clear_sram = new Fl_Check_Button(180, 340, 250, 22, tr("Clear SRAM / BRAM"));
 	d.clear_sram->callback(cb_play_sram, &d);
 
-	d.play = new Fl_Return_Button(250, 380, 90, 28, "Play");
+	d.play = new Fl_Return_Button(150, 380, 150, 28, tr("Play"));
 	d.play->callback(cb_play_ok, &d);
-	d.resume = new Fl_Button(350, 380, 110, 28, "Resume Record");
+	d.resume = new Fl_Button(310, 380, 190, 28, tr("Resume Record"));
 	d.resume->callback(cb_play_resume, &d);
-	d.cancel = new Fl_Button(470, 380, 80, 28, "Cancel");
+	d.cancel = new Fl_Button(510, 380, 100, 28, tr("Cancel"));
 	d.cancel->callback(cb_play_cancel, &d);
 	d.win->callback(cb_play_cancel, &d);
 	d.win->end();
@@ -322,24 +322,24 @@ static bool sega_cd_checks(bool recording)
 		return true;
 	if (!PCM_Enable)
 	{
-		int a = fl_choice("Your \"PCM Audio\" option is off!\nThis could cause desyncs.\nWould you like to turn it on now?",
-			"Cancel", "Yes", "No");
+		int a = fl_choice(tr("Your \"PCM Audio\" option is off!\nThis could cause desyncs.\nWould you like to turn it on now?"),
+			tr("Cancel"), tr("Yes"), tr("No"));
 		if (a == 0) { MainMovie.Status = 0; return false; }
 		if (a == 1) PCM_Enable = 1;
 	}
 	if (!SegaCD_Accurate)
 	{
-		int a = fl_choice("Your \"Perfect SegaCD CPU Synchro\" option is off!\nThis could cause desyncs.\nWould you like to turn it on now?",
-			"Cancel", "Yes", "No");
+		int a = fl_choice(tr("Your \"Perfect SegaCD CPU Synchro\" option is off!\nThis could cause desyncs.\nWould you like to turn it on now?"),
+			tr("Cancel"), tr("Yes"), tr("No"));
 		if (a == 0) { MainMovie.Status = 0; return false; }
 		if (a == 1) SegaCD_Accurate = 1;
 	}
 	if (SCD.TOC.Last_Track == 1)
 	{
 		int a = fl_choice(recording
-			? "You are missing the audio tracks for this game.\nThis could prevent other people from being able to watch your movie with audio.\nPlease ignore this message if you know this game does not use any CD audio."
-			: "You are missing the audio tracks for this game.\nThis could cause desyncs.\nPlease ignore this message if you know this game does not use any CD audio.",
-			"Cancel", "OK", NULL);
+			? tr("You are missing the audio tracks for this game.\nThis could prevent other people from being able to watch your movie with audio.\nPlease ignore this message if you know this game does not use any CD audio.")
+			: tr("You are missing the audio tracks for this game.\nThis could cause desyncs.\nPlease ignore this message if you know this game does not use any CD audio."),
+			tr("Cancel"), "OK", NULL);
 		if (a == 0) { MainMovie.Status = 0; return false; }
 	}
 	return true;
@@ -349,7 +349,7 @@ static bool sega_cd_checks(bool recording)
 const char *Gui_Play_Movie(const char *filename, bool silent)
 {
 	if (!Game && Gui_Open_Rom(NULL) <= 0)
-		return "no ROM";
+		return tr("no ROM");
 	if (MainMovie.Status == MOVIE_RECORDING && MainMovie.File)
 		WriteMovieHeader(&MainMovie);	// the dialog shows the movie being recorded with its true header
 
@@ -410,7 +410,7 @@ static void record_movie_changed(Fl_Widget *, void *v)
 	name[1023] = 0;
 	if (name[0]) d->record->activate(); else d->record->deactivate();
 	GetMovieInfo(name, &SubMovie);
-	set_text(d->exists, SubMovie.Ok ? "Warning: File already exists" : "");
+	set_text(d->exists, SubMovie.Ok ? tr("Warning: File already exists") : "");
 }
 
 static void record_browse(Fl_Widget *, void *v)
@@ -419,7 +419,7 @@ static void record_browse(Fl_Widget *, void *v)
 	char name[1024];
 	strncpy(name, Rom_Name, 1023);
 	name[1023] = 0;
-	if (choose_file(name, Movie_Dir, "Save Movie", "GENs Movie\t*.gmv\nAll Files\t*", true))
+	if (choose_file(name, Movie_Dir, tr("Save Movie"), "GENs Movie\t*.gmv\nAll Files\t*", true))
 	{
 		d->movie->value(name);
 		record_movie_changed(NULL, d);
@@ -433,25 +433,25 @@ static void cb_record_cancel(Fl_Widget *, void *v) { ((Record_Dialog *) v)->ok =
 static bool record_movie_dialog(void)
 {
 	Record_Dialog d;
-	d.win = new Fl_Double_Window(520, 230, "Record Movie");
-	d.movie = new Fl_Input(70, 10, 340, 24, "Movie:");
+	d.win = new Fl_Double_Window(600, 230, tr("Record Movie"));	// room for the Russian texts
+	d.movie = new Fl_Input(110, 10, 370, 24, tr("Movie:"));
 	d.movie->when(FL_WHEN_CHANGED);
 	d.movie->callback(record_movie_changed, &d);
-	(new Fl_Button(420, 10, 90, 24, "Browse..."))->callback(record_browse, &d);
-	d.exists = field(70, 36, 440, "", 0);
+	(new Fl_Button(490, 10, 100, 24, tr("Browse...")))->callback(record_browse, &d);
+	d.exists = field(110, 36, 480, "", 0);
 	d.exists->labelcolor(FL_RED);
-	d.note = new Fl_Input(70, 60, 440, 24, "Note:");
+	d.note = new Fl_Input(110, 60, 480, 24, tr("Note:"));
 	d.note->maximum_size(40);
 	char text[64];
-	sprintf(text, "%s", (Controller_1_Type & 1) ? "6 BUTTONS" : "3 BUTTONS");
-	set_text(field(10, 92, 300, "Controller 1:"), text);
-	sprintf(text, "%s", (Controller_2_Type & 1) ? "6 BUTTONS" : "3 BUTTONS");
-	set_text(field(10, 114, 300, "Controller 2:"), text);
-	d.players3 = new Fl_Check_Button(10, 140, 200, 22, "3 players movie");
-	d.state_req = new Fl_Check_Button(220, 140, 290, 22, "Start from the current state (savestate)");
-	d.record = new Fl_Return_Button(330, 190, 90, 28, "Record");
+	sprintf(text, "%s", (Controller_1_Type & 1) ? tr("6 BUTTONS") : tr("3 BUTTONS"));
+	set_text(field(10, 92, 400, tr("Controller 1:")), text);
+	sprintf(text, "%s", (Controller_2_Type & 1) ? tr("6 BUTTONS") : tr("3 BUTTONS"));
+	set_text(field(10, 114, 400, tr("Controller 2:")), text);
+	d.players3 = new Fl_Check_Button(10, 140, 220, 22, tr("3 players movie"));
+	d.state_req = new Fl_Check_Button(240, 140, 350, 22, tr("Start from the current state (savestate)"));
+	d.record = new Fl_Return_Button(340, 190, 140, 28, tr("Record"));
 	d.record->callback(cb_record_ok, &d);
-	Fl_Button *cancel = new Fl_Button(430, 190, 80, 28, "Cancel");
+	Fl_Button *cancel = new Fl_Button(490, 190, 100, 28, tr("Cancel"));
 	cancel->callback(cb_record_cancel, &d);
 	d.win->callback(cb_record_cancel, &d);
 	d.win->end();
@@ -513,18 +513,21 @@ static void record_movie(void)
 		if (Genesis_Started && (M68K_Speed_Setting != 100 || Ram_2MB_Setting))
 		{
 			char text[512], line[128];
-			strcpy(text, "The 68000 is set to non-standard values:\n");
+			snprintf(text, sizeof(text), "%s\n", tr("The 68000 is set to non-standard values:"));
 			if (M68K_Speed_Setting != 100)
 			{
-				sprintf(line, "  speed %d%% (%.2f MHz)\n", M68K_Speed_Setting, M68K_MHz(M68K_Speed_Setting));
+				snprintf(line, sizeof(line), tr("speed %d%% (%.2f MHz)"), M68K_Speed_Setting, M68K_MHz(M68K_Speed_Setting));
+				strcat(text, "  ");
 				strcat(text, line);
+				strcat(text, "\n");
 			}
 			if (Ram_2MB_Setting)
-				strcat(text, "  RAM 2 MB\n");
-			strcat(text, "\nThe movie stores them, but other Gens versions and other emulators ignore them: "
-				"there the movie will play with the standard values and desync.\n\n"
-				"Reset to the standard values (100%, 64 KB RAM) before recording?");
-			int a = fl_choice("%s", "Cancel", "Yes, reset", "No, record with them", text);
+				snprintf(text + strlen(text), sizeof(text) - strlen(text), "  %s\n", tr("RAM 2 MB"));
+			snprintf(text + strlen(text), sizeof(text) - strlen(text), "\n%s\n\n%s",
+				tr("The movie stores them, but other Gens versions and other emulators ignore them: "
+				"there the movie will play with the standard values and desync."),
+				tr("Reset to the standard values (100%, 64 KB RAM) before recording?"));
+			int a = fl_choice("%s", tr("Cancel"), tr("Yes, reset"), tr("No, record with them"), text);
 			if (a == 0) { MainMovie.Status = 0; return; }
 			if (a == 1) Gens64_Set_M68K_Settings(100, 0, false);
 		}
@@ -532,9 +535,9 @@ static void record_movie(void)
 		// set) and the movie does not store it
 		if (!Sprite_Over)
 		{
-			int a = fl_choice("The \"Sprite Limit\" option is off!\nIt changes the VDP status that games can read, "
-				"and the movie does not store it: this could cause desyncs.\nWould you like to turn it on now?",
-				"Cancel", "Yes", "No");
+			int a = fl_choice(tr("The \"Sprite Limit\" option is off!\nIt changes the VDP status that games can read, "
+				"and the movie does not store it: this could cause desyncs.\nWould you like to turn it on now?"),
+				tr("Cancel"), tr("Yes"), tr("No"));
 			if (a == 0) { MainMovie.Status = 0; return; }
 			if (a == 1) { Sprite_Over = 1; Gui_Update_Menu(); }
 		}
@@ -543,7 +546,7 @@ static void record_movie(void)
 			reset_counters();
 			char name[1024];
 			snprintf(name, sizeof(name), "%.507s[GMV].gst", Rom_Name);
-			if (!choose_file(name, Movie_Dir, "Save state", "State Files\t*.{gs0,gs1,gs2,gs3,gs4,gs5,gs6,gs7,gs8,gs9,gst}\nAll Files\t*", true))
+			if (!choose_file(name, Movie_Dir, tr("Save state"), "State Files\t*.{gs0,gs1,gs2,gs3,gs4,gs5,gs6,gs7,gs8,gs9,gst}\nAll Files\t*", true))
 			{
 				MainMovie.Status = 0;
 				return;
@@ -555,7 +558,7 @@ static void record_movie(void)
 		if (MainMovie.File)
 			break;
 		char error[1100];
-		snprintf(error, sizeof(error), "Invalid path: %s", MainMovie.FileName);
+		snprintf(error, sizeof(error), tr("Invalid path: %s"), MainMovie.FileName);
 		fl_alert("%s", error);
 		MainMovie.Status = 0;
 	}
@@ -705,7 +708,7 @@ static void change_track(int which)
 	}
 	int t = which == 3 ? TRACK3 : which;	// TRACK1 1, TRACK2 2, TRACK3 4
 	track ^= t;
-	sprintf(text, "Recording player %d %sed", which, (track & t) ? "start" : "end");
+	sprintf(text, (track & t) ? tr("Recording player %d started") : tr("Recording player %d ended"), which);
 	Core_Info(text);
 	if (!MainMovie.TriplePlayerHack)
 		track &= 3;
@@ -741,9 +744,9 @@ static void step_track(bool next)
 	}
 	char text[64];
 	if (track == maxtrack)
-		strcpy(text, "Recording all players.");
+		strcpy(text, tr("Recording all players."));
 	else
-		sprintf(text, "Recording player %d.", track == 4 ? 3 : track);
+		sprintf(text, tr("Recording player %d."), track == 4 ? 3 : track);
 	Core_Info(text);
 }
 

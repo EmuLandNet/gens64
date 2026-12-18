@@ -937,7 +937,7 @@ bool Record_Status(char *text, int size, bool *waiting)
 		return false;
 	*waiting = Rec_Wait_Movie && !(MainMovie.Status == MOVIE_PLAYING || MainMovie.Status == MOVIE_FINISHED);
 	if (*waiting)
-		snprintf(text, size, "REC: waiting for a movie");
+		snprintf(text, size, tr("REC: waiting for a movie"));
 	else
 	{
 		unsigned long long s = rec_frames / (rec_fps > 0 ? rec_fps : 60);
@@ -983,8 +983,8 @@ static void close_part(void)
 					tail = tail.substr(cut + 1);
 			}
 			char m[1400];
-			snprintf(m, sizeof(m), "ffmpeg ended with an error (%d).\n\n%s%sIts messages: %s", code, tail.c_str(),
-				tail.empty() ? "" : "\n\n", ffm.log.c_str());
+			snprintf(m, sizeof(m), "%s\n\n%s%s%s", tr_fmt("ffmpeg ended with an error (%d).", code).c_str(), tail.c_str(),
+				tail.empty() ? "" : "\n\n", tr_fmt("Its messages: %s", ffm.log.c_str()).c_str());
 			rec_error = m;	// in place of "stopped taking the frames"
 			ok = true;
 		}
@@ -994,7 +994,7 @@ static void close_part(void)
 	if (png_wav.is_open())
 		ok = png_wav.close() && ok;
 	if (!ok && rec_error.empty())
-		rec_error = "Could not write the recording (the disk is full?).";
+		rec_error = tr("Could not write the recording (the disk is full?).");
 	rec_part = 0;
 }
 
@@ -1020,7 +1020,7 @@ static bool open_part(int w, int h)
 			wav += ".wav";
 			if (!png_wav.open(wav.c_str(), rec_rate, rec_channels))
 			{
-				snprintf(m, sizeof(m), "Could not create \"%s\".", wav.c_str());
+				snprintf(m, sizeof(m), tr("Could not create \"%s\"."), wav.c_str());
 				rec_error = m;
 				return false;
 			}
@@ -1034,7 +1034,7 @@ static bool open_part(int w, int h)
 		const char *ff = ffmpeg_path();
 		if (!ff)
 		{
-			rec_error = "ffmpeg was not found. Set its path in Tools > AVI > Recording Settings.";
+			rec_error = "ffmpeg was not found. Set its path in Tools > Video > Recording Settings.";
 			return false;
 		}
 		std::vector<std::string> a;
@@ -1073,7 +1073,7 @@ static bool open_part(int w, int h)
 		a.push_back(name);
 		if (!ffm.start(a, name + ".ffmpeg.log"))
 		{
-			snprintf(m, sizeof(m), "Could not start ffmpeg (%s).", ff);
+			snprintf(m, sizeof(m), tr("Could not start ffmpeg (%s)."), ff);
 			rec_error = m;
 			return false;
 		}
@@ -1082,7 +1082,7 @@ static bool open_part(int w, int h)
 	}
 	if (!avi->open(name.c_str(), pipe, w, h, rec_fps, rec_fmt == FMT_ZMBV, rec_rate, rec_sound ? rec_channels : 0))
 	{
-		snprintf(m, sizeof(m), "Could not create \"%s\".", name.c_str());
+		snprintf(m, sizeof(m), tr("Could not create \"%s\"."), name.c_str());
 		rec_error = m;
 		return false;
 	}
@@ -1108,9 +1108,9 @@ static void record_stop(bool quiet)
 	{
 		char m[256];
 		if (rec_frames)
-			snprintf(m, sizeof(m), "Saved: %s (%llu frames)", base_name(rec_name), (unsigned long long) rec_frames);
+			snprintf(m, sizeof(m), tr("Saved: %s (%llu frames)"), base_name(rec_name), (unsigned long long) rec_frames);
 		else
-			snprintf(m, sizeof(m), "Recording stopped: no frames (no movie played)");
+			snprintf(m, sizeof(m), tr("Recording stopped: no frames (no movie played)"));
 		Core_Info(m);
 	}
 	if (!rec_error.empty())
@@ -1194,7 +1194,7 @@ static void record_frame(void)
 	if (!ok)
 	{
 		if (rec_error.empty())
-			rec_error = needs_ffmpeg(rec_fmt) ? "ffmpeg stopped taking the frames." : "Could not write the recording (the disk is full?).";
+			rec_error = needs_ffmpeg(rec_fmt) ? tr("ffmpeg stopped taking the frames.") : tr("Could not write the recording (the disk is full?).");
 		fail();
 	}
 }
@@ -1205,17 +1205,17 @@ static void record_start(void)
 		return;
 	if (needs_ffmpeg(Rec_Format) && !ffmpeg_path())
 	{
-		fl_alert("ffmpeg was not found.\nInstall it, or set the path to its program in Tools > AVI > Recording Settings.");
+		fl_alert(tr("ffmpeg was not found.\nInstall it, or set the path to its program in Tools > Video > Recording Settings."));
 		return;
 	}
 	char name[1024];
 	snprintf(name, sizeof(name), "%s.%s", Rom_Name, fmt_ext[Rec_Format]);
 	Fl_Native_File_Chooser fc;
-	fc.title("Start Recording");
+	fc.title(tr("Start Recording"));
 	fc.type(Fl_Native_File_Chooser::BROWSE_SAVE_FILE);
 	char filter[128];
-	snprintf(filter, sizeof(filter), "%s\t*.%s\nAll Files\t*", fmt_names[Rec_Format], fmt_ext[Rec_Format]);
-	fc.filter(filter);
+	snprintf(filter, sizeof(filter), "%s\t*.%s\nAll Files\t*", tr(fmt_names[Rec_Format]), fmt_ext[Rec_Format]);
+	fc.filter(tr_filter(filter).c_str());
 	fc.options(Fl_Native_File_Chooser::SAVEAS_CONFIRM | Fl_Native_File_Chooser::USE_FILTER_EXT);
 	if (Movie_Dir[0])
 		fc.directory(Movie_Dir);
@@ -1237,7 +1237,7 @@ static void record_start(void)
 	frame_samples = -1;
 	rec_on = true;
 	char m[1200];
-	snprintf(m, sizeof(m), "Recording: %s", base_name(rec_name));
+	snprintf(m, sizeof(m), tr("Recording: %s"), base_name(rec_name));
 	Core_Info(m);
 	Gui_Update_Menu();
 }
@@ -1375,7 +1375,7 @@ void Record_Stop_All(void)
 }
 
 // ---------------------------------------------------------------------------------------------------
-// Tools > AVI > Recording Settings
+// Tools > Video > Recording Settings
 
 static void ffmpeg_status(Fl_Box *status, Fl_Input *path)
 {
@@ -1387,12 +1387,12 @@ static void ffmpeg_status(Fl_Box *status, Fl_Input *path)
 	std::string t;
 	if (f)
 	{
-		t = std::string("Found: ") + f;
+		t = tr_fmt("Found: %s", f);
 		status->labelcolor(FL_FOREGROUND_COLOR);
 	}
 	else
 	{
-		t = Rec_FFmpeg[0] ? "Not found at this path." : "Not found in PATH: set the path to the program below.";
+		t = Rec_FFmpeg[0] ? tr("Not found at this path.") : tr("Not found in PATH: set the path to the program below.");
 		status->labelcolor(FL_RED);
 	}
 	status->copy_label(t.c_str());
@@ -1408,10 +1408,10 @@ static void cb_path_changed(Fl_Widget *, void *) { ffmpeg_status(set_status, set
 static void cb_browse(Fl_Widget *, void *)
 {
 	Fl_Native_File_Chooser fc;
-	fc.title("ffmpeg program");
+	fc.title(tr("ffmpeg program"));
 	fc.type(Fl_Native_File_Chooser::BROWSE_FILE);
 #ifdef _WIN32
-	fc.filter("ffmpeg\tffmpeg.exe\nPrograms\t*.exe\nAll Files\t*");
+	fc.filter(tr_filter("ffmpeg\tffmpeg.exe\nPrograms\t*.exe\nAll Files\t*").c_str());
 #endif
 	if (set_path->value()[0])
 		fc.preset_file(set_path->value());
@@ -1423,44 +1423,44 @@ static void cb_browse(Fl_Widget *, void *)
 
 void Record_Settings(void)
 {
-	Fl_Double_Window win(480, 352, "Recording Settings");
+	Fl_Double_Window win(520, 352, tr("Recording Settings"));	// room for the Russian texts
 	int done = 0, ok = 0;
-	Fl_Choice *format = new Fl_Choice(110, 15, 355, 25, "Format:");
+	Fl_Choice *format = new Fl_Choice(140, 15, 365, 25, tr("Format:"));
 	for (int i = 0; i < FMT_COUNT; i++)
-		format->add(fmt_names[i]);
+		format->add(tr(fmt_names[i]));
 	format->value(Rec_Format);
-	Fl_Check_Button *sound = new Fl_Check_Button(105, 48, 360, 22, "Add sound");
+	Fl_Check_Button *sound = new Fl_Check_Button(135, 48, 370, 22, tr("Add sound"));
 	sound->value(Rec_Sound);
-	Fl_Check_Button *wait = new Fl_Check_Button(105, 72, 360, 22, "Sync with movie (record while a movie plays)");
+	Fl_Check_Button *wait = new Fl_Check_Button(135, 72, 370, 22, tr("Sync with movie (record while a movie plays)"));
 	wait->value(Rec_Wait_Movie);
-	Fl_Check_Button *split = new Fl_Check_Button(105, 96, 360, 22, "New file when the resolution changes");
+	Fl_Check_Button *split = new Fl_Check_Button(135, 96, 370, 22, tr("New file when the resolution changes"));
 	split->value(Rec_Split_Res);
-	split->tooltip("Off: 320 x 224 (PAL: 240), a smaller picture in the middle with black borders.\n"
-		"On: the video at the size of the picture, a new file (_002, _003, ...) when it changes.");
-	Fl_Choice *scale = new Fl_Choice(110, 125, 80, 25, "MP4 scale:");
+	split->tooltip(tr("Off: 320 x 224 (PAL: 240), a smaller picture in the middle with black borders.\n"
+		"On: the video at the size of the picture, a new file (_002, _003, ...) when it changes."));
+	Fl_Choice *scale = new Fl_Choice(140, 125, 80, 25, tr("MP4 scale:"));
 	scale->add("1x|2x|3x|4x");
 	scale->value(Rec_Scale - 1);
-	scale->tooltip("MP4 only: the picture enlarged without smoothing, so that H.264 keeps the pixels sharp");
+	scale->tooltip(tr("MP4 only: the picture enlarged without smoothing, so that H.264 keeps the pixels sharp"));
 
-	Fl_Box *note = new Fl_Box(15, 162, 450, 58,
-		"MP4 and MKV are made by ffmpeg, which must be installed in the system. "
-		"If it is not found, set the path to its program (ffmpeg.exe on Windows).");
+	Fl_Box *note = new Fl_Box(15, 162, 490, 58,
+		tr("MP4 and MKV are made by ffmpeg, which must be installed in the system. "
+		"If it is not found, set the path to its program (ffmpeg.exe on Windows)."));
 	note->align(FL_ALIGN_LEFT | FL_ALIGN_INSIDE | FL_ALIGN_WRAP | FL_ALIGN_TOP);
-	set_status = new Fl_Box(15, 222, 450, 20);
+	set_status = new Fl_Box(15, 222, 490, 20);
 	set_status->align(FL_ALIGN_LEFT | FL_ALIGN_INSIDE);
-	set_path = new Fl_Input(110, 246, 260, 25, "ffmpeg path:");
+	set_path = new Fl_Input(140, 246, 270, 25, tr("ffmpeg path:"));
 	set_path->value(Rec_FFmpeg);
 	set_path->when(FL_WHEN_CHANGED);
 	set_path->callback(cb_path_changed);
-	Fl_Button *browse = new Fl_Button(380, 246, 85, 25, "Browse...");
+	Fl_Button *browse = new Fl_Button(420, 246, 85, 25, tr("Browse..."));
 	browse->callback(cb_browse);
-	Fl_Box *hint = new Fl_Box(110, 272, 355, 18, "Empty: searched in PATH");
+	Fl_Box *hint = new Fl_Box(140, 272, 365, 18, tr("Empty: searched in PATH"));
 	hint->labelsize(11);
 	hint->align(FL_ALIGN_LEFT | FL_ALIGN_INSIDE);
 	ffmpeg_status(set_status, set_path);
 
-	Fl_Return_Button *bok = new Fl_Return_Button(280, 312, 90, 28, "OK");
-	Fl_Button *bcancel = new Fl_Button(375, 312, 90, 28, "Cancel");
+	Fl_Return_Button *bok = new Fl_Return_Button(320, 312, 90, 28, "OK");
+	Fl_Button *bcancel = new Fl_Button(415, 312, 90, 28, tr("Cancel"));
 	struct Ctx { int *done, *ok; } ctx = { &done, &ok };
 	bok->callback([](Fl_Widget *, void *v) { Ctx *c = (Ctx *) v; *c->ok = 1; *c->done = 1; }, &ctx);
 	bcancel->callback([](Fl_Widget *, void *v) { *((Ctx *) v)->done = 1; }, &ctx);

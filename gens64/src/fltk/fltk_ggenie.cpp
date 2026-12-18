@@ -109,9 +109,9 @@ void Gui_Game_Genie(void)
 {
 	Sound_Out_Clear();
 	GG_Dialog d;
-	const int W = 450, H = 330;
-	d.win = new Fl_Double_Window(W, H, "Game Genie / Patch");
-	Fl_Group *info = new Fl_Group(10, 24, W - 20, 76, "INFORMATIONS");
+	const int W = 500, H = 330;	// room for the Russian texts
+	d.win = new Fl_Double_Window(W, H, tr("Game Genie / Patch"));
+	Fl_Group *info = new Fl_Group(10, 24, W - 20, 76, tr("INFORMATIONS"));
 	info->box(FL_ENGRAVED_FRAME);
 	info->align(FL_ALIGN_TOP_LEFT);
 	static const char *lines[4] = { "Both Game Genie code and Patch code are supported.",
@@ -119,29 +119,29 @@ void Gui_Game_Genie(void)
 		"Syntax for Patch code :  XXXXXX:YYYY    (address:data)" };
 	for (int i = 0; i < 4; i++)
 	{
-		Fl_Box *b = new Fl_Box(20, 30 + i * 16, W - 40, 16, lines[i]);
+		Fl_Box *b = new Fl_Box(20, 30 + i * 16, W - 40, 16, tr(lines[i]));
 		b->align(FL_ALIGN_LEFT | FL_ALIGN_INSIDE);
 		b->labelsize(13);
 	}
 	info->end();
-	Fl_Box *lc = new Fl_Box(10, 110, 50, 24, "CODE");
+	Fl_Box *lc = new Fl_Box(10, 110, 80, 24, tr("CODE"));
 	lc->align(FL_ALIGN_LEFT | FL_ALIGN_INSIDE);
-	d.code = new Fl_Input(62, 110, W - 162, 24);
+	d.code = new Fl_Input(92, 110, W - 214, 24);
 	d.code->maximum_size(13);
-	Fl_Box *ln = new Fl_Box(10, 140, 50, 24, "NAME");
+	Fl_Box *ln = new Fl_Box(10, 140, 80, 24, tr("NAME"));
 	ln->align(FL_ALIGN_LEFT | FL_ALIGN_INSIDE);
-	d.name = new Fl_Input(62, 140, W - 162, 24);
+	d.name = new Fl_Input(92, 140, W - 214, 24);
 	d.name->maximum_size(239);
-	Fl_Button *add = new Fl_Button(W - 92, 110, 82, 54, "Add &code");
-	d.list = new Code_List(10, 172, W - 112, H - 182);
+	Fl_Button *add = new Fl_Button(W - 112, 110, 102, 54, tr("Add &code"));
+	d.list = new Code_List(10, 172, W - 132, H - 182);
 	static int widths[] = { 120, 0 };
 	d.list->column_widths(widths);
 	d.list->textfont(FL_COURIER);
-	d.list->tooltip("Click: activate / deactivate; right click: remove");
-	Fl_Button *rem = new Fl_Button(W - 92, 172, 82, 40, "&Remove\nselected codes");
-	Fl_Button *deact = new Fl_Button(W - 92, 216, 82, 40, "&De-activate\nall codes");
-	Fl_Button *cancel = new Fl_Button(W - 92, H - 64, 82, 26, "&Cancel");
-	Fl_Return_Button *ok = new Fl_Return_Button(W - 92, H - 34, 82, 26, "&OK");
+	d.list->tooltip(tr("Click: activate / deactivate; right click: remove"));
+	Fl_Button *rem = new Fl_Button(W - 112, 172, 102, 40, tr("&Remove\nselected codes"));
+	Fl_Button *deact = new Fl_Button(W - 112, 216, 102, 40, tr("&De-activate\nall codes"));
+	Fl_Button *cancel = new Fl_Button(W - 112, H - 64, 102, 26, tr("&Cancel"));
+	Fl_Return_Button *ok = new Fl_Return_Button(W - 112, H - 34, 102, 26, "&OK");
 	for (Fl_Button *b : { rem, deact })
 		b->labelsize(12);
 	add->callback(cb_add, &d);
@@ -150,7 +150,7 @@ void Gui_Game_Genie(void)
 	ok->callback(cb_ok, &d);
 	cancel->callback([](Fl_Widget *w, void *) { w->window()->hide(); });
 	// the right column moves with the right edge, the list grows
-	Fl_Box *rs = new Fl_Box(62, 260, W - 174, H - 330 + 4);
+	Fl_Box *rs = new Fl_Box(92, 260, W - 224, H - 330 + 4);
 	rs->hide();
 	d.win->resizable(rs);
 	d.win->size_range(W, H);

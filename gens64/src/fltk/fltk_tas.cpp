@@ -78,7 +78,7 @@ static bool prompt_number(const char *title, const char *line1, const char *line
 	t2.align(FL_ALIGN_LEFT | FL_ALIGN_INSIDE);
 	Fl_Int_Input in(10, 56, 360, 26);
 	Fl_Return_Button ok(200, 94, 80, 26, "OK");
-	Fl_Button cancel(290, 94, 80, 26, "Cancel");
+	Fl_Button cancel(290, 94, 80, 26, tr("Cancel"));
 	w.end();
 	w.set_modal();
 	int result = 0;
@@ -112,11 +112,11 @@ static void seek_frame(void)
 		return;
 	}
 	unsigned int f;
-	if (!prompt_number("Seek to Frame", "Enter the frame you wish to seek to.", "", f))
+	if (!prompt_number(tr("Seek to Frame"), tr("Enter the frame you wish to seek to."), "", f))
 		return;
 	SeekFrame = f;
 	char s[64];
-	snprintf(s, sizeof(s), "Seeking to frame %u", SeekFrame);
+	snprintf(s, sizeof(s), tr("Seeking to frame %u"), SeekFrame);
 	Gui_Info(s, 4000, true);
 	MustUpdateMenu = 1;
 }
@@ -168,7 +168,7 @@ static void do_movie_splice(void)
 	FILE *t = fopen(splice_temp.c_str(), "r+b");
 	if (!t)
 	{
-		fl_alert("Error opening temporary file");
+		fl_alert(tr("Error opening temporary file"));
 		return;
 	}
 	fseek(t, 0, SEEK_END);
@@ -199,15 +199,15 @@ static void do_movie_splice(void)
 static void start_splice(void)
 {
 	unsigned int f;
-	if (!prompt_number("Input Splice", "Enter the frame you wish to rerecord to.",
-		"When finished, use Tools->Movie->Input Splice.", f))
+	if (!prompt_number(tr("Input Splice"), tr("Enter the frame you wish to rerecord to."),
+		tr("When finished, use Tools->Movie->Input Splice."), f))
 		return;
 	char name[1100];
 	snprintf(name, sizeof(name), "%sGMtmp%u_%u", Gens_Path, (unsigned) getpid(), (unsigned) time(NULL));
 	FILE *t = fopen(name, "w+b");
 	if (!t)
 	{
-		fl_alert("Error creating temporary file!\nOperation canceled");
+		fl_alert(tr("Error creating temporary file!\nOperation canceled"));
 		return;
 	}
 	splice_temp = name;
@@ -239,7 +239,7 @@ static void start_splice(void)
 		strcpy(MainMovie.FileName, keep);
 	}
 	char s[64];
-	snprintf(s, sizeof(s), "Rerecording to frame #%u", SpliceFrame);	// gens64: was the name of the movie
+	snprintf(s, sizeof(s), tr("Rerecording to frame #%u"), SpliceFrame);	// gens64: was the name of the movie
 	Gui_Info(s, 4000, true);
 	strncpy(SpliceMovie, MainMovie.FileName, sizeof(SpliceMovie) - 1);
 	SpliceMovie[sizeof(SpliceMovie) - 1] = 0;
@@ -290,7 +290,7 @@ static bool frame_search_allowed(void)
 static void frame_search_info(void)
 {
 	char s[32];
-	snprintf(s, sizeof(s), "%d frame search", frameSearchFrames);
+	snprintf(s, sizeof(s), tr("%d frame search"), frameSearchFrames);
 	Gui_Info(s, 4000, true);
 }
 
@@ -505,16 +505,16 @@ void Tas_Startup(void)
 	if (!SpliceFrame)
 		return;
 	char q[1400];
-	snprintf(q, sizeof(q), "Incomplete splice session detected for %s.\nDo you wish to continue this session?\n"
-		"(Warning: If you do not restore the session, it will be permanently discarded.)", SpliceMovie);
-	if (fl_choice("%s", "No", "Yes", NULL, q) == 1)
+	snprintf(q, sizeof(q), tr("Incomplete splice session detected for %s.\nDo you wish to continue this session?\n"
+		"(Warning: If you do not restore the session, it will be permanently discarded.)"), SpliceMovie);
+	if (fl_choice("%s", tr("No"), tr("Yes"), NULL, q) == 1)
 	{
 		char s[1100];
-		snprintf(s, sizeof(s), "%s splice session restored", SpliceMovie);
+		snprintf(s, sizeof(s), tr("%s splice session restored"), SpliceMovie);
 		Gui_Info(s, 4000, true);
 		return;
 	}
-	if (fl_choice("Restore gmv from backup?", "No", "Yes", NULL) == 1)
+	if (fl_choice(tr("Restore gmv from backup?"), tr("No"), tr("Yes"), NULL) == 1)
 	{
 		char backup[1100];
 		strcpy(backup, SpliceMovie);
@@ -524,7 +524,7 @@ void Tas_Startup(void)
 		strcat(backup, "spl.gmv");
 		MainMovie.File = fopen(backup, "rb");
 		if (!MainMovie.File)
-			fl_alert("Error opening movie backup.");
+			fl_alert(tr("Error opening movie backup."));
 		else
 		{
 			// gens64: the length of the backup (Gens.exe copied LastFrame = 0 frames: the header only)

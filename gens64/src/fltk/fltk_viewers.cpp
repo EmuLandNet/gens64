@@ -47,7 +47,7 @@ static std::string save_name(const char *title, const char *preset)
 	fc.title(title);
 	fc.type(Fl_Native_File_Chooser::BROWSE_SAVE_FILE);
 	fc.options(Fl_Native_File_Chooser::SAVEAS_CONFIRM);
-	fc.filter("All files\t*");
+	fc.filter(tr_filter("All files\t*").c_str());
 	fc.preset_file(preset);
 	if (fc.show() != 0)
 		return "";
@@ -59,7 +59,7 @@ static std::string open_name(const char *title)
 	Fl_Native_File_Chooser fc;
 	fc.title(title);
 	fc.type(Fl_Native_File_Chooser::BROWSE_FILE);
-	fc.filter("All files\t*");
+	fc.filter(tr_filter("All files\t*").c_str());
 	if (fc.show() != 0)
 		return "";
 	return fc.filename();
@@ -249,7 +249,7 @@ static void hex_caption(void)
 	char s[100];
 	const char *area = hv->in_text ? "CHARS" : "RAM M68K";
 	if (hv->sel_total == 0)
-		snprintf(s, sizeof(s), "RAM Dump: %s", area);
+		snprintf(s, sizeof(s), tr("RAM Dump: %s"), area);
 	else if (hv->sel_total == 1)
 		snprintf(s, sizeof(s), "%s: $%06X", area, 0xFF0000 + hv->sel_first);
 	else
@@ -280,7 +280,7 @@ static void hex_copy(bool chars)
 
 static void hex_goto(void)
 {
-	const char *t = fl_input("Type address to go to.\nFormat: FF****", "");
+	const char *t = fl_input(tr("Type address to go to.\nFormat: FF****"), "");
 	if (!t || !*t)
 		return;
 	unsigned int a = 0;
@@ -292,13 +292,13 @@ static void hex_goto(void)
 
 static void hex_dump(void)
 {
-	std::string name = save_name("Save Full Dump As...", "dump.bin");
+	std::string name = save_name(tr("Save Full Dump As..."), "dump.bin");
 	if (name.empty())
 		return;
 	FILE *f = fopen(name.c_str(), "wb");
 	if (!f)
 	{
-		fl_alert("Cannot write %s", name.c_str());
+		fl_alert(tr("Cannot write %s"), name.c_str());
 		return;
 	}
 	for (int i = 0; i < RAM_SIZE; i++)
@@ -411,14 +411,14 @@ void Gui_Ram_Dump(void)
 		int sb = Fl::scrollbar_size();
 		Hex_View probe(0, 0, 1, 1);
 		int W = probe.width_needed(true) + sb, H = 26 + 16 * 17 + 4;
-		hw = new Hex_Window(W, H, "RAM Dump");
+		hw = new Hex_Window(W, H, tr("RAM Dump"));
 		hw_menu = new Fl_Menu_Bar(0, 0, W, 26);
-		hw_menu->add("&Edit/Copy &Numbers", 0, hex_menu, (void *) HEX_COPY_NUMS);
-		hw_menu->add("&Edit/Copy &Characters", 0, hex_menu, (void *) HEX_COPY_CHARS);
-		hw_menu->add("&Edit/RAM &Dump...", 0, hex_menu, (void *) HEX_DUMP);
-		hw_menu->add("&View/&Go To...", FL_CTRL + 'g', hex_menu, (void *) HEX_GOTO);
-		hw_menu->add("&View/Show &Lines", 0, hex_menu, (void *) HEX_LINES, FL_MENU_TOGGLE | FL_MENU_VALUE);
-		hw_menu->add("&View/Show &Text Area", 0, hex_menu, (void *) HEX_TEXT, FL_MENU_TOGGLE | FL_MENU_VALUE);
+		Lang_Menu_Add(hw_menu, "&Edit/Copy &Numbers", 0, hex_menu, (void *) HEX_COPY_NUMS);
+		Lang_Menu_Add(hw_menu, "&Edit/Copy &Characters", 0, hex_menu, (void *) HEX_COPY_CHARS);
+		Lang_Menu_Add(hw_menu, "&Edit/RAM &Dump...", 0, hex_menu, (void *) HEX_DUMP);
+		Lang_Menu_Add(hw_menu, "&View/&Go To...", FL_CTRL + 'g', hex_menu, (void *) HEX_GOTO);
+		Lang_Menu_Add(hw_menu, "&View/Show &Lines", 0, hex_menu, (void *) HEX_LINES, FL_MENU_TOGGLE | FL_MENU_VALUE);
+		Lang_Menu_Add(hw_menu, "&View/Show &Text Area", 0, hex_menu, (void *) HEX_TEXT, FL_MENU_TOGGLE | FL_MENU_VALUE);
 		hv = new Hex_View(0, 26, W - sb, H - 26);
 		hv->bar = new Fl_Scrollbar(W - sb, 26, sb, H - 26);
 		hv->bar->type(FL_VERTICAL);
@@ -580,7 +580,7 @@ static void vram_button(Fl_Widget *, void *v)
 	case V_DUMP_VRAM:
 	{
 		bool pal = (int) (intptr_t) v == V_DUMP_PAL;
-		std::string name = save_name(pal ? "Save Dump Pal As..." : "Save Dump VRAM As...", pal ? "pal.bin" : "vram.bin");
+		std::string name = save_name(pal ? tr("Save Dump Pal As...") : tr("Save Dump VRAM As..."), pal ? "pal.bin" : "vram.bin");
 		if (name.empty())
 			return;
 		FILE *f = fopen(name.c_str(), "wb");
@@ -618,7 +618,7 @@ static void vram_button(Fl_Widget *, void *v)
 	}
 	case V_YYCHR:	// 256 RGB colours, the 64 of CRAM first
 	{
-		std::string name = save_name("Save YY-CHR Pal As...", "pal.pal");
+		std::string name = save_name(tr("Save YY-CHR Pal As..."), "pal.pal");
 		if (name.empty())
 			return;
 		FILE *f = fopen(name.c_str(), "wb");
@@ -679,18 +679,18 @@ void Gui_Vdp_Ram(void)
 		vw_bar->linesize(1);
 		vw_bar->callback([](Fl_Widget *b, void *) { vv->scroll = ((Fl_Scrollbar *) b)->value(); vv->redraw(); });
 		int bx = 285, bw = 108;
-		Fl_Group *gp = new Fl_Group(bx - 4, 18, bw + 8, 7 * 26 + 8, "Palette");
+		Fl_Group *gp = new Fl_Group(bx - 4, 18, bw + 8, 7 * 26 + 8, tr("Palette"));
 		gp->box(FL_ENGRAVED_BOX);
 		gp->align(FL_ALIGN_TOP_LEFT);
 		static const char *pal_labels[] = { "Dump Pal", "Load Pal", "YY-CHR Pal", "Copy Pal", "Copy RGB32", "Copy BGR32", "Copy Asm68k" };
 		for (int i = 0; i < 7; i++)
-			(new Fl_Button(bx, 22 + i * 26, bw, 24, pal_labels[i]))->callback(vram_button, (void *) (intptr_t) i);
+			(new Fl_Button(bx, 22 + i * 26, bw, 24, tr(pal_labels[i])))->callback(vram_button, (void *) (intptr_t) i);
 		gp->end();
 		Fl_Group *gv = new Fl_Group(bx - 4, 18 + 7 * 26 + 8 + 20, bw + 8, 2 * 26 + 8, "VRAM");
 		gv->box(FL_ENGRAVED_BOX);
 		gv->align(FL_ALIGN_TOP_LEFT);
-		(new Fl_Button(bx, gv->y() + 4, bw, 24, "Dump VRAM"))->callback(vram_button, (void *) V_DUMP_VRAM);
-		(new Fl_Button(bx, gv->y() + 30, bw, 24, "Load VRAM"))->callback(vram_button, (void *) V_LOAD_VRAM);
+		(new Fl_Button(bx, gv->y() + 4, bw, 24, tr("Dump VRAM")))->callback(vram_button, (void *) V_DUMP_VRAM);
+		(new Fl_Button(bx, gv->y() + 30, bw, 24, tr("Load VRAM")))->callback(vram_button, (void *) V_LOAD_VRAM);
 		gv->end();
 		vw_zoom = new Zoom_Box(bx + 22, H - 64 - 50, 64, 64);
 		vw_info = new Fl_Box(bx - 4, H - 46, bw + 8, 36);
@@ -804,7 +804,7 @@ static void sprite_dump(Fl_Widget *, void *)
 	int sel = sw_list->value() - 1;
 	if (sel < 0)
 		return;
-	std::string name = save_name("Dump sprite", (std::string(Rom_Name) + "_Spr.bmp").c_str());
+	std::string name = save_name(tr("Dump sprite"), (std::string(Rom_Name) + "_Spr.bmp").c_str());
 	if (name.empty())
 		return;
 	unsigned short *d = sprite_table() + sel * 4;
@@ -828,7 +828,7 @@ static void sprite_dump(Fl_Widget *, void *)
 	FILE *f = fopen(name.c_str(), "wb");
 	if (!f)
 	{
-		fl_alert("Cannot write %s", name.c_str());
+		fl_alert(tr("Cannot write %s"), name.c_str());
 		return;
 	}
 	auto w16 = [&](unsigned v) { fputc(v & 0xFF, f); fputc((v >> 8) & 0xFF, f); };
@@ -851,7 +851,7 @@ void Gui_Vdp_Sprites(void)
 	if (!sw)
 	{
 		const int W = 420, H = 470;
-		sw = new Fl_Double_Window(W, H, "VDP Sprites");
+		sw = new Fl_Double_Window(W, H, tr("VDP Sprites"));
 		Fl_Box *head = new Fl_Box(10, 6, W - 20, 18, "Num  Ypos  Xpos  Size   Link Pal Tile  Flags*");
 		head->align(FL_ALIGN_LEFT | FL_ALIGN_INSIDE);
 		head->labelfont(FL_COURIER);
@@ -865,7 +865,7 @@ void Gui_Vdp_Sprites(void)
 		note->labelsize(12);
 		sw_prev1 = new Sprite_Box(10, 334, 68, 68, 2);
 		sw_prev2 = new Sprite_Box(90, 334, 132, 132, 4);
-		(new Fl_Button(W - 100, 360, 90, 26, "Dump"))->callback(sprite_dump);
+		(new Fl_Button(W - 120, 360, 110, 26, tr("Dump")))->callback(sprite_dump);
 		sw->end();
 		Gui_Place_Tool_Window(sw);
 	}

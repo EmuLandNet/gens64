@@ -96,18 +96,17 @@ static bool load_library(void)
 				"librashader.so";
 #endif
 			if (lib.instance_loaded)
-				lib_why = std::string(name) + " is of another ABI (not " + std::to_string(LIBRASHADER_CURRENT_ABI) +
-					"): take librashader 0.12.x";
+				lib_why = tr_fmt("%s is of another ABI (not %d): take librashader 0.12.x", name, (int) LIBRASHADER_CURRENT_ABI);
 			else
 			{
-				lib_why = std::string("no ") + name + " beside the program";
+				lib_why = tr_fmt("no %s beside the program", name);
 #ifdef _WIN32
 				// there, but not loaded: what it needs is missing (the GitHub release of librashader links
 				// D3DX9_43.dll, d3dcompiler_47.dll and the Visual C++ runtime at load time)
 				std::string f = program_dir() + name;
 				if (GetFileAttributesA(f.c_str()) != INVALID_FILE_ATTRIBUTES)
-					lib_why = "librashader.dll could not be loaded: it needs the Visual C++ 2015-2022 Redistributable "
-						"(x64), D3DX9_43.dll (DirectX End-User Runtime, June 2010) and d3dcompiler_47.dll";
+					lib_why = tr("librashader.dll could not be loaded: it needs the Visual C++ 2015-2022 Redistributable "
+						"(x64), D3DX9_43.dll (DirectX End-User Runtime, June 2010) and d3dcompiler_47.dll");
 #endif
 			}
 			fprintf(stderr, "gens-fltk: %s: no shaders\n", lib_why.c_str());
@@ -120,7 +119,7 @@ bool Shaders_Available(void) { return load_library(); }
 
 static std::string error_text(libra_error_t err)
 {
-	std::string s = "unknown error";
+	std::string s = tr("unknown error");
 	if (!err)
 		return "";
 	char *msg = NULL;
@@ -278,7 +277,7 @@ static bool read_preset(const std::string &path, Preset &p, std::string &err, in
 	std::ifstream f(path.c_str());
 	if (!f)
 	{
-		err = "cannot open " + path;
+		err = tr_fmt("cannot open %s", path.c_str());
 		return false;
 	}
 	std::vector<std::pair<std::string, std::string>> keys;
@@ -392,7 +391,7 @@ static std::string renumbered_copy(const std::string &shader, int offset, int pa
 	std::ifstream f(shader.c_str(), std::ios::binary);
 	if (!f)
 	{
-		err = "cannot open " + shader;
+		err = tr_fmt("cannot open %s", shader.c_str());
 		return "";
 	}
 	std::stringstream ss;
@@ -662,7 +661,7 @@ void Gui_Shader_Step(int dir)
 	std::vector<std::string> lib_list = library();
 	if (lib_list.empty())
 	{
-		Gui_Info(("No shader presets in " + Shader_Folder()).c_str(), 2000, false);
+		Gui_Info(tr_fmt("No shader presets in %s", Shader_Folder().c_str()).c_str(), 2000, false);
 		return;
 	}
 	int cur = -1;
@@ -686,7 +685,7 @@ void Gui_Shader_Step(int dir)
 		chain.push_back({ Shader_Folder() + lib_list[next], true });
 	Shaders_Changed();
 	dialog_update();
-	Gui_Info(next >= 0 ? ("Shader: " + lib_list[next]).c_str() : "Shader: none", 1500, false);
+	Gui_Info(next >= 0 ? tr_fmt("Shader: %s", lib_list[next].c_str()).c_str() : tr("Shader: none"), 1500, false);
 	Gui_Update_Menu();
 }
 
@@ -828,15 +827,15 @@ static void dialog_update(void)
 	fill_list();
 	std::string status;
 	if (!load_library())
-		status = "No shaders: " + lib_why + ".";
+		status = tr_fmt("No shaders: %s.", lib_why.c_str());
 	else if (!chain_error.empty())
-		status = "Error: " + chain_error;
+		status = tr_fmt("Error: %s", chain_error.c_str());
 	else if (!any_on())
-		status = "No shaders on.";
+		status = tr("No shaders on.");
 	else if (chain_dirty)
 		status = "...";
 	else
-		status = std::to_string(chain_passes) + " passes, " + std::to_string(params.size()) + " parameters";
+		status = tr_fmt("%d passes, %d parameters", (int) chain_passes, (int) params.size());
 	dlg_status->copy_label(status.c_str());
 	if (!chain_dirty || !any_on())
 		fill_params();
@@ -863,9 +862,9 @@ static void cb_list(Fl_Widget *, void *)
 static void cb_add(Fl_Widget *, void *)
 {
 	Fl_Native_File_Chooser fc;
-	fc.title("Add a shader preset");
+	fc.title(tr("Add a shader preset"));
 	fc.type(Fl_Native_File_Chooser::BROWSE_MULTI_FILE);
-	fc.filter("Shader presets\t*.{slangp,slang}\nAll files\t*");
+	fc.filter(tr_filter("Shader presets\t*.{slangp,slang}\nAll files\t*").c_str());
 	fc.directory(Shader_Folder().c_str());
 	if (fc.show() != 0)
 		return;
@@ -934,33 +933,33 @@ void Gui_Shaders(void)
 	if (!dlg)
 	{
 		const int W = 640, H = 460;
-		dlg = new Fl_Double_Window(W, H, "Shaders");
-		Fl_Box *t1 = new Fl_Box(10, 8, 300, 20, "Chain (first to last):");
+		dlg = new Fl_Double_Window(W, H, tr("Shaders"));
+		Fl_Box *t1 = new Fl_Box(10, 8, 300, 20, tr("Chain (first to last):"));
 		t1->align(FL_ALIGN_LEFT | FL_ALIGN_INSIDE);
 		dlg_list = new Fl_Check_Browser(10, 30, 300, 300);
 		dlg_list->when(FL_WHEN_CHANGED);
 		dlg_list->callback(cb_list);
 		int bx = 10, by = 336;
-		(new Fl_Button(bx, by, 70, 26, "Add..."))->callback(cb_add);
-		(new Fl_Button(bx + 76, by, 70, 26, "Remove"))->callback(cb_remove);
+		(new Fl_Button(bx, by, 70, 26, tr("Add...")))->callback(cb_add);
+		(new Fl_Button(bx + 76, by, 70, 26, tr("Remove")))->callback(cb_remove);
 		(new Fl_Button(bx + 152, by, 34, 26, "@8->"))->callback(cb_move, (void *) (intptr_t) -1);
 		(new Fl_Button(bx + 190, by, 34, 26, "@2->"))->callback(cb_move, (void *) (intptr_t) 1);
-		(new Fl_Button(bx + 230, by, 70, 26, "Clear"))->callback(cb_clear);
-		Fl_Box *t2 = new Fl_Box(320, 8, 300, 20, "Parameters:");
+		(new Fl_Button(bx + 230, by, 70, 26, tr("Clear")))->callback(cb_clear);
+		Fl_Box *t2 = new Fl_Box(320, 8, 300, 20, tr("Parameters:"));
 		t2->align(FL_ALIGN_LEFT | FL_ALIGN_INSIDE);
 		dlg_params = new Fl_Scroll(320, 30, 310, 300);
 		dlg_params->box(FL_DOWN_BOX);
 		dlg_params->type(Fl_Scroll::VERTICAL);
 		dlg_params->end();
-		(new Fl_Button(320, by, 130, 26, "Default values"))->callback(cb_reset_params);
+		(new Fl_Button(320, by, 130, 26, tr("Default values")))->callback(cb_reset_params);
 		dlg_status = new Fl_Box(10, 372, W - 20, 44);
 		dlg_status->align(FL_ALIGN_LEFT | FL_ALIGN_INSIDE | FL_ALIGN_WRAP | FL_ALIGN_TOP);
 		dlg_status->labelsize(12);
 		Fl_Box *hint = new Fl_Box(10, 420, W - 120, 30);
-		hint->copy_label(("Presets: " + Shader_Folder()).c_str());
+		hint->copy_label(tr_fmt("Presets: %s", Shader_Folder().c_str()).c_str());
 		hint->align(FL_ALIGN_LEFT | FL_ALIGN_INSIDE | FL_ALIGN_CLIP);
 		hint->labelsize(11);
-		(new Fl_Button(W - 100, 424, 90, 26, "Close"))->callback(cb_close);
+		(new Fl_Button(W - 100, 424, 90, 26, tr("Close")))->callback(cb_close);
 		dlg->callback(cb_close);
 		dlg->end();
 		dlg->resizable(NULL);

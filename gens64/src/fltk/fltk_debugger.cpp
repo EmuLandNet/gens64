@@ -217,7 +217,7 @@ public:
 		if (!break_access(last_pc, start, stop, write ? 4 : 2))
 			return;
 		char s[48];
-		snprintf(s, sizeof(s), "%s: %0*X-%0*X", write ? "Write" : "Read", addr_digits, start, addr_digits, stop);
+		snprintf(s, sizeof(s), "%s: %0*X-%0*X", write ? tr("Write") : tr("Read"), addr_digits, start, addr_digits, stop);
 		set_why(s);
 		breakpoint(last_pc);
 	}
@@ -330,7 +330,7 @@ static const char *m68k_disasm(dbg_u32 pc)
 class M68k_Debugger : public Debugger
 {
 public:
-	M68k_Debugger() : Debugger("M68k Debug", 0xFFFFFF, 6) {}
+	M68k_Debugger() : Debugger(tr("M68k Debug"), 0xFFFFFF, 6) {}
 
 	int disasm_len(dbg_u32 pc) override
 	{
@@ -412,7 +412,7 @@ static void z80_hook_write(unsigned int adr, unsigned int size);
 class Z80_Debugger : public Debugger
 {
 public:
-	Z80_Debugger() : Debugger("z80 Debug", 0xFFFF, 4) {}
+	Z80_Debugger() : Debugger(tr("z80 Debug"), 0xFFFF, 4) {}
 
 	int disasm_len(dbg_u32 pc) override
 	{
@@ -633,15 +633,15 @@ void Debugger::fill_breaks()
 // the Edit Breakpoint dialog (IDD_EDIT_BREAK): "start-end" in hexadecimal, Enable, PC, Read, Write, Forbid
 static bool edit_break(Fl_Window *parent, Break_Range &b)
 {
-	Fl_Double_Window dlg(320, 76, "Edit Breakpoint");
+	Fl_Double_Window dlg(320, 76, tr("Edit Breakpoint"));
 	Fl_Input range(10, 10, 130, 24);
-	Fl_Check_Button forbid(148, 10, 70, 24, "Forbid");
-	Fl_Check_Button enable(10, 42, 66, 24, "Enable");
+	Fl_Check_Button forbid(148, 10, 70, 24, tr("Forbid"));
+	Fl_Check_Button enable(10, 42, 66, 24, tr("Enable"));
 	Fl_Check_Button pc(76, 42, 44, 24, "PC");
-	Fl_Check_Button rd(120, 42, 56, 24, "Read");
-	Fl_Check_Button wr(176, 42, 60, 24, "Write");
+	Fl_Check_Button rd(120, 42, 56, 24, tr("Read"));
+	Fl_Check_Button wr(176, 42, 60, 24, tr("Write"));
 	Fl_Return_Button ok(248, 10, 64, 24, "OK");
-	Fl_Button cancel(248, 42, 64, 24, "Cancel");
+	Fl_Button cancel(248, 42, 64, 24, tr("Cancel"));
 	dlg.end();
 	dlg.set_modal();
 	char s[32];
@@ -681,7 +681,7 @@ static std::string map_name(const char *title, bool save)
 	fc.type(save ? Fl_Native_File_Chooser::BROWSE_SAVE_FILE : Fl_Native_File_Chooser::BROWSE_FILE);
 	if (save)
 		fc.options(Fl_Native_File_Chooser::SAVEAS_CONFIRM);
-	fc.filter("All files\t*");
+	fc.filter(tr_filter("All files\t*").c_str());
 	std::string preset = std::string(Rom_Name) + ".map";
 	fc.preset_file(preset.c_str());
 	if (fc.show() != 0)
@@ -691,7 +691,7 @@ static std::string map_name(const char *title, bool save)
 
 void Debugger::build()
 {
-	const int RX = VIEW_W + 30, RW = 230, H = ROWS * ROW_H + 10;
+	const int RX = VIEW_W + 30, RW = 270, H = ROWS * ROW_H + 10;	// RW: room for the Russian texts
 	win = new Debug_Window(RX + RW + 6, H, title);
 	win->d = this;
 	view = new Disasm_View(5, 5, VIEW_W, ROWS * ROW_H);
@@ -719,7 +719,7 @@ void Debugger::build()
 	}, this);
 
 	int y = 5;
-	Fl_Box *bl = new Fl_Box(RX, y, RW, 18, "Breakpoints");
+	Fl_Box *bl = new Fl_Box(RX, y, RW, 18, tr("Breakpoints"));
 	bl->align(FL_ALIGN_INSIDE | FL_ALIGN_LEFT);
 	y += 18;
 	break_list = new Fl_Hold_Browser(RX, y, RW, 80);
@@ -735,9 +735,9 @@ void Debugger::build()
 		}
 	}, this);
 	y += 82;
-	Fl_Button *add = new Fl_Button(RX, y, 74, 22, "Add");
-	Fl_Button *edit = new Fl_Button(RX + 78, y, 74, 22, "Edit");
-	Fl_Button *del = new Fl_Button(RX + 156, y, 74, 22, "Del");
+	Fl_Button *add = new Fl_Button(RX, y, 88, 22, tr("Add"));
+	Fl_Button *edit = new Fl_Button(RX + 91, y, 88, 22, tr("Edit"));
+	Fl_Button *del = new Fl_Button(RX + 182, y, 88, 22, tr("Del"));
 	add->callback([](Fl_Widget *, void *v) {
 		Debugger *d = (Debugger *) v;
 		Break_Range b = { false, 0, 0, 0 };
@@ -772,13 +772,13 @@ void Debugger::build()
 	regs->labelsize(12);
 	regs->align(FL_ALIGN_INSIDE | FL_ALIGN_LEFT | FL_ALIGN_TOP | FL_ALIGN_CLIP);
 	y += 160;
-	Fl_Button *si = new Fl_Button(RX, y, 100, 22, "Step Into");
-	Fl_Button *lm = new Fl_Button(RX + 110, y, 100, 22, "Load Map");
+	Fl_Button *si = new Fl_Button(RX, y, 132, 22, tr("Step Into"));
+	Fl_Button *lm = new Fl_Button(RX + 138, y, 132, 22, tr("Load Map"));
 	si->tooltip("F7");
 	si->callback([](Fl_Widget *, void *v) { ((Debugger *) v)->step_in(); }, this);
 	lm->callback([](Fl_Widget *, void *v) {
 		Debugger *d = (Debugger *) v;
-		std::string n = map_name("Load Code Map...", false);
+		std::string n = map_name(tr("Load Code Map..."), false);
 		if (!n.empty())
 		{
 			d->load_map(n.c_str());
@@ -786,18 +786,18 @@ void Debugger::build()
 		}
 	}, this);
 	y += 25;
-	Fl_Button *so = new Fl_Button(RX, y, 100, 22, "Step Over");
-	Fl_Button *sm = new Fl_Button(RX + 110, y, 100, 22, "Save Map");
+	Fl_Button *so = new Fl_Button(RX, y, 132, 22, tr("Step Over"));
+	Fl_Button *sm = new Fl_Button(RX + 138, y, 132, 22, tr("Save Map"));
 	so->tooltip("F6");
 	so->callback([](Fl_Widget *, void *v) { ((Debugger *) v)->step_ov(); }, this);
 	sm->callback([](Fl_Widget *, void *v) {
 		Debugger *d = (Debugger *) v;
-		std::string n = map_name("Save Code Map As...", true);
+		std::string n = map_name(tr("Save Code Map As..."), true);
 		if (!n.empty())
 			d->save_map(n.c_str());
 	}, this);
 	y += 25;
-	Fl_Button *run = new Fl_Button(RX, y, 100, 22, "Run");
+	Fl_Button *run = new Fl_Button(RX, y, 132, 22, tr("Run"));
 	run->tooltip("F5");
 	run->callback([](Fl_Widget *, void *v) { ((Debugger *) v)->run(); }, this);
 	y += 24;
@@ -805,7 +805,7 @@ void Debugger::build()
 	why_box->align(FL_ALIGN_INSIDE | FL_ALIGN_LEFT | FL_ALIGN_CLIP);
 	why_box->copy_label(why.c_str());
 	y += 20;
-	Fl_Box *cl = new Fl_Box(RX, y, RW, 18, "Call Stack");
+	Fl_Box *cl = new Fl_Box(RX, y, RW, 18, tr("Call Stack"));
 	cl->align(FL_ALIGN_INSIDE | FL_ALIGN_LEFT);
 	y += 18;
 	stack_list = new Fl_Hold_Browser(RX, y, RW, H - 5 - y);

@@ -77,6 +77,7 @@ void Load_Config_Gui(const char *Conf_File)
 	LagCounterFrames = Ini_Get_Int("Options", "LagCounterFrames", 1);
 	ShowInputEnabled = Ini_Get_Int("Options", "ShowInputEnabled", 0);
 
+	Lang_Set(Ini_Get_Int("FLTK", "Language", LANG_SYSTEM));	// 0 the system's (Russian or English), 1 English, 2 Russian
 	char scheme[16];
 	Ini_Get_String("FLTK", "Scheme", "gleam", scheme, sizeof(scheme));
 	Theme_Set_Scheme(scheme);
@@ -264,6 +265,7 @@ void Save_Config_Gui(const char *Conf_File)
 
 	ini.set("FLTK", "Scheme", Theme_Scheme());
 	ini.set("FLTK", "Theme", Theme_Mode());
+	ini.set("FLTK", "Language", Lang_Setting());
 	ini.set("FLTK", "Window Scale", Gui_Window_Scale);
 
 	if (!ini.save(Conf_File))

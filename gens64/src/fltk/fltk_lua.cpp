@@ -200,7 +200,7 @@ static void on_start(int uid)	// OnStart
 	w->started = true;
 	w->browse->deactivate();	// misbehaves if clicked in a frame advance loop
 	w->stop->activate();
-	w->run->label("Restart");
+	w->run->label(tr("Restart"));
 	w->buf->text("");
 	Show_Genesis_Screen();	// else the first thing the script draws might never show
 }
@@ -220,7 +220,7 @@ static void on_stop(int uid, bool status_ok)	// OnStop
 	w->started = false;
 	w->browse->activate();
 	w->stop->deactivate();
-	w->run->label("Run");
+	w->run->label(tr("Run"));
 	if (status_ok)
 		Show_Genesis_Screen();	// else the last thing the script draws might never show
 	if (w->close_on_stop)
@@ -246,7 +246,7 @@ static void deferred_run(void *v)
 
 static void set_title(Lua_Window *w, bool busy)
 {
-	std::string t = w->title.empty() ? "Lua Script" : w->title;
+	std::string t = w->title.empty() ? tr("Lua Script") : w->title;
 	if (busy)
 		t += " <BUSY>";
 	w->win->copy_label(t.c_str());
@@ -286,12 +286,12 @@ static void file_entered(Lua_Window *w)
 		bool readonly = rw == NULL;
 		if (rw)
 			fclose(rw);
-		w->edit->label(is_lua ? (readonly ? "View" : "Edit") : "Open");
+		w->edit->label(is_lua ? (readonly ? tr("View") : tr("Edit")) : tr("Open"));
 		w->edit->activate();
 	}
 	else
 	{
-		w->edit->label("Create");
+		w->edit->label(tr("Create"));
 		if (is_lua)
 			w->edit->activate();
 		else
@@ -306,9 +306,9 @@ static void cb_browse(Fl_Widget *, void *v)
 	Lua_Window *w = (Lua_Window *) v;
 	Sound_Out_Clear();
 	Fl_Native_File_Chooser fc;
-	fc.title("Load Lua Script");
+	fc.title(tr("Load Lua Script"));
 	fc.type(Fl_Native_File_Chooser::BROWSE_FILE);
-	fc.filter("Gens Lua Script\t*.lua\nAll Files\t*");
+	fc.filter(tr_filter("Gens Lua Script\t*.lua\nAll Files\t*").c_str());
 	if (Lua_Dir[0])
 		fc.directory(Lua_Dir);
 	if (fc.show() != 0)
@@ -336,7 +336,7 @@ static void cb_edit(Fl_Widget *, void *v)
 	snprintf(uri, sizeof(uri), "file://%s", abs);
 	char msg[256];
 	if (!fl_open_uri(uri, msg, sizeof(msg)))
-		fl_alert("Cannot open the script: %s", msg);
+		fl_alert(tr("Cannot open the script: %s"), msg);
 	if (created)
 		file_entered(w);
 }
@@ -455,25 +455,25 @@ static Lua_Window *new_window(void)
 	Lua_Window *w = new Lua_Window;
 	w->uid = next_uid++;
 	const int W = 405, H = 244;
-	Lua_Win *win = new Lua_Win(W, H, "Lua Script");
+	Lua_Win *win = new Lua_Win(W, H, tr("Lua Script"));
 	win->lw = w;
 	w->win = win;
-	Fl_Box *l1 = new Fl_Box(10, 6, 120, 18, "Script File");
+	Fl_Box *l1 = new Fl_Box(10, 6, 120, 18, tr("Script File"));
 	l1->align(FL_ALIGN_LEFT | FL_ALIGN_INSIDE);
 	w->path = new Fl_Input(10, 24, W - 20, 24);
 	w->path->when(FL_WHEN_CHANGED);
 	w->path->callback(cb_path, w);
-	w->browse = new Fl_Button(10, 52, 72, 24, "Browse...");
-	w->edit = new Fl_Button(86, 52, 70, 24, "Edit");
-	w->stop = new Fl_Button(W - 162, 52, 74, 24, "Stop");
-	w->run = new Fl_Button(W - 84, 52, 74, 24, "Run");
+	w->browse = new Fl_Button(10, 52, 72, 24, tr("Browse..."));
+	w->edit = new Fl_Button(86, 52, 70, 24, tr("Edit"));
+	w->stop = new Fl_Button(W - 162, 52, 74, 24, tr("Stop"));
+	w->run = new Fl_Button(W - 84, 52, 74, 24, tr("Run"));
 	w->browse->callback(cb_browse, w);
 	w->edit->callback(cb_edit, w);
 	w->stop->callback(cb_stop, w);
 	w->run->callback(cb_run, w);
 	w->stop->deactivate();
 	w->edit->deactivate();
-	Fl_Box *l2 = new Fl_Box(10, 80, 120, 18, "Output Console");
+	Fl_Box *l2 = new Fl_Box(10, 80, 120, 18, tr("Output Console"));
 	l2->align(FL_ALIGN_LEFT | FL_ALIGN_INSIDE);
 	w->buf = new Fl_Text_Buffer();
 	w->console = new Fl_Text_Display(10, 98, W - 20, H - 108);
@@ -544,14 +544,14 @@ static const char *script_path_absolute(const char *filename, const char *extra)
 const char *GensOpenScript(const char *filename, const char *extraDirToCheck, bool makeSubservient)
 {
 	if (lua_windows.size() >= 16)
-		return "Too many script windows are already open.";
+		return tr("Too many script windows are already open.");
 	filename = script_path_absolute(filename, extraDirToCheck);
 	Lua_Window *w = script_file_open(filename);
 	if (!w)
 	{
 		w = new_window();
 		if (!w)
-			return "Too many script windows are already open.";
+			return tr("Too many script windows are already open.");
 		w->subservient = makeSubservient;
 		w->path->value(filename);
 		file_entered(w);
@@ -689,13 +689,13 @@ int Set_Current_State(int Num, bool showOccupiedMessage, bool showEmptyMessage)
 	{
 		if (showOccupiedMessage)
 		{
-			snprintf(msg, sizeof(msg), "SLOT %d [OCCUPIED]", Current_State);
+			snprintf(msg, sizeof(msg), tr("SLOT %d [OCCUPIED]"), Current_State);
 			Gui_Info(msg, 4000, true);
 		}
 	}
 	else if (showEmptyMessage)
 	{
-		snprintf(msg, sizeof(msg), "SLOT %d [EMPTY]", Current_State);
+		snprintf(msg, sizeof(msg), tr("SLOT %d [EMPTY]"), Current_State);
 		Gui_Info(msg, 4000, true);
 	}
 	MustUpdateMenu = 1;
@@ -778,17 +778,17 @@ const char *Lua_Host_Popup(int uid, const char *text, const char *title, int typ
 		fl_message("%s", text);
 		return "ok";
 	case 1:
-		return fl_choice("%s", "No", "Yes", NULL, text) == 1 ? "yes" : "no";
+		return fl_choice("%s", tr("No"), tr("Yes"), NULL, text) == 1 ? "yes" : "no";
 	case 2:
 	{
-		int a = fl_choice("%s", "Cancel", "Yes", "No", text);
+		int a = fl_choice("%s", tr("Cancel"), tr("Yes"), tr("No"), text);
 		return a == 1 ? "yes" : a == 2 ? "no" : "cancel";
 	}
 	case 3:
-		return fl_choice("%s", "Cancel", "OK", NULL, text) == 1 ? "ok" : "cancel";
+		return fl_choice("%s", tr("Cancel"), "OK", NULL, text) == 1 ? "ok" : "cancel";
 	case 4:
 	{
-		int a = fl_choice("%s", "Abort", "Retry", "Ignore", text);
+		int a = fl_choice("%s", tr("Abort"), tr("Retry"), tr("Ignore"), text);
 		return a == 1 ? "retry" : a == 2 ? "ignore" : "abort";
 	}
 	}
@@ -799,18 +799,18 @@ bool Lua_Host_Prompt(int uid, const char *text, const char *def, int maxlength, 
 {
 	(void) uid;
 	Sound_Out_Clear();
-	Fl_Double_Window w(380, 130, "Input");
+	Fl_Double_Window w(380, 130, tr("Input"));
 	Fl_Box t1(10, 8, 360, 20, text);
 	t1.align(FL_ALIGN_LEFT | FL_ALIGN_INSIDE | FL_ALIGN_CLIP);
 	char line2[64];
-	snprintf(line2, sizeof(line2), "Maximum length is %i characters.", maxlength);
+	snprintf(line2, sizeof(line2), tr("Maximum length is %i characters."), maxlength);
 	Fl_Box t2(10, 28, 360, 20, line2);
 	t2.align(FL_ALIGN_LEFT | FL_ALIGN_INSIDE);
 	Fl_Input in(10, 56, 360, 26);
 	in.maximum_size(maxlength > 0 ? maxlength : 1);
 	in.value(def);
 	Fl_Return_Button ok(200, 94, 80, 26, "OK");
-	Fl_Button cancel(290, 94, 80, 26, "Cancel");
+	Fl_Button cancel(290, 94, 80, 26, tr("Cancel"));
 	w.end();
 	w.set_modal();
 	int r = 0;

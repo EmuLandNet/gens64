@@ -46,19 +46,19 @@ extern "C" void Core_Message(const char *caption, const char *text)
 {
 	if (batch_message(caption, text))
 		return;
-	fl_message_title(caption ? caption : "Gens");
-	fl_alert("%s", text ? text : "");
+	fl_message_title(caption ? tr(caption) : "Gens");
+	fl_alert("%s", text ? tr(text) : "");
 }
 
 extern "C" int Core_Ask(const char *caption, const char *text, int def_yes)
 {
 	if (batch_message(caption, text))
 		return def_yes != 0;
-	fl_message_title(caption ? caption : "Gens");
+	fl_message_title(caption ? tr(caption) : "Gens");
 	// fl_choice: the second button is the default (Enter), the first one is Escape
 	if (def_yes)
-		return fl_choice("%s", "No", "Yes", NULL, text) == 1;
-	return fl_choice("%s", "Yes", "No", NULL, text) == 0;
+		return fl_choice("%s", tr("No"), tr("Yes"), NULL, tr(text)) == 1;
+	return fl_choice("%s", tr("Yes"), tr("No"), NULL, tr(text)) == 0;
 }
 
 extern "C" void Core_Info(const char *text) { Gui_Info(text, 4000, true); }
@@ -69,7 +69,7 @@ extern "C" void Core_Info_Later(const char *text, int ms) { Gui_Info(text, ms, f
 extern "C" void Core_Info_L(const char *key, const char *def)
 {
 	extern char Str_Tmp[1024];
-	strncpy(Str_Tmp, def, 1023);
+	strncpy(Str_Tmp, tr(def), 1023);
 	Str_Tmp[1023] = 0;
 	Gui_Info(Str_Tmp, 4000, true);
 }
@@ -114,9 +114,9 @@ extern "C" void Core_Frame_Timer_Reset(void) {}
 extern "C" int Core_Choose_CD_Image(char *name)
 {
 	Fl_Native_File_Chooser fc;
-	fc.title("Load SegaCD image file");
+	fc.title(tr("Load SegaCD image file"));
 	fc.type(Fl_Native_File_Chooser::BROWSE_FILE);
-	fc.filter("SegaCD image file\t*.{bin,cue,iso,raw,chd}\nAll files\t*");
+	fc.filter(tr_filter("SegaCD image file\t*.{bin,cue,iso,raw,chd}\nAll files\t*").c_str());
 	if (fc.show() != 0)
 		return 0;
 	strncpy(name, fc.filename(), 1023);

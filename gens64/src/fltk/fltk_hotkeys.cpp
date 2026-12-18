@@ -122,7 +122,7 @@ static Hotkey hotkeys[] =
 	{ "LuaHotkey15", "Lua Custom Hotkey 15", HK_NONE, 0, cmd, GUI_LUA_HOTKEY_FIRST + 14 },
 	{ "LuaHotkey16", "Lua Custom Hotkey 16", HK_NONE, 0, cmd, GUI_LUA_HOTKEY_FIRST + 15 },
 	// recording (Gens.exe: WAVKey; no keys for the AVI and the GYM dump)
-	{ "AVIKey", "Start/Stop AVI Recording", HK_NONE, 0, cmd, GUI_RECORD_TOGGLE },
+	{ "AVIKey", "Start/Stop Video Recording", HK_NONE, 0, cmd, GUI_RECORD_TOGGLE },
 	{ "WAVKey", "Dump WAV", HK_NONE, 0, cmd, GUI_WAV_DUMP },
 	{ "GYMDumpKey", "Dump GYM", HK_NONE, 0, cmd, GUI_GYM_DUMP },
 	{ "TraceKey", "Instruction Tracing On/Off", HK_CTRL | HK_SHIFT, 0xBF, cmd, GUI_TRACE },	// VK_OEM_2
@@ -262,7 +262,7 @@ void Hotkeys_Load(void)
 
 // for the key settings
 int Hotkeys_Count(void) { return NUM_HOTKEYS; }
-const char *Hotkeys_Name(int i) { return hotkeys[i].name; }
+const char *Hotkeys_Name(int i) { return tr(hotkeys[i].name); }
 const char *Hotkeys_Cfg(int i) { return hotkeys[i].cfg; }
 void Hotkeys_Get(int i, int &di, int &mod, int &vk) { di = hotkeys[i].di; mod = hotkeys[i].cmod; vk = hotkeys[i].cvk; }
 void Hotkeys_Get_Default(int i, int &di, int &mod, int &vk) { di = 0; mod = hotkeys[i].mod; vk = hotkeys[i].vk; }

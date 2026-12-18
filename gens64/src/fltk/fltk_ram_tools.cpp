@@ -123,7 +123,7 @@ static bool write_watches(const char *name)
 	FILE *f = fopen(name, "wb");	// gens64: "wb" (Gens.exe: "r+b", the end of a longer old file stayed)
 	if (!f)
 	{
-		fl_alert("Cannot write %s", name);
+		fl_alert(tr("Cannot write %s"), name);
 		return false;
 	}
 	fputc(SegaCD_Started ? '1' : (_32X_Started ? '2' : '0'), f);
@@ -146,9 +146,9 @@ static std::string default_name(void)
 static bool save_watches_as(void)
 {
 	Fl_Native_File_Chooser fc;
-	fc.title("Save Watches");
+	fc.title(tr("Save Watches"));
 	fc.type(Fl_Native_File_Chooser::BROWSE_SAVE_FILE);
-	fc.filter("Gens Watchlist\t*.wch\nAll files\t*");
+	fc.filter(tr_filter("Gens Watchlist\t*.wch\nAll files\t*").c_str());
 	fc.options(Fl_Native_File_Chooser::SAVEAS_CONFIRM | Fl_Native_File_Chooser::USE_FILTER_EXT);
 	if (Watch_Dir[0])
 		fc.directory(Watch_Dir);
@@ -181,7 +181,7 @@ static bool ask_save(void)
 {
 	if (!file_changed)
 		return true;
-	int a = fl_choice("Save Changes?", "Cancel", "Yes", "No");
+	int a = fl_choice(tr("Save Changes?"), tr("Cancel"), tr("Yes"), tr("No"));
 	if (a == 1)
 		return quick_save_watches();
 	return a == 2;
@@ -205,7 +205,7 @@ bool Ram_Watch_Load_File(bool clear, const char *name)
 	FILE *f = fopen(name, "rb");
 	if (!f)
 	{
-		fl_alert("Error opening file %s", name);
+		fl_alert(tr("Error opening file %s"), name);
 		return false;
 	}
 	if (clear && !reset_watches())
@@ -222,7 +222,7 @@ bool Ram_Watch_Load_File(bool clear, const char *name)
 	if ((mode == '1' && !SegaCD_Started) || (mode == '2' && !_32X_Started))
 	{
 		const char *device = mode > '1' ? "32X" : "SegaCD";
-		fl_message("Warning: %s not started.\nWatches for %s addresses will be ignored.", device, device);
+		fl_message(tr("Warning: %s not started.\nWatches for %s addresses will be ignored."), device, device);
 	}
 	int add = 0;
 	if (fgets(line, sizeof(line), f))
@@ -261,9 +261,9 @@ bool Ram_Watch_Load_File(bool clear, const char *name)
 static bool open_watches(bool clear)
 {
 	Fl_Native_File_Chooser fc;
-	fc.title(clear ? "Load Watches" : "Append Watches");
+	fc.title(clear ? tr("Load Watches") : tr("Append Watches"));
 	fc.type(Fl_Native_File_Chooser::BROWSE_FILE);
-	fc.filter("Gens Watchlist\t*.wch\nAll files\t*");
+	fc.filter(tr_filter("Gens Watchlist\t*.wch\nAll files\t*").c_str());
 	if (Watch_Dir[0])
 		fc.directory(Watch_Dir);
 	if (fc.show() != 0)
@@ -282,7 +282,7 @@ static void open_recent(int n)
 	FILE *f = fopen(name.c_str(), "rb");
 	if (!f)
 	{
-		if (fl_choice("Error opening file %s.\nRemove it from the list?", "No", "Yes", NULL, name.c_str()) == 1)
+		if (fl_choice(tr("Error opening file %s.\nRemove it from the list?"), tr("No"), tr("Yes"), NULL, name.c_str()) == 1)
 		{
 			for (int i = n; i < MAX_RECENT_WATCHES - 1; i++)
 				strcpy(recent[i], recent[i + 1]);
@@ -411,46 +411,46 @@ static Fl_Color eliminated_color(void)
 static int edit_watch_dialog(int index, Watch w)
 {
 	bool editing = index < (int) watches.size();
-	Fl_Double_Window win(380, 300, editing ? "Edit Watch" : "Add Watch");
-	Fl_Input address(110, 12, 100, 24, "Address:");
+	Fl_Double_Window win(380, 300, editing ? tr("Edit Watch") : tr("Add Watch"));
+	Fl_Input address(110, 12, 100, 24, tr("Address:"));
 	char text[32];
 	snprintf(text, sizeof(text), "%08X", w.address);
 	address.value(text);
-	Fl_Input notes(110, 42, 255, 24, "Notes:");
+	Fl_Input notes(110, 42, 255, 24, tr("Notes:"));
 	notes.value(w.comment.c_str());
-	Fl_Group size_group(10, 90, 170, 100, "Data Size");
+	Fl_Group size_group(10, 90, 170, 100, tr("Data Size"));
 	size_group.box(FL_ENGRAVED_BOX);
 	size_group.align(FL_ALIGN_TOP_LEFT);
-	Fl_Round_Button b1(20, 98, 150, 22, "1 byte"), b2(20, 122, 150, 22, "2 bytes"), b4(20, 146, 150, 22, "4 bytes");
+	Fl_Round_Button b1(20, 98, 150, 22, tr("1 byte")), b2(20, 122, 150, 22, tr("2 bytes")), b4(20, 146, 150, 22, tr("4 bytes"));
 	for (Fl_Round_Button *b : { &b1, &b2, &b4 })
 		b->type(FL_RADIO_BUTTON);
 	(w.size == 'd' ? b4 : w.size == 'w' ? b2 : b1).setonly();
 	size_group.end();
-	Fl_Group type_group(195, 90, 170, 100, "Data Type");
+	Fl_Group type_group(195, 90, 170, 100, tr("Data Type"));
 	type_group.box(FL_ENGRAVED_BOX);
 	type_group.align(FL_ALIGN_TOP_LEFT);
-	Fl_Round_Button ts(205, 98, 150, 22, "Signed"), tu(205, 122, 150, 22, "Unsigned"), th(205, 146, 150, 22, "Hexadecimal");
+	Fl_Round_Button ts(205, 98, 150, 22, tr("Signed")), tu(205, 122, 150, 22, tr("Unsigned")), th(205, 146, 150, 22, tr("Hexadecimal"));
 	for (Fl_Round_Button *b : { &ts, &tu, &th })
 		b->type(FL_RADIO_BUTTON);
 	(w.type == 'h' ? th : w.type == 'u' ? tu : ts).setonly();
 	type_group.end();
 	// the advanced ways (decimal): an offset, a range, steps
-	Fl_Input offset(70, 202, 60, 22, "Offset:"), range(210, 202, 60, 22, "Range:");
-	Fl_Input step(70, 230, 60, 22, "Step:"), count(210, 230, 60, 22, "Count:");
+	Fl_Input offset(70, 202, 60, 22, tr("Offset:")), range(210, 202, 60, 22, tr("Range:"));
+	Fl_Input step(70, 230, 60, 22, tr("Step:")), count(210, 230, 60, 22, tr("Count:"));
 	if (editing)
 	{
 		range.deactivate();
 		step.deactivate();
 		count.deactivate();
 	}
-	Fl_Button help(10, 264, 60, 26, "Help");
+	Fl_Button help(10, 264, 60, 26, tr("Help"));
 	Fl_Return_Button ok(200, 264, 80, 26, "OK");
-	Fl_Button cancel(290, 264, 80, 26, "Cancel");
+	Fl_Button cancel(290, 264, 80, 26, tr("Cancel"));
 	win.end();
 	win.set_modal();
 	int result = -1;
 	help.callback([](Fl_Widget *, void *) {
-		fl_message("Edit Watch Help\n-----------------\nBasic Usage:\n"
+		fl_message(tr("Edit Watch Help\n-----------------\nBasic Usage:\n"
 			"Enter an Address to watch. Example: FF1234. Select the size of the data: 1, 2, or 4 bytes.  Select the display "
 			"type of the data: signed, unsigned, or hexadecimal.  Optionally, add a note.\n\nAdvanced Usage:\n"
 			"Note that all the advanced options are specified in decimal values, not hexadecimal.\n"
@@ -458,7 +458,7 @@ static int edit_watch_dialog(int index, Watch w)
 			"1) Specify an Offset, and a watch will be created for the address at Address+Offset.\n"
 			"2) Specify a Range Length, and multiple watches will be created, covering all memory from Address to Address+Length-1.\n"
 			"3) Specify a Step, Step Count, and (optionally) an Offset, and Step Count watches will be created, the first at "
-			"Address+Offset+(1*Step), the second at Address+Offset+(2*Step), and so on.  This is useful for watching arrays of structures.");
+			"Address+Offset+(1*Step), the second at Address+Offset+(2*Step), and so on.  This is useful for watching arrays of structures."));
 	});
 	ok.callback([](Fl_Widget *b, void *r) { *(int *) r = 1; b->window()->hide(); }, &result);
 	cancel.callback([](Fl_Widget *b, void *r) { *(int *) r = 0; b->window()->hide(); }, &result);
@@ -486,7 +486,7 @@ static int edit_watch_dialog(int index, Watch w)
 			int iv = 0;
 			if ((hex ? sscanf(s.c_str(), "%X", &v) : sscanf(s.c_str(), "%d", &iv)) != 1)
 			{
-				fl_alert("Could not recognize input as a number: \"%s\"", s.c_str());
+				fl_alert(tr("Could not recognize input as a number: \"%s\""), s.c_str());
 				bad = true;
 			}
 			return hex ? (int) v : iv;
@@ -518,14 +518,14 @@ static int edit_watch_dialog(int index, Watch w)
 		if (!rsize && !st)
 		{
 			if (!add(addr + off, note, i))
-				fl_alert("Invalid Address: %X", addr + off);
+				fl_alert(tr("Invalid Address: %X"), addr + off);
 		}
 		else if (rsize)
 		{
 			for (int r = 0; r < rsize; r += sval, i++)
 				if (!add(addr + r, note + " [" + std::to_string(r) + "]", i))
 				{
-					fl_alert("Invalid Address: %X (%#X in range)", addr + r, r);
+					fl_alert(tr("Invalid Address: %X (%#X in range)"), addr + r, r);
 					break;
 				}
 		}
@@ -535,7 +535,7 @@ static int edit_watch_dialog(int index, Watch w)
 			for (int s = 0; s < stc; s++, i++)
 				if (!add(addr + st * s, note + " [step " + std::to_string(s) + "]", i))
 				{
-					fl_alert("Invalid Address: %X (step number %d)", addr + st * s, s);
+					fl_alert(tr("Invalid Address: %X (step number %d)"), addr + st * s, s);
 					break;
 				}
 		}
@@ -550,7 +550,7 @@ static bool insert_watch_ask(const Watch &w)
 	for (const Watch &o : watches)
 		if (same_watch(o, w))
 			return false;
-	const char *name = fl_input("Enter a name for this RAM address.", "");
+	const char *name = fl_input(tr("Enter a name for this RAM address."), "");
 	if (!name)
 		return false;
 	return insert_watch(w, name, (int) watches.size());
@@ -603,11 +603,11 @@ static void ww_build_menu(void)
 	if (!ww_menu)
 		return;
 	ww_menu->clear();
-	ww_menu->add("&File/&New list", FL_CTRL + 'n', ww_command, (void *) WW_NEW_LIST);
-	ww_menu->add("&File/&Open...", FL_CTRL + 'o', ww_command, (void *) WW_OPEN);
-	ww_menu->add("&File/&Save", FL_CTRL + 's', ww_command, (void *) WW_SAVE);
-	ww_menu->add("&File/Sa&ve As...", FL_CTRL + FL_SHIFT + 's', ww_command, (void *) WW_SAVE_AS);
-	ww_menu->add("&File/&Append file...", 0, ww_command, (void *) WW_APPEND, FL_MENU_DIVIDER);
+	Lang_Menu_Add(ww_menu, "&File/&New list", FL_CTRL + 'n', ww_command, (void *) WW_NEW_LIST);
+	Lang_Menu_Add(ww_menu, "&File/&Open...", FL_CTRL + 'o', ww_command, (void *) WW_OPEN);
+	Lang_Menu_Add(ww_menu, "&File/&Save", FL_CTRL + 's', ww_command, (void *) WW_SAVE);
+	Lang_Menu_Add(ww_menu, "&File/Sa&ve As...", FL_CTRL + FL_SHIFT + 's', ww_command, (void *) WW_SAVE_AS);
+	Lang_Menu_Add(ww_menu, "&File/&Append file...", 0, ww_command, (void *) WW_APPEND, FL_MENU_DIVIDER);
 	bool any = false;
 	for (int i = 0; i < MAX_RECENT_WATCHES; i++)
 		if (recent[i][0])
@@ -625,22 +625,22 @@ static void ww_build_menu(void)
 				esc += c;
 			}
 			snprintf(label, sizeof(label), "&File/&Recent/&%d. %s", (i + 1) % 10, esc.c_str());
-			ww_menu->add(label, 0, ww_command, (void *) (intptr_t) (WW_RECENT + i));
+			Lang_Menu_Add(ww_menu, label, 0, ww_command, (void *) (intptr_t) (WW_RECENT + i));
 			any = true;
 		}
 	if (!any)
-		ww_menu->add("&File/&Recent", 0, NULL, NULL, FL_MENU_INACTIVE);
-	ww_menu->add("&File/Auto-&load", 0, ww_command, (void *) WW_AUTOLOAD, FL_MENU_TOGGLE | (auto_load ? FL_MENU_VALUE : 0));
-	ww_menu->add("&File/Save &Window Position", 0, ww_command, (void *) WW_SAVE_POS,
+		Lang_Menu_Add(ww_menu, "&File/&Recent", 0, NULL, NULL, FL_MENU_INACTIVE);
+	Lang_Menu_Add(ww_menu, "&File/Auto-&load", 0, ww_command, (void *) WW_AUTOLOAD, FL_MENU_TOGGLE | (auto_load ? FL_MENU_VALUE : 0));
+	Lang_Menu_Add(ww_menu, "&File/Save &Window Position", 0, ww_command, (void *) WW_SAVE_POS,
 		FL_MENU_TOGGLE | FL_MENU_DIVIDER | (save_window_pos ? FL_MENU_VALUE : 0));
-	ww_menu->add("&File/&Close", FL_ALT + FL_F + 4, ww_command, (void *) WW_CLOSE);
-	ww_menu->add("&Watches/&New Watch", 'n', ww_command, (void *) WW_NEW);
-	ww_menu->add("&Watches/&Edit Watch", 'e', ww_command, (void *) WW_EDIT);
-	ww_menu->add("&Watches/&Remove Watch", 'r', ww_command, (void *) WW_REMOVE);
-	ww_menu->add("&Watches/Duplicate Watch", 'a', ww_command, (void *) WW_DUPLICATE);
-	ww_menu->add("&Watches/Insert &Separator", 's', ww_command, (void *) WW_SEPARATOR, FL_MENU_DIVIDER);
-	ww_menu->add("&Watches/Move &Up", 'u', ww_command, (void *) WW_UP);
-	ww_menu->add("&Watches/Move &Down", 'd', ww_command, (void *) WW_DOWN);
+	Lang_Menu_Add(ww_menu, "&File/&Close", FL_ALT + FL_F + 4, ww_command, (void *) WW_CLOSE);
+	Lang_Menu_Add(ww_menu, "&Watches/&New Watch", 'n', ww_command, (void *) WW_NEW);
+	Lang_Menu_Add(ww_menu, "&Watches/&Edit Watch", 'e', ww_command, (void *) WW_EDIT);
+	Lang_Menu_Add(ww_menu, "&Watches/&Remove Watch", 'r', ww_command, (void *) WW_REMOVE);
+	Lang_Menu_Add(ww_menu, "&Watches/Duplicate Watch", 'a', ww_command, (void *) WW_DUPLICATE);
+	Lang_Menu_Add(ww_menu, "&Watches/Insert &Separator", 's', ww_command, (void *) WW_SEPARATOR, FL_MENU_DIVIDER);
+	Lang_Menu_Add(ww_menu, "&Watches/Move &Up", 'u', ww_command, (void *) WW_UP);
+	Lang_Menu_Add(ww_menu, "&Watches/Move &Down", 'd', ww_command, (void *) WW_DOWN);
 }
 
 static void watch_window_update(void)
@@ -650,7 +650,7 @@ static void watch_window_update(void)
 	if (ww_table->rows() != (int) watches.size())
 		ww_table->rows((int) watches.size());
 	ww_build_menu();
-	std::string title = "RAM Watch";
+	std::string title = tr("RAM Watch");
 	if (!current_file.empty())
 		title += std::string(" - ") + fl_filename_name(current_file.c_str());
 	if (file_changed)
@@ -803,14 +803,14 @@ void Gui_Ram_Watch(void)
 	if (!ww)
 	{
 		const int W = 400, H = 380;
-		ww = new Watch_Window(W, H, "RAM Watch");
+		ww = new Watch_Window(W, H, tr("RAM Watch"));
 		ww_menu = new Fl_Menu_Bar(0, 0, W, 26);
 		ww_table = new Ram_Table(8, 34, W - 110, H - 42);
 		ww_table->cols(3);
 		ww_table->col_width(0, 80);
 		ww_table->col_width(1, 90);
 		ww_table->col_width(2, W - 110 - 80 - 90 - 20);
-		ww_table->headers = { "Address", "Value", "Notes" };
+		ww_table->headers = { tr("Address"), tr("Value"), tr("Notes") };
 		ww_table->cell = watch_cell;
 		ww_table->double_click = ww_edit;
 		static const char *labels[] = { "Edit", "Remove", "New", "Duplicate", "Separator", "@8->", "@2->" };
@@ -818,7 +818,7 @@ void Gui_Ram_Watch(void)
 		for (int i = 0; i < 7; i++)
 		{
 			int y = 34 + i * 32 + (i >= 5 ? 16 : 0);
-			ww_buttons[i] = i < 5 ? new Fl_Button(W - 94, y, 86, 26, labels[i])
+			ww_buttons[i] = i < 5 ? new Fl_Button(W - 94, y, 86, 26, tr(labels[i]))
 				: new Fl_Button(W - 94 + (i - 5) * 44, 34 + 5 * 32 + 16, 42, 26, labels[i]);
 			ww_buttons[i]->callback(ww_command, (void *) (intptr_t) cmds[i]);
 		}
@@ -895,7 +895,9 @@ static void search_title(void)
 	char title[128];
 	int poss = Ram_Search_Count(), regions = Ram_Search_Regions();
 	if (poss <= 0)
-		snprintf(title, sizeof(title), "RAM Search");
+		snprintf(title, sizeof(title), tr("RAM Search"));
+	else if (Lang_Russian())
+		snprintf(title, sizeof(title), tr("RAM Search - %d Possibilities (%d Regions)"), poss, regions);
 	else
 		snprintf(title, sizeof(title), "RAM Search - %d Possibilit%s (%d Region%s)", poss, poss == 1 ? "y" : "ies",
 			regions, regions == 1 ? "" : "s");
@@ -913,7 +915,7 @@ static void search_refresh(void)
 	}
 	search_title();
 	int u = Ram_Search_Undo_Type();
-	sw_undo->label(u == 2 || u == -1 ? "Redo" : "Undo");
+	sw_undo->label(u == 2 || u == -1 ? tr("Redo") : tr("Undo"));
 	if (u > 0)
 		sw_undo->activate();
 	else
@@ -983,9 +985,9 @@ static void cb_format(Fl_Widget *, void *)
 static void search_out_of_results(void *)
 {
 	// Update_RAM_Search: autosearch, no result left (the search was already reset)
-	int a = fl_choice("Autosearch - out of results.\n\nRetry resets the search once and continues autosearching.\n"
+	int a = fl_choice(tr("Autosearch - out of results.\n\nRetry resets the search once and continues autosearching.\n"
 		"Ignore resets the search whenever necessary and continues autosearching.\n"
-		"Abort resets the search once and stops autosearching.", "Abort", "Retry", "Ignore");
+		"Abort resets the search once and stops autosearching."), tr("Abort"), tr("Retry"), tr("Ignore"));
 	if (a == 0)
 	{
 		autosearch = false;
@@ -1015,7 +1017,7 @@ static void cb_search_button(Fl_Widget *w, void *v)
 		bool ran_out = false;
 		if (!Ram_Search_Search(&ran_out))
 		{
-			fl_alert("Invalid or out-of-bound entered value.");
+			fl_alert(tr("Invalid or out-of-bound entered value."));
 			if (autosearch)
 			{
 				autosearch = false;
@@ -1027,7 +1029,7 @@ static void cb_search_button(Fl_Widget *w, void *v)
 		if (ran_out)
 		{
 			search_refresh();
-			fl_message("Out of results.\nResetting search.");
+			fl_message(tr("Out of results.\nResetting search."));
 		}
 		break;
 	}
@@ -1086,15 +1088,15 @@ void Gui_Ram_Search(void)
 {
 	if (!sw)
 	{
-		const int W = 560, H = 560;
-		sw = new Fl_Double_Window(W, H, "RAM Search");
+		const int W = 620, H = 560;	// room for the Russian texts
+		sw = new Fl_Double_Window(W, H, tr("RAM Search"));
 		sw_table = new Ram_Table(8, 8, 330, 330);
 		sw_table->cols(4);
 		sw_table->col_width(0, 80);
 		sw_table->col_width(1, 82);
 		sw_table->col_width(2, 82);
 		sw_table->col_width(3, 66);
-		sw_table->headers = { "Address", "Value", "Previous", "Changes" };
+		sw_table->headers = { tr("Address"), tr("Value"), tr("Previous"), tr("Changes") };
 		sw_table->cell = search_cell;
 		sw_table->when(FL_WHEN_CHANGED | FL_WHEN_RELEASE);
 		sw_table->callback(table_changed);
@@ -1103,68 +1105,68 @@ void Gui_Ram_Search(void)
 		Fl_Button *b[6];
 		for (int i = 0; i < 6; i++)
 		{
-			b[i] = new Fl_Button(bx, by + i * 32 + (i >= 4 ? 14 : 0), 150, 26, labels[i]);
+			b[i] = new Fl_Button(bx, by + i * 32 + (i >= 4 ? 14 : 0), 180, 26, tr(labels[i]));
 			b[i]->callback(cb_search_button, (void *) (intptr_t) i);
 		}
 		sw_undo = b[3];
 		sw_eliminate = b[4];
 		sw_watch = b[5];
-		sw_auto = new Fl_Check_Button(bx, by + 6 * 32 + 20, 150, 24, "Autosearch");
+		sw_auto = new Fl_Check_Button(bx, by + 6 * 32 + 20, 180, 24, tr("Autosearch"));
 		sw_auto->callback(cb_search_button, (void *) 0);
 		sw_auto->value(autosearch);
 
-		Fl_Group *gs = new Fl_Group(348, 278, 100, 112, "Data Size");
+		Fl_Group *gs = new Fl_Group(348, 278, 120, 112, tr("Data Size"));
 		gs->box(FL_ENGRAVED_BOX);
 		gs->align(FL_ALIGN_TOP_LEFT);
 		static const char *sizes[] = { "1 byte", "2 bytes", "4 bytes" };
 		for (int i = 0; i < 3; i++)
 		{
-			sw_size[i] = new Fl_Round_Button(356, 284 + i * 22, 90, 22, sizes[i]);
+			sw_size[i] = new Fl_Round_Button(356, 284 + i * 22, 110, 22, tr(sizes[i]));
 			sw_size[i]->type(FL_RADIO_BUTTON);
 			sw_size[i]->callback(cb_format);
 		}
-		sw_misalign = new Fl_Check_Button(356, 352, 90, 34, "Check\nMisaligned");
+		sw_misalign = new Fl_Check_Button(356, 352, 110, 34, tr("Check\nMisaligned"));
 		sw_misalign->callback(cb_format);
 		gs->end();
-		Fl_Group *gt = new Fl_Group(454, 278, 100, 112, "Data Type");
+		Fl_Group *gt = new Fl_Group(474, 278, 138, 112, tr("Data Type"));
 		gt->box(FL_ENGRAVED_BOX);
 		gt->align(FL_ALIGN_TOP_LEFT);
 		static const char *types[] = { "Signed", "Unsigned", "Hex" };
 		for (int i = 0; i < 3; i++)
 		{
-			sw_type[i] = new Fl_Round_Button(462, 284 + i * 22, 90, 22, types[i]);
+			sw_type[i] = new Fl_Round_Button(482, 284 + i * 22, 128, 22, tr(types[i]));
 			sw_type[i]->type(FL_RADIO_BUTTON);
 			sw_type[i]->callback(cb_format);
 		}
 		gt->end();
 
-		Fl_Group *go = new Fl_Group(8, 368, 260, 184, "Comparison Operator");
+		Fl_Group *go = new Fl_Group(8, 368, 260, 184, tr("Comparison Operator"));
 		go->box(FL_ENGRAVED_BOX);
 		go->align(FL_ALIGN_TOP_LEFT);
 		static const char *ops[] = { "Less Than", "Greater Than", "Less Than Or Equal To", "Greater Than Or Equal To",
 			"Equal To", "Not Equal To", "Different By:", "Modulo:" };
 		for (int i = 0; i < 8; i++)
 		{
-			sw_op[i] = new Fl_Round_Button(16, 374 + i * 22, i >= 6 ? 110 : 240, 22, ops[i]);
+			sw_op[i] = new Fl_Round_Button(16, 374 + i * 22, i >= 6 ? 130 : 240, 22, tr(ops[i]));
 			sw_op[i]->type(FL_RADIO_BUTTON);
 			sw_op[i]->callback(cb_compare);
 		}
-		sw_diff = new Fl_Input(130, 374 + 6 * 22, 120, 22);
-		sw_mod = new Fl_Input(130, 374 + 7 * 22, 120, 22);
+		sw_diff = new Fl_Input(150, 374 + 6 * 22, 100, 22);
+		sw_mod = new Fl_Input(150, 374 + 7 * 22, 100, 22);
 		go->end();
-		Fl_Group *gc = new Fl_Group(278, 410, 276, 142, "Compare To / By");
+		Fl_Group *gc = new Fl_Group(278, 410, 334, 142, tr("Compare To / By"));
 		gc->box(FL_ENGRAVED_BOX);
 		gc->align(FL_ALIGN_TOP_LEFT);
 		static const char *cmps[] = { "Previous Value", "Specific Value:", "Specific Address:", "Number of Changes:" };
 		for (int i = 0; i < 4; i++)
 		{
-			sw_cmp[i] = new Fl_Round_Button(286, 418 + i * 32, 148, 24, cmps[i]);
+			sw_cmp[i] = new Fl_Round_Button(286, 418 + i * 32, 170, 24, tr(cmps[i]));
 			sw_cmp[i]->type(FL_RADIO_BUTTON);
 			sw_cmp[i]->callback(cb_compare);
 		}
-		sw_value = new Fl_Input(440, 418 + 32, 106, 24);
-		sw_address = new Fl_Input(440, 418 + 64, 106, 24);
-		sw_changes = new Fl_Input(440, 418 + 96, 106, 24);
+		sw_value = new Fl_Input(460, 418 + 32, 144, 24);
+		sw_address = new Fl_Input(460, 418 + 64, 144, 24);
+		sw_changes = new Fl_Input(460, 418 + 96, 144, 24);
 		gc->end();
 		for (Fl_Input *in : { sw_diff, sw_mod, sw_value, sw_address, sw_changes })
 		{

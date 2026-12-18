@@ -35,7 +35,7 @@ int Never_Skip_Frame = 1;	// [Graphics] Never Skip Frame (auto frame skip draws 
 static void message_on(const char *what, bool on)
 {
 	char text[128];
-	snprintf(text, sizeof(text), "%s %sabled", what, on ? "en" : "dis");
+	snprintf(text, sizeof(text), on ? tr("%s enabled") : tr("%s disabled"), tr(what));
 	Core_Info(text);
 }
 
@@ -47,11 +47,11 @@ void Gui_Graphics_Command(int command)
 	switch (command)
 	{
 	case GUI_FULL_SCREEN: Gui_Toggle_Full_Screen(); return;
-	case GUI_VSYNC: W_VSync = !W_VSync; message_on("VSync", W_VSync); break;
-	case GUI_INTEGER_SCALE: Integer_Scale = !Integer_Scale; message_on("Integer scaling", Integer_Scale); break;
-	case GUI_ASPECT: Correct_256_Aspect_Ratio = !Correct_256_Aspect_Ratio; message_on("Proper aspect ratio", Correct_256_Aspect_Ratio); break;
-	case GUI_SPRITE_LIMIT: Sprite_Over = !Sprite_Over; message_on("Sprite limit", Sprite_Over); break;
-	case GUI_FAST_BLUR: Fast_Blur = !Fast_Blur; message_on("Fast blur", Fast_Blur); break;
+	case GUI_VSYNC: W_VSync = !W_VSync; message_on(tr("VSync"), W_VSync); break;
+	case GUI_INTEGER_SCALE: Integer_Scale = !Integer_Scale; message_on(tr("Integer scaling"), Integer_Scale); break;
+	case GUI_ASPECT: Correct_256_Aspect_Ratio = !Correct_256_Aspect_Ratio; message_on(tr("Proper aspect ratio"), Correct_256_Aspect_Ratio); break;
+	case GUI_SPRITE_LIMIT: Sprite_Over = !Sprite_Over; message_on(tr("Sprite limit"), Sprite_Over); break;
+	case GUI_FAST_BLUR: Fast_Blur = !Fast_Blur; message_on(tr("Fast blur"), Fast_Blur); break;
 	case GUI_SHOW_FPS: Show_FPS = !Show_FPS; break;
 	case GUI_FRAMESKIP_AUTO: Frame_Skip = -1; Core_Info("Frame skip set to Auto"); Tas_Seek_Cancel(); break;
 	case GUI_FRAMESKIP_DEC:
@@ -65,9 +65,9 @@ void Gui_Graphics_Command(int command)
 		Frame_Skip = f;
 		char text[64];
 		if (f < 0)
-			strcpy(text, "Frame skip set to Auto");
+			strcpy(text, tr("Frame skip set to Auto"));
 		else
-			snprintf(text, sizeof(text), "Frame skip set to %d", f);
+			snprintf(text, sizeof(text), tr("Frame skip set to %d"), f);
 		Core_Info(text);
 		Tas_Seek_Cancel();	// Set_Frame_Skip
 		break;
@@ -93,7 +93,7 @@ void Gui_Set_Latency(int n)
 {
 	VideoLatencyCompensation = n;
 	char text[64];
-	snprintf(text, sizeof(text), "Latency compensation: %d frame%s", n, n == 1 ? "" : "s");
+	snprintf(text, sizeof(text), n == 1 ? tr("Latency compensation: %d frame") : tr("Latency compensation: %d frames"), n);
 	Core_Info(text);
 	Gui_Update_Menu();
 }
@@ -174,11 +174,11 @@ void Gui_Ripping_Command(int command)
 	{
 	case GUI_PINK_BG:
 		pink_bg(!PinkBG);
-		message_on("Pink background", PinkBG);
+		message_on(tr("Pink background"), PinkBG);
 		break;
 	case GUI_SPRITE_BOXING:
 		Sprite_Boxing = !Sprite_Boxing;
-		message_on("Sprites Boxing", Sprite_Boxing != 0);
+		message_on(tr("Sprites Boxing"), Sprite_Boxing != 0);
 		break;
 	case GUI_RIPPING_RESET:
 		for (Layer &l : layers)
@@ -255,9 +255,9 @@ void Gui_Color_Adjust(void)
 	Color_Dialog *d = &color_dlg;
 	if (!d->win)
 	{
-		d->win = new Fl_Double_Window(380, 200, "Color Adjust");
-		d->contrast = new Fl_Value_Slider(100, 14, 266, 24, "Contrast");
-		d->brightness = new Fl_Value_Slider(100, 46, 266, 24, "Brightness");
+		d->win = new Fl_Double_Window(380, 200, tr("Color Adjust"));
+		d->contrast = new Fl_Value_Slider(100, 14, 266, 24, tr("Contrast"));
+		d->brightness = new Fl_Value_Slider(100, 46, 266, 24, tr("Brightness"));
 		for (Fl_Value_Slider *s : { d->contrast, d->brightness })
 		{
 			s->type(FL_HOR_NICE_SLIDER);
@@ -266,15 +266,15 @@ void Gui_Color_Adjust(void)
 			s->align(FL_ALIGN_LEFT);
 			s->callback(color_apply);
 		}
-		d->grey = new Fl_Check_Button(100, 80, 120, 24, "Greyscale");
+		d->grey = new Fl_Check_Button(100, 80, 120, 24, tr("Greyscale"));
 		d->grey->callback(color_apply);
-		d->invert = new Fl_Check_Button(230, 80, 120, 24, "Invert");
+		d->invert = new Fl_Check_Button(230, 80, 120, 24, tr("Invert"));
 		d->invert->callback(color_apply);
-		Fl_Button *def = new Fl_Button(10, 160, 100, 28, "Default");
+		Fl_Button *def = new Fl_Button(10, 160, 100, 28, tr("Default"));
 		def->callback(color_defaults);
 		Fl_Return_Button *ok = new Fl_Return_Button(190, 160, 85, 28, "OK");
 		ok->callback(color_close);
-		Fl_Button *cancel = new Fl_Button(285, 160, 85, 28, "Cancel");
+		Fl_Button *cancel = new Fl_Button(285, 160, 85, 28, tr("Cancel"));
 		cancel->callback(color_close);
 		d->win->callback(color_close);
 		d->win->end();
@@ -332,7 +332,7 @@ void Gui_Screenshot(bool clipboard)
 			if (b2 > base)
 				base = b2;
 #endif
-			snprintf(text, sizeof(text), "Screen shot saved (%s)", base ? base + 1 : name);
+			snprintf(text, sizeof(text), tr("Screen shot saved (%s)"), base ? base + 1 : name);
 			Core_Info(text);
 		}
 		else

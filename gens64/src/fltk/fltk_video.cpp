@@ -849,7 +849,7 @@ static void info_expired(void *) { Video_Redraw(); }
 
 void Gui_Info(const char *text, int ms, bool immediate)
 {
-	strncpy(info_text, text, sizeof(info_text) - 1);
+	strncpy(info_text, tr(text), sizeof(info_text) - 1);	// a text of the code as it is: in the language of the interface
 	info_until = Core_Time_Ms() + ms;
 	info_shown = true;
 	Fl::remove_timeout(info_expired);
