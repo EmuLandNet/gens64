@@ -190,6 +190,9 @@ int Save_Config(char *File_Name)
 
 	strcpy(Conf_File, File_Name);
 
+#ifdef GENS64_REV	/* gens64: which program wrote this file */
+	WritePrivateProfileString("General", "Gens64 Version", GENS_NAME ", build " GENS64_REV ", Gens.exe", Conf_File);
+#endif
 	WritePrivateProfileString("General", "Rom path", Rom_Dir, Conf_File);
 	WritePrivateProfileString("General", "Save path", State_Dir, Conf_File);
 	WritePrivateProfileString("General", "SRAM path", SRAM_Dir, Conf_File);

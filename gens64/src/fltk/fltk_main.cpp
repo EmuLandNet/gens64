@@ -92,7 +92,10 @@ int Gui_Open_Rom(const char *name)
 	Gui_Update_Menu();
 	Gui_Redraw_Screen();
 	if (loaded > 0)
+	{
 		Ram_Tools_Rom_Loaded();
+		Netplay_Rom_Opened();
+	}
 		Debugger_New_Game();
 	return loaded;
 }

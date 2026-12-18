@@ -95,6 +95,7 @@ void Load_Config_Gui(const char *Conf_File)
 	Tas_Load_Config();
 	Lua_Load_Config();
 	Record_Load_Config();
+	Netplay_Load_Config();
 }
 
 // ---------------------------------------------------------------------------------------------------
@@ -228,8 +229,12 @@ void Save_Config_Gui(const char *Conf_File)
 	Tas_Save_Config(ini_set);
 	Lua_Save_Config(ini_set);
 	Record_Save_Config(ini_set);
+	Netplay_Save_Config(ini_set);
 	Hotkeys_Save(ini_set);
 
+#ifdef GENS64_REV
+	ini.set("General", "Gens64 Version", GENS_NAME ", build " GENS64_REV ", gens-fltk");	// which program wrote this file
+#endif
 	ini.set("General", "Rom path", Rom_Dir);
 	for (int i = 0; i < MAX_RECENT_ROMS; i++)
 	{

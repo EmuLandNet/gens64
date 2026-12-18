@@ -113,7 +113,7 @@ static std::string stem(const std::string &n)
 	return s;
 }
 
-static std::string history_label(const char *path)
+std::string Gui_History_Label(const char *path)
 {
 	const size_t MAX = 56;
 	std::string p = path, text;
@@ -163,13 +163,13 @@ static void build_menu(void)
 	menubar->clear();
 
 	item("&File/&Open ROM...", "OpenROMKey", cb_cmd, GUI_OPEN_ROM);
-	// the ROM history: short names (history_label)
+	// the ROM history: short names (Gui_History_Label)
 	int n = 0, last = -1;
 	for (int i = 0; i < MAX_RECENT_ROMS; i++)
 	{
 		if (!Recent_Rom[i][0])
 			continue;
-		menu_label(label, "&File/ROM &History/", history_label(Recent_Rom[i]).c_str());
+		menu_label(label, "&File/ROM &History/", Gui_History_Label(Recent_Rom[i]).c_str());
 		last = item(label, i == 0 ? "OpenMostRecentROM" : NULL, cb_recent, i);
 		n++;
 	}
@@ -342,7 +342,7 @@ static void build_menu(void)
 	{
 		if (!Recent_Movie[i][0])
 			break;
-		menu_label(label, "&Tools/&Movie/&Movie History/", history_label(Recent_Movie[i]).c_str());
+		menu_label(label, "&Tools/&Movie/&Movie History/", Gui_History_Label(Recent_Movie[i]).c_str());
 		last = item(label, i == 0 ? "OpenMostRecentMovie" : NULL, cb_recent_movie, i);
 		n++;
 	}

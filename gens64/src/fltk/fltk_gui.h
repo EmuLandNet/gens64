@@ -257,6 +257,10 @@ bool Netplay_Read_Controllers(void);	// Core_Read_Controllers: true if netplay g
 bool Netplay_Load_State_File(const char *name);	// true: sent to all instead of loaded
 void Netplay_Command_Line(const char *server, const char *nick, const char *key, int server_port);
 void Netplay_Quit(void);
+void Netplay_Rom_Opened(void);		// Gui_Open_Rom: the ROM's id into [ROM MD5], the netplay window
+void Netplay_Load_Config(void);
+void Netplay_Save_Config(void (*set)(const char *section, const char *key, const char *value));
+std::string Gui_History_Label(const char *path);	// a short name for a ROM history entry (fltk_window.cpp)
 void Gui_Hard_Reset(void);
 
 // ---- fltk_about.cpp: Help > About, the icon of the windows ----

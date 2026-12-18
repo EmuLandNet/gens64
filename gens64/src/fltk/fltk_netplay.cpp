@@ -74,8 +74,11 @@
 #include "io.h"
 #include "sound_core.h"
 #include "vdp_io.h"
+#include "Cd_sys.h"
+#include <sys/stat.h>
 #include "core_config.h"
 
+extern unsigned char CD_Data[1024];	// Gens.cpp: the header of the disc
 void Input_Net_Read(int keys, unsigned char out[2]);	// fltk_input.cpp
 void Input_Net_Set(int pad, const unsigned char in[2]);
 
@@ -202,6 +205,7 @@ struct Net_Info
 	std::string rom_md5;	// hex; "" = no game
 	std::string rom_name;
 	int system = 0;		// 0 none, 1 Genesis, 2 32X, 3 Sega CD
+	bool stopped = false;	// the host stopped the game
 	Net_Settings set;
 };
 
@@ -227,7 +231,10 @@ static uint32_t epoch;			// of the last state loaded (its CRC): the HASH lines n
 static std::string last_key;
 static std::vector<unsigned char> state_buf;
 static std::vector<unsigned char> pending_state;	// "load for all": sent by save_state
-static double resync_time;
+static bool stopped;			// the host: the game stopped ("Stop game", another ROM) until "Start for all"
+static std::string auto_tried;		// the host's ROM we looked for in the history
+static std::string pending_open;	// a ROM to open (after the frames of this step)
+static int rom_gen, rom_gen_seen;	// ROMs opened (the same Game pointer can come again)
 struct Hash_Rec { uint32_t epoch, frame; std::string md5; };
 static std::deque<Hash_Rec> my_hashes;
 static void *rom_id;			// Game, to see the ROM change
@@ -268,7 +275,8 @@ static Fl_Double_Window *win;
 static Fl_Input *in_server, *in_nick, *in_key, *in_chat;
 static Fl_Secret_Input *in_password;
 static Fl_Int_Input *in_port;
-static Fl_Button *b_connect, *b_server, *b_take, *b_start, *b_load, *b_ctrl;
+static Fl_Button *b_connect, *b_server, *b_take, *b_start, *b_stop, *b_load, *b_ctrl, *b_open;
+static Fl_Hold_Browser *hist;
 static Fl_Choice *ch_ctrl;
 static Fl_Text_Display *log_view;
 static Fl_Text_Buffer *log_buf;
@@ -319,24 +327,149 @@ static int system_now(void)
 	return SegaCD_Started ? 3 : _32X_Started ? 2 : 1;
 }
 
+// the game's id: the MD5 of the ROM as loaded; Sega CD: of the BIOS, the header of the disc and its
+// tracks (the game itself is not in Rom_Data)
 static void rom_md5(uint8_t out[16])
 {
 	mnp_md5 c;
 	mnp_md5_init(&c);
 	if (Game)
+	{
 		mnp_md5_update(&c, Rom_Data, Rom_Size);
+		if (SegaCD_Started)
+		{
+			mnp_md5_update(&c, "SCD", 3);
+			mnp_md5_update(&c, CD_Data, 0x200);
+			for (int t = SCD.TOC.First_Track; t <= SCD.TOC.Last_Track && t - SCD.TOC.First_Track < 100; t++)
+			{
+				const _scd_track &k = SCD.TOC.Tracks[t - SCD.TOC.First_Track];
+				uint8_t b[4] = { k.Type, k.MSF.M, k.MSF.S, k.MSF.F };
+				mnp_md5_update(&c, b, 4);
+			}
+		}
+	}
 	mnp_md5_final(&c, out);
+}
+
+static std::string rom_id_now(void)
+{
+	uint8_t m[16];
+	rom_md5(m);
+	return hex(m, 16);
+}
+
+// ---------------------------------------------------------------------------------------------------
+// [ROM MD5]: the ids of the ROMs opened (path, file size and time: a file changed since is not trusted),
+// so that a client opens the host's game from its ROM history by itself. Kept apart from Rom 1-20,
+// which Gens.exe rewrites in its own order.
+
+struct Rom_Md5 { std::string md5, path; long long size, mtime; };
+static std::vector<Rom_Md5> rom_md5s;	// the latest first
+static const size_t ROM_MD5_MAX = 200;
+
+static bool file_sig(const std::string &path, long long &size, long long &mtime)
+{
+	std::string f = path.substr(0, path.find('|'));	// an archive: archive|file
+	struct stat st;
+	if (fl_stat(f.c_str(), &st))
+		return false;
+	size = (long long) st.st_size;
+	mtime = (long long) st.st_mtime;
+	return true;
+}
+
+// a ROM of the history (or opened before) with this id, still the same file
+static std::string rom_for_id(const std::string &md5)
+{
+	for (auto &e : rom_md5s)
+	{
+		long long sz, mt;
+		if (e.md5 == md5 && file_sig(e.path, sz, mt) && sz == e.size && mt == e.mtime)
+			return e.path;
+	}
+	return "";
+}
+
+static bool history_has(const std::string &path, const std::string &md5)
+{
+	for (auto &e : rom_md5s)
+		if (e.path == path)
+		{
+			long long sz, mt;
+			return e.md5 == md5 && file_sig(e.path, sz, mt) && sz == e.size && mt == e.mtime;
+		}
+	return false;
+}
+
+void Netplay_Rom_Opened(void)
+{
+	if (!Game || !Recent_Rom[0][0])
+		return;
+	Rom_Md5 e;
+	e.path = Recent_Rom[0];	// Pre_Load_Rom put it first
+	rom_gen++;
+	if (!file_sig(e.path, e.size, e.mtime))
+		return;
+	e.md5 = rom_id_now();
+	for (size_t i = 0; i < rom_md5s.size(); i++)
+		if (rom_md5s[i].path == e.path)
+		{
+			rom_md5s.erase(rom_md5s.begin() + i);
+			break;
+		}
+	rom_md5s.insert(rom_md5s.begin(), e);
+	if (rom_md5s.size() > ROM_MD5_MAX)
+		rom_md5s.resize(ROM_MD5_MAX);
+	if (win)
+		update_window();
+}
+
+void Netplay_Load_Config(void)
+{
+	rom_md5s.clear();
+	for (size_t i = 1; i <= ROM_MD5_MAX; i++)
+	{
+		char key[16], v[1200];
+		sprintf(key, "%d", (int) i);
+		Ini_Get_String("ROM MD5", key, "", v, sizeof(v));
+		if (!v[0])
+			break;
+		char md5[40];
+		long long sz, mt;
+		int n = 0;
+		if (sscanf(v, "%32[0-9a-f],%lld,%lld,%n", md5, &sz, &mt, &n) == 3 && n && strlen(md5) == 32)
+			rom_md5s.push_back({ md5, v + n, sz, mt });
+	}
+}
+
+void Netplay_Save_Config(void (*set)(const char *section, const char *key, const char *value))
+{
+	for (size_t i = 0; i < ROM_MD5_MAX; i++)
+	{
+		char key[16], v[1200] = "";
+		sprintf(key, "%d", (int) i + 1);
+		if (i < rom_md5s.size())
+			snprintf(v, sizeof(v), "%s,%lld,%lld,%s", rom_md5s[i].md5.c_str(), rom_md5s[i].size, rom_md5s[i].mtime,
+				rom_md5s[i].path.c_str());
+		else
+		{
+			char old[8];
+			Ini_Get_String("ROM MD5", key, "", old, sizeof(old));
+			if (!old[0])
+				break;	// nothing more in gens.cfg
+		}
+		set("ROM MD5", key, v);
+	}
 }
 
 static void make_my_info(void)
 {
 	my_info.valid = true;
 	my_info.system = system_now();
+	my_info.stopped = stopped;
 	if (Game)
 	{
-		uint8_t m[16];
-		rom_md5(m);
-		my_info.rom_md5 = hex(m, 16);
+		my_info.rom_md5 = rom_id_now();
 		my_info.rom_name = Rom_Name;
 	}
 	else
@@ -357,14 +490,21 @@ static std::string compatible(void)
 	if (!h)
 		return "no host (nobody has controller 1)";
 	if (h->self)
-		return Game ? "" : "open a game (File > Open ROM)";
+	{
+		if (!Game)
+			return "open a game (Open ROM)";
+		return stopped ? "the game is stopped: \"Start for all\" when the players are ready" : "";
+	}
 	if (!h->info.valid)
 		return "waiting for the host's information";
 	if (h->info.rom_md5.empty())
 		return "the host has no game open";
 	if (!Game || my_info.rom_md5 != h->info.rom_md5 || my_info.system != h->info.system)
-		return "the game differs: the host plays \"" + h->info.rom_name + "\" (MD5 " + h->info.rom_md5.substr(0, 8) +
-			"...); open the same ROM" + (Game ? std::string(" (yours: \"") + Rom_Name + "\")" : std::string());
+		return "the game differs: the host plays \"" + h->info.rom_name + "\"; open the same ROM" +
+			(Game ? std::string(" (yours: \"") + Rom_Name + "\")" : std::string()) +
+			(rom_for_id(h->info.rom_md5).empty() ? " (not found in your ROM history)" : "");
+	if (h->info.stopped)
+		return "the host stopped the game";
 	std::string d = settings_diff(h->info.set, current_settings());
 	if (!d.empty())
 		return "settings differ (" + d + "): \"Use the host's settings\", or wait for the host to start";
@@ -407,8 +547,8 @@ static void send_info(void)
 	make_my_info();
 	const Net_Settings &s = my_info.set;
 	char b[512];
-	snprintf(b, sizeof(b), "INFO v=1 sys=%d rom=%s region=%d m68k=%d ram=%d msh2=%d ssh2=%d pads=%x,%x,%x,%x,%x spr=%d snd=%d rate=%d "
-		"z80=%d ym=%d psg=%d dac=%d ymhq=%d cdsync=%d name=%s", my_info.system,
+	snprintf(b, sizeof(b), "INFO v=2 sys=%d stop=%d rom=%s region=%d m68k=%d ram=%d msh2=%d ssh2=%d pads=%x,%x,%x,%x,%x spr=%d snd=%d rate=%d "
+		"z80=%d ym=%d psg=%d dac=%d ymhq=%d cdsync=%d name=%s", my_info.system, (int) my_info.stopped,
 		my_info.rom_md5.empty() ? "-" : my_info.rom_md5.c_str(), s.region, s.m68k, s.ram2mb, s.msh2, s.ssh2, s.pads[0],
 		s.pads[1], s.pads[2], s.pads[3], s.pads[4], s.sprite_over, s.sound, s.rate, s.z80, s.ym, s.psg, s.dac, s.ym_hq,
 		s.cd_sync, my_info.rom_name.c_str());
@@ -419,12 +559,13 @@ static bool parse_info(const char *p, Net_Info &i)
 {
 	Net_Settings &s = i.set;
 	char rom[64] = "";
-	int n = 0;
-	if (sscanf(p, "INFO v=1 sys=%d rom=%63s region=%d m68k=%d ram=%d msh2=%d ssh2=%d pads=%x,%x,%x,%x,%x spr=%d snd=%d rate=%d "
-		"z80=%d ym=%d psg=%d dac=%d ymhq=%d cdsync=%d name=%n", &i.system, rom, &s.region, &s.m68k, &s.ram2mb, &s.msh2,
+	int n = 0, stop = 0;
+	if (sscanf(p, "INFO v=2 sys=%d stop=%d rom=%63s region=%d m68k=%d ram=%d msh2=%d ssh2=%d pads=%x,%x,%x,%x,%x spr=%d snd=%d rate=%d "
+		"z80=%d ym=%d psg=%d dac=%d ymhq=%d cdsync=%d name=%n", &i.system, &stop, rom, &s.region, &s.m68k, &s.ram2mb, &s.msh2,
 		&s.ssh2, &s.pads[0], &s.pads[1], &s.pads[2], &s.pads[3], &s.pads[4], &s.sprite_over, &s.sound, &s.rate, &s.z80, &s.ym,
-		&s.psg, &s.dac, &s.ym_hq, &s.cd_sync, &n) < 21 || !n)
+		&s.psg, &s.dac, &s.ym_hq, &s.cd_sync, &n) < 22 || !n)
 		return false;
+	i.stopped = stop != 0;
 	i.rom_md5 = strcmp(rom, "-") ? rom : "";
 	i.rom_name = p + n;
 	i.valid = true;
@@ -458,6 +599,15 @@ static void service(const char *nick, const char *line)
 				if (ok_now && !ok_before)
 					mnp_send_state(net);
 			}
+			// the host's game is another: open it from the ROM history (once for each game of the host)
+			if (p == host_player() && !p->self && p->info.valid && !p->info.rom_md5.empty() &&
+				p->info.rom_md5 != auto_tried && (!Game || p->info.rom_md5 != my_info.rom_md5))
+			{
+				auto_tried = p->info.rom_md5;
+				std::string path = rom_for_id(p->info.rom_md5);
+				if (!path.empty())
+					pending_open = path;
+			}
 		}
 		update_playing();
 		update_window();
@@ -466,6 +616,8 @@ static void service(const char *nick, const char *line)
 	{
 		// the host starts: its settings for everyone with its ROM; its state follows
 		Net_Player *h = host_player();
+		if (h && !h->self)
+			h->info.stopped = false;
 		if (h && !h->self && h->info.valid && Game && my_info.rom_md5 == h->info.rom_md5 &&
 			my_info.system == h->info.system)
 		{
@@ -500,6 +652,16 @@ static void service(const char *nick, const char *line)
 					}
 					break;
 				}
+	}
+	else if (!strncmp(line, "STOP", 4))
+	{
+		Net_Player *h = host_player();
+		if (h && !h->self && p == h)
+		{
+			h->info.stopped = true;
+			log_line("* The host stopped the game");
+		}
+		update_playing();
 	}
 	else if (!strncmp(line, "SAY ", 4))
 	{
@@ -698,7 +860,7 @@ static bool connect_to(const char *address, const char *nick, const char *key, c
 	}
 	l.local_players = 1;
 	l.nick = nick && nick[0] ? nick : "Player";
-	l.emulator = "Gens64 NP1";
+	l.emulator = "Gens64 NP2";	// the version of the service lines: other versions do not meet
 	l.fps = (CPU_Mode ? 50u : 60u) << 24;
 	mnp_callbacks cb = { NULL, cb_text, cb_players, cb_save, cb_load, cb_command, cb_md5, cb_ping };
 	char err[256];
@@ -709,11 +871,13 @@ static bool connect_to(const char *address, const char *nick, const char *key, c
 		return false;
 	}
 	char t[512];
-	snprintf(t, sizeof(t), "* Connecting to %s:%d%s%s", host.c_str(), port, key && key[0] ? ", game key " : "", key ? key : "");
+	snprintf(t, sizeof(t), "* Connecting to %s:%d%s%s", host.c_str(), port, key && key[0] ? ", key " : "", key ? key : "");
 	log_line(t);
 	last_key = key ? key : "";
 	players.clear();
-	playing = got_state = false;
+	playing = got_state = stopped = false;
+	auto_tried.clear();
+	pending_open.clear();
 	my_hashes.clear();
 	saved_paused = Paused;
 	update_window();
@@ -792,12 +956,39 @@ bool Netplay_Read_Controllers(void)
 
 static void check_rom_change(void)
 {
-	if (Game != rom_id || Rom_Size != rom_size_seen || strcmp(Rom_Name, rom_name_seen))
+	if (Game == rom_id && Rom_Size == rom_size_seen && !strcmp(Rom_Name, rom_name_seen) && rom_gen == rom_gen_seen)
+		return;
+	rom_gen_seen = rom_gen;
+	std::string old = my_info.valid ? my_info.rom_md5 : "", now = Game ? rom_id_now() : "";
+	if (now != old && !old.empty() && last_key.empty())
 	{
-		send_info();
-		got_state = false;
-		update_playing();
+		// without a key the room is the game itself (the MD5 of the ROM)
+		end_session("Another game was opened: without a key the room is one game, so netplay ended. Connect again "
+			"with the new game, or use a key to change games in the room.");
+		return;
 	}
+	bool was_stopped = stopped;
+	if (now != old && i_am_host() && !old.empty())
+	{
+		stopped = true;
+		log_line("* You opened another game: it is stopped for all until \"Start for all\"");
+	}
+	Net_Player *h = host_player();
+	if (!now.empty() && h && !h->self && h->info.valid && h->info.rom_md5 == now && h->info.set != current_settings())
+	{
+		// the host's game: its settings too
+		if (!settings_saved)
+		{
+			saved_settings = current_settings();
+			settings_saved = true;
+		}
+		apply_settings(h->info.set);
+	}
+	send_info();
+	if (stopped && !was_stopped && i_am_host())
+		send_service("STOP");
+	got_state = false;
+	update_playing();
 }
 
 void Netplay_Step(bool allow_sleep)
@@ -813,6 +1004,8 @@ void Netplay_Step(bool allow_sleep)
 		{
 			std::string l = "[server] " + server_log.front();
 			server_log.pop_front();
+			if (l.find("IPv6") != std::string::npos)
+				continue;	// a system without IPv6: the server listens on IPv4 anyway
 			if (log_buf)
 			{
 				log_buf->append(l.c_str());
@@ -892,6 +1085,15 @@ void Netplay_Step(bool allow_sleep)
 				}
 			}
 		}
+	}
+	if (net && !pending_open.empty())
+	{
+		std::string p = pending_open;
+		pending_open.clear();
+		log_line(("* Opening the host's game from your ROM history: " + Gui_History_Label(p.c_str())).c_str());
+		if (Gui_Open_Rom(p.c_str()) <= 0)
+			log_line("* It could not be opened");
+		return;
 	}
 	if (emulated)
 	{
@@ -984,6 +1186,19 @@ static void update_window(void)
 			s += " - " + p.info.rom_name;
 		list->add(s.c_str());
 	}
+	// the ROM history: "> " before the host's game
+	Net_Player *hp = host_player();
+	std::string want = hp && !hp->self && hp->info.valid ? hp->info.rom_md5 : "";
+	int top = hist->topline();
+	hist->clear();
+	for (int i = 0; i < MAX_RECENT_ROMS && Recent_Rom[i][0]; i++)
+	{
+		bool match = !want.empty() && history_has(Recent_Rom[i], want);
+		std::string l = (match ? "> " : "   ") + Gui_History_Label(Recent_Rom[i]);
+		hist->add(l.c_str(), (void *) Recent_Rom[i]);
+	}
+	if (top > 0 && top <= hist->size())
+		hist->topline(top);
 	std::string st;
 	if (!net)
 		st = "Not connected";
@@ -999,8 +1214,16 @@ static void update_window(void)
 		host_player()->info.rom_md5 == my_info.rom_md5 && host_player()->info.set != current_settings();
 	if (can_take) b_take->activate(); else b_take->deactivate();
 	if (host && Game) b_start->activate(); else b_start->deactivate();
+	if (host && Game && !stopped) b_stop->activate(); else b_stop->deactivate();
 	if (joined && playing) b_load->activate(); else b_load->deactivate();
 	if (joined) { b_ctrl->activate(); ch_ctrl->activate(); } else { b_ctrl->deactivate(); ch_ctrl->deactivate(); }
+	{
+		int c = ch_ctrl->value();
+		uint32_t mine = joined ? mnp_local_mask(net) : 0;
+		b_ctrl->label(c >= CONTROLLERS ? "Watch" : (mine & (1u << c)) ? "Release" : "Take");
+		if (c >= CONTROLLERS && !mine)
+			b_ctrl->deactivate();
+	}
 	if (joined) in_chat->activate(); else in_chat->deactivate();
 	win->redraw();
 }
@@ -1082,11 +1305,42 @@ static void cb_start(Fl_Widget *, void *)
 {
 	if (!net || !i_am_host() || !Game)
 		return;
+	stopped = false;
+	update_playing();	// we play: save_state gives the state
 	send_info();
 	send_service("START");
-	got_state = false;
 	mnp_send_state(net);	// after START: everyone with the ROM took the settings
 	log_line("* Game started for all");
+}
+
+static void cb_stop(Fl_Widget *, void *)
+{
+	if (!net || !i_am_host() || stopped)
+		return;
+	stopped = true;
+	send_info();
+	send_service("STOP");
+	log_line("* You stopped the game for all: open another game, or \"Start for all\" to go on");
+	update_playing();
+}
+
+static void cb_open(Fl_Widget *, void *)
+{
+	Gui_Open_Rom(NULL);
+}
+
+static void cb_hist(Fl_Widget *, void *)
+{
+	int n = hist->value();
+	if (n <= 0 || !Fl::event_clicks())
+		return;	// a double click opens
+	Fl::event_clicks(0);
+	const char *path = (const char *) hist->data(n);
+	if (path && path[0])
+	{
+		std::string p = path;	// Gui_Open_Rom reorders Recent_Rom
+		Gui_Open_Rom(p.c_str());
+	}
 }
 
 static void cb_load(Fl_Widget *, void *)
@@ -1108,10 +1362,18 @@ static void cb_ctrl(Fl_Widget *, void *)
 	int c = ch_ctrl->value();
 	if (c < 0)
 		return;
-	if (c < CONTROLLERS)
-		mnp_take(net, 1u << c);
+	uint32_t mine = mnp_local_mask(net);
+	if (c < CONTROLLERS && (mine & (1u << c)))
+		mnp_drop(net, 1u << c);		// ours: give it back
+	else if (c < CONTROLLERS)
+		mnp_take(net, 1u << c);		// from whoever has it, ours too
 	else
-		mnp_drop(net, mnp_local_mask(net));	// watch
+		mnp_drop(net, mine);		// watch only
+}
+
+static void cb_ctrl_choice(Fl_Widget *, void *)
+{
+	update_window();
 }
 
 static void cb_close(Fl_Widget *w, void *)
@@ -1123,46 +1385,59 @@ void Gui_Netplay_Window(void)
 {
 	if (!win)
 	{
-		win = new Fl_Double_Window(640, 470, "Netplay (Mednafen protocol)");
-		in_server = new Fl_Input(70, 10, 200, 25, "Server:");
+		win = new Fl_Double_Window(700, 485, "Netplay (Mednafen protocol)");
+		in_server = new Fl_Input(70, 10, 175, 25, "Server:");
 		in_server->tooltip("host or host:port of a Mednafen netplay server (port 4046 if not given)");
 		in_nick = new Fl_Input(330, 10, 120, 25, "Nick:");
-		b_connect = new Fl_Button(470, 10, 160, 25, "Connect");	// not Return: Enter in the game must not disconnect
+		b_connect = new Fl_Button(545, 10, 145, 25, "Connect");	// not Return: Enter in the game must not disconnect
 		b_connect->callback(cb_connect);
-		in_key = new Fl_Input(70, 40, 200, 25, "Game key:");
-		in_key->tooltip("Players with the same key meet in one room whatever their ROMs, and Gens64 tells "
-			"what differs.\nEmpty: the room is the game itself (players with other ROMs do not meet).");
+		in_key = new Fl_Input(70, 40, 175, 25, "Key:");
+		in_key->tooltip("Players with the same key meet in one room whatever their ROMs: Gens64 tells what differs,\n"
+			"and the host can change the game in the room.\n"
+			"Empty: the room is the game itself (players with other ROMs do not meet; another game ends netplay).");
 		in_password = new Fl_Secret_Input(330, 40, 120, 25, "Password:");
 		in_password->tooltip("The server's password (and of your own server)");
-		in_port = new Fl_Int_Input(510, 40, 50, 25, "Port:");
-		b_server = new Fl_Button(565, 40, 65, 25, "Start server");
-		b_server->labelsize(11);
+		in_port = new Fl_Int_Input(495, 40, 45, 25, "Port:");
+		b_server = new Fl_Button(545, 40, 145, 25, "Start server");
 		b_server->callback(cb_server);
 		b_server->tooltip("Start a server of your own (mednafen-server) in Gens64 and connect to it: you are the host.\n"
 			"Others connect to your address; from the Internet the TCP port must be open on the router.");
 		log_buf = new Fl_Text_Buffer();
-		log_view = new Fl_Text_Display(10, 75, 400, 300);
+		log_view = new Fl_Text_Display(10, 75, 420, 300);
 		log_view->buffer(log_buf);
 		log_view->wrap_mode(Fl_Text_Display::WRAP_AT_BOUNDS, 0);
-		list = new Fl_Hold_Browser(420, 75, 210, 220);
-		ch_ctrl = new Fl_Choice(420, 300, 120, 25);
+		list = new Fl_Hold_Browser(440, 75, 250, 95);
+		hist = new Fl_Hold_Browser(440, 175, 250, 105);
+		hist->format_char(0);
+		hist->callback(cb_hist);
+		hist->when(FL_WHEN_RELEASE_ALWAYS);
+		hist->tooltip("ROM history: a double click opens the ROM; \">\" marks the host's game");
+		b_open = new Fl_Button(440, 285, 250, 25, "Open ROM...");
+		b_open->callback(cb_open);
+		ch_ctrl = new Fl_Choice(440, 315, 155, 25);
 		ch_ctrl->add("Player 1|Player 2|Player 3|Player 4|Watch only");
 		ch_ctrl->value(1);
-		b_ctrl = new Fl_Button(545, 300, 85, 25, "Take");
+		ch_ctrl->callback(cb_ctrl_choice);
+		b_ctrl = new Fl_Button(600, 315, 90, 25, "Take");
 		b_ctrl->callback(cb_ctrl);
-		b_ctrl->tooltip("Take this controller (from whoever has it), or just watch");
-		b_take = new Fl_Button(420, 330, 210, 25, "Use the host's settings");
+		b_ctrl->tooltip("Take this controller (from whoever has it; you can have several),\n"
+			"give it back (Release) if it is yours, or give back all and just watch");
+		b_take = new Fl_Button(440, 345, 250, 25, "Use the host's settings");
 		b_take->callback(cb_take);
-		in_chat = new Fl_Input(10, 380, 400, 25);
+		in_chat = new Fl_Input(10, 380, 420, 25);
 		in_chat->when(FL_WHEN_ENTER_KEY_ALWAYS);
 		in_chat->callback(cb_chat);
-		b_start = new Fl_Button(420, 360, 100, 25, "Start for all");
+		b_start = new Fl_Button(440, 375, 122, 25, "Start for all");
 		b_start->callback(cb_start);
 		b_start->tooltip("Host: everyone with your ROM takes your settings and gets your state; the game goes on for all");
-		b_load = new Fl_Button(525, 360, 105, 25, "Load for all...");
+		b_stop = new Fl_Button(568, 375, 122, 25, "Stop game");
+		b_stop->callback(cb_stop);
+		b_stop->tooltip("Host: stop the game for all (the connection stays); then open another game (with a key)\n"
+			"or \"Start for all\" to go on. Players who have the game in their ROM history open it by themselves.");
+		b_load = new Fl_Button(440, 405, 250, 25, "Load for all...");
 		b_load->callback(cb_load);
 		b_load->tooltip("Load a state for all players (F8 / Load State in netplay does the same)");
-		status_box = new Fl_Box(10, 412, 620, 50);
+		status_box = new Fl_Box(10, 435, 680, 45);
 		status_box->align(FL_ALIGN_LEFT | FL_ALIGN_INSIDE | FL_ALIGN_WRAP | FL_ALIGN_TOP);
 		win->callback(cb_close);
 		win->end();
