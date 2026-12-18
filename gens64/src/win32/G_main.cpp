@@ -32,6 +32,7 @@
 #include "io.h"
 #include "psg.h"
 #include "ym2612.h"
+#include "ym_audio.h"
 #include "pwm.h"
 #include "scrshot.h"
 #include "vdp_io.h"
@@ -4474,16 +4475,15 @@ dialogAgain: //Nitsuja added this
 					Change_CDDA(hWnd);
 					return 0;
 
-				case ID_SOUND_DACIMPROV:
-					Change_DAC_Improv(hWnd);
-					return 0;
 
 				case ID_SOUND_PSGIMPROV:
 //					Change_PSG_Improv(hWnd);
 					return 0;
 
-				case ID_SOUND_YMIMPROV:
-					Change_YM2612_Improv(hWnd);
+				case ID_SOUND_YMIMPROV:	// gens64: the YM2612 heard, ymfm / Gens (ym_audio.h)
+					YM_Audio_Set_Core(YM_Audio_Core == YM_AUDIO_GENS ? YM_AUDIO_YMFM : YM_AUDIO_GENS);
+					Put_Info((char *) (YM_Audio_Core == YM_AUDIO_GENS ? "YM2612 sound: Gens" : "YM2612 sound: ymfm"), 1000);
+					Build_Main_Menu();
 					return 0;
 
 				case ID_SOUND_ENABLE:
@@ -5910,12 +5910,9 @@ HMENU Build_Main_Menu(void)
 
 	InsertMenu(Sound, i++, MF_SEPARATOR, NULL, NULL);
 
-	MENU_L(Sound, i++, Flags | (YM2612_Improv ? MF_CHECKED : MF_UNCHECKED),
-		ID_SOUND_YMIMPROV, "YM2612 High Quality", "", "YM2612 High &Quality");
-/*	MENU_L(Sound, i++, Flags | (PSG_Improv ? MF_CHECKED : MF_UNCHECKED),
-		ID_SOUND_PSGIMPROV, "PSG High Quality", "", "PSG High &Quality"); */
-	MENU_L(Sound, i++, Flags | (DAC_Improv ? MF_CHECKED : MF_UNCHECKED),
-		ID_SOUND_DACIMPROV, "DAC High Quality", "", "DAC High &Quality");
+	// gens64: YM2612 / DAC High Quality removed; the YM2612 heard: ymfm or Gens' own (ym_audio.h)
+	MENU_L(Sound, i++, Flags | (YM_Audio_Core != YM_AUDIO_GENS ? MF_CHECKED : MF_UNCHECKED),
+		ID_SOUND_YMIMPROV, "YM2612 sound by ymfm", "", "YM2612 sound by &ymfm");
 
 	InsertMenu(Sound, i++, MF_SEPARATOR, NULL, NULL);
 

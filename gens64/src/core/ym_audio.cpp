@@ -21,9 +21,7 @@ int main68k_readOdometer(void);
 }
 
 int YM_Audio_Core = YM_AUDIO_YMFM;
-extern "C" double YM_Audio_Cmp_Gens = -1;	// GENS64_YM_CMP: the sum of squares of Gens' YM2612 (ym2612.c)
-static double cmp_ymfm;
-static int cmp_frames = -1;
+
 
 // ymfm gives about 16 bits for the whole chip; in the mix of Gens its YM2612 is lower (calibrated on music)
 #define YM_AUDIO_GAIN 3.0	// Gens' YM2612 is about 3 times ymfm (Flashback, Comix Zone: RMS 0.33-0.4)
@@ -192,7 +190,6 @@ extern "C" void YM_Audio_Set_Core(int core)
 
 extern "C" void YM_Audio_Frame(int *left, int *right, int length, int out)
 {
-	static int dbg; if (getenv("GENS64_YM_DBG") && dbg++ % 60 == 0) fprintf(stderr, "ymdbg core %d chip %p rate %d len %d out %d ev %d\n", YM_Audio_Core, (void *) ymfm_chip, Sound_Rate, length, out, (int) events.size()); if (getenv("GENS64_YM_DBG")) fflush(stderr);
 	if (YM_Audio_Core == YM_AUDIO_GENS || !ymfm_chip || Sound_Rate <= 0)
 	{
 		events.clear();
@@ -272,23 +269,8 @@ extern "C" void YM_Audio_Frame(int *left, int *right, int length, int out)
 			double sl = dc_yl * YM_AUDIO_GAIN, sr = dc_yr * YM_AUDIO_GAIN;
 			left[j] += (int) sl;
 			right[j] += (int) sr;
-			cmp_ymfm += sl * sl + sr * sr;
 		}
 	}
 	last_l = flt_l[n - 1];
 	last_r = flt_r[n - 1];
-	if (cmp_frames < 0)
-	{
-		cmp_frames = 0;
-		if (getenv("GENS64_YM_CMP"))
-			YM_Audio_Cmp_Gens = 0;
-	}
-	if (YM_Audio_Cmp_Gens >= 0 && ++cmp_frames % 300 == 0)
-	{
-		fprintf(stderr, "ym cmp: rms gens %.0f ymfm %.0f ratio %.3f\n", sqrt(YM_Audio_Cmp_Gens / (300.0 * 2 * Seg_Length)),
-			sqrt(cmp_ymfm / (300.0 * 2 * Seg_Length)), YM_Audio_Cmp_Gens > 0 ? sqrt(cmp_ymfm / YM_Audio_Cmp_Gens) : 0.0);
-		fflush(stderr);
-		YM_Audio_Cmp_Gens = 0;
-		cmp_ymfm = 0;
-	}
 }

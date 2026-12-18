@@ -2581,18 +2581,7 @@ void YM2612_Special_Update(void)
 			   savestates), its sound into a buffer of its own */
 			static int scratch[2][4096];
 			int *sb[2] = { scratch[0], scratch[1] };
-			int n = YM_Len > 4096 ? 4096 : YM_Len;
-			extern double YM_Audio_Cmp_Gens;	/* ym_audio.cpp: GENS64_YM_CMP (the levels compared) */
-			if (YM_Audio_Cmp_Gens >= 0)
-			{
-				int k;
-				memset(scratch, 0, sizeof(scratch));
-				YM2612_Update(sb, n);
-				for (k = 0; k < n; k++)
-					YM_Audio_Cmp_Gens += (double) scratch[0][k] * scratch[0][k] + (double) scratch[1][k] * scratch[1][k];
-			}
-			else
-				YM2612_Update(sb, n);
+			YM2612_Update(sb, YM_Len > 4096 ? 4096 : YM_Len);
 		}
 
 		YM_Buf[0] = LeftAudioBuffer() + Sound_Extrapol[VDP_Current_Line + 1][0];

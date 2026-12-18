@@ -26,6 +26,7 @@
 #include "mem_SH2.h"
 #include "mem_Z80.h"
 #include "ym2612.h"
+#include "ym_audio.h"
 #include "psg.h"
 #include "pcm.h"
 #include "pwm.h"
@@ -345,10 +346,8 @@ int Save_Config(char *File_Name)
 	WritePrivateProfileString("Sound", "PWM State", Str_Tmp, Conf_File);
 	wsprintf(Str_Tmp, "%d", CDDA_Enable & 1);
 	WritePrivateProfileString("Sound", "CDDA State", Str_Tmp, Conf_File);
-	wsprintf(Str_Tmp, "%d", YM2612_Improv & 1);
-	WritePrivateProfileString("Sound", "YM2612 Improvement", Str_Tmp, Conf_File);
-	wsprintf(Str_Tmp, "%d", DAC_Improv & 1);
-	WritePrivateProfileString("Sound", "DAC Improvement", Str_Tmp, Conf_File);
+	wsprintf(Str_Tmp, "%d", YM_Audio_Core);	// gens64: the YM2612 heard (ym_audio.h); High Quality removed
+	WritePrivateProfileString("Sound", "YM2612 Core", Str_Tmp, Conf_File);
 //	wsprintf(Str_Tmp, "%d", PSG_Improv & 1);
 //	WritePrivateProfileString("Sound", "PSG Improvement", Str_Tmp, Conf_File);
 

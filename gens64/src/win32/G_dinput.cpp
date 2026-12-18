@@ -372,9 +372,8 @@ static InputButton s_inputButtons [] =
 	{MOD_CONTROL|MOD_SHIFT,   'P',     ID_SOUND_PLAYGYM,         0, NULL, "Play GYM", "GYMKey"},
 	{MOD_NONE,              VK_NONE,   ID_SOUND_STARTWAVDUMP,    0, NULL, "Dump WAV", "WAVKey"},
 
-	{MOD_NONE,             VK_NONE,    ID_SOUND_DACIMPROV,       0, NULL, "Improved DAC On/Off", "ImpDACKey"},
 //	{MOD_NONE,             VK_NONE,    ID_SOUND_PSGIMPROV,       0, NULL, "Improved PSG On/Off", "ImpPSGKey"},
-	{MOD_NONE,             VK_NONE,    ID_SOUND_YMIMPROV,        0, NULL, "Improved YM On/Off", "ImpYMKey"},
+	{MOD_NONE,             VK_NONE,    ID_SOUND_YMIMPROV,        0, NULL, "YM2612 Sound ymfm / Gens", "ImpYMKey"},
 	{MOD_NONE,             VK_NONE,    ID_SOUND_SOFTEN,          0, NULL, "Sound Soften Filter On/Off", "SoundSoftenKey"},
 
 	{MOD_NONE,              VK_NONE,   ID_OPTIONS_JOYPADSETTING, 0, NULL, "Configure Input", "ConfigInputKey"},
