@@ -14,6 +14,7 @@
 #ifdef _WIN32
 #include <windows.h>
 #include <mmsystem.h>
+#include <ole2.h>	// OleInitialize
 #include <direct.h>
 #define getcwd _getcwd
 #define PATH_SEP "\\"
@@ -782,6 +783,10 @@ int main(int argc, char **argv)
 {
 #ifdef _WIN32
 	timeBeginPeriod(1);	// the waits of 1 ms below (Fl::wait): the timer of Windows ticks every 15.6 ms otherwise
+	// COM of this thread as OLE wants it (single-threaded apartment), before SDL: its joystick code
+	// (Windows.Gaming.Input) would make it multithreaded first, OleInitialize of FLTK then failed and
+	// the windows took no dropped files
+	OleInitialize(NULL);
 #endif
 	const char *rom = arg_value(argc, argv, "-rom"), *movie = arg_value(argc, argv, "-play");
 	const char *hashlog = arg_value(argc, argv, "-hashlog"), *movie_state = arg_value(argc, argv, "-moviestate");

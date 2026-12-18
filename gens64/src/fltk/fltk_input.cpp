@@ -1,7 +1,7 @@
 // gens64: the controllers of gens-fltk: the keys of the 8 joypads (2 ports, 4 with a team player) as Keys_Def
 // and Update_Controllers of Gens.exe (G_dinput.cpp), with its codes in gens.cfg ([Input] P1.Up ... P2D.Z):
 // a key of the keyboard is a DirectInput scan code (DIK_*, < 0x100), a joypad is 0x1000 + 0x100 * pad +
-// an axis (1-0xA), a button (0x10 + n) or a hat (0x80 + 0x10 * hat + 1-4), as Check_Key_Pressed reads it.
+// an axis (1-0xA; gens64: 0xB-0xE the 6th and 7th axes, unknown to Gens.exe), a button (0x10 + n) or a hat (0x80 + 0x10 * hat + 1-4), as Check_Key_Pressed reads it.
 // The keys set in Gens.exe work here and back. Joypads through SDL3 (joystick API: the buttons and axes
 // in the order of the device, as DirectInput gives them).
 #include <stdio.h>
@@ -195,14 +195,22 @@ static bool pad_pressed(int key)
 		int b = (key & 0xFF) - 0x10;
 		return b < SDL_GetNumJoystickButtons(j) && SDL_GetJoystickButton(j, b);
 	}
-	static const struct { int axis, sign; } axes[11] =
+	// 1-0xA as Gens.exe (Y, X, Rx, Ry, Z); gens64: 0xB-0xE the 6th and 7th axes (the second trigger of
+	// an XInput pad: DirectInput put both triggers on Z, SDL gives each its own axis)
+	static const struct { int axis, sign; } axes[15] =
 	{
 		{ -1, 0 }, { 1, -1 }, { 1, 1 }, { 0, -1 }, { 0, 1 }, { 3, -1 }, { 3, 1 }, { 4, -1 }, { 4, 1 }, { 2, -1 }, { 2, 1 },
+		{ 5, -1 }, { 5, 1 }, { 6, -1 }, { 6, 1 },
 	};
 	int a = key & 0xF;
-	if (a < 1 || a > 0xA || axes[a].axis >= SDL_GetNumJoystickAxes(j))
+	if (a < 1 || a > 0xE || axes[a].axis >= SDL_GetNumJoystickAxes(j))
 		return false;
 	int v = SDL_GetJoystickAxis(j, axes[a].axis);
+	// a trigger rests at one end (-32768): pressed past its middle, and no "other direction" (it was
+	// always pressed, so the key settings never saw it newly pressed)
+	Sint16 rest = 0;
+	if (SDL_GetJoystickAxisInitialState(j, axes[a].axis, &rest) && rest <= -30000)
+		return axes[a].sign > 0 && v > 0;
 	return axes[a].sign < 0 ? v < -16384 : v > 16384;
 }
 
@@ -236,7 +244,7 @@ int Input_Pad_Pressed_New(void)
 		{
 			if ((c & 0x80) && (c & 0xF) > 4)
 				continue;
-			if (!(c & 0xF0) && c > 0xA)
+			if (!(c & 0xF0) && c > 0xE)
 				continue;
 			int key = 0x1000 + 0x100 * p + c;
 			bool now = pad_pressed(key);
@@ -279,9 +287,10 @@ const char *Input_Key_Name(int key)
 		snprintf(name, sizeof(name), "Pad%dButton%d", pad, (key & 0xFF) - 0xF);
 	else
 	{
-		static const char *axes[] = { "?", "Up", "Down", "Left", "Right", "RLeft", "RRight", "RUp", "RDown", "ZRight", "ZLeft" };
+		static const char *axes[] = { "?", "Up", "Down", "Left", "Right", "RLeft", "RRight", "RUp", "RDown", "ZRight", "ZLeft",
+			"Axis6-", "Axis6+", "Axis7-", "Axis7+" };
 		int a = key & 0xF;
-		snprintf(name, sizeof(name), "Pad%d%s", pad, a <= 0xA ? axes[a] : "?");
+		snprintf(name, sizeof(name), "Pad%d%s", pad, a <= 0xE ? axes[a] : "?");
 	}
 	return name;
 }
