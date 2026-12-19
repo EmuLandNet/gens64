@@ -67,6 +67,29 @@ while i < len(todo):
         preset(p)
     elif p.endswith(('.slang', '.inc', '.h', '.glsl', '.hlsl')) or '.' not in os.path.basename(p):
         shader(p)
+# fixes of the shaders for OpenGL (librashader makes GLSL 3.30: the interpolation of a varying must be the
+# same in both stages, Vulkan / D3D let it pass)
+FIXES = {
+    # integer varyings: flat in the fragment stage, nothing in the vertex stage -> link error
+    'ntsc/shaders/ntsc-blastem.slang': [
+        ('layout(location = 2) out int curfield;', 'layout(location = 2) flat out int curfield;'),
+        ('layout(location = 3) out int scanlines;', 'layout(location = 3) flat out int scanlines;'),
+    ],
+}
+
+def fix(rel, out):
+    rel = rel.replace(os.sep, '/')
+    if rel not in FIXES:
+        return
+    with open(out, 'rb') as f:
+        data = f.read()
+    for a, b in FIXES[rel]:
+        if a.encode() not in data:
+            print("fix not applied:", rel, a)
+        data = data.replace(a.encode(), b.encode())
+    with open(out, 'wb') as f:
+        f.write(data)
+
 total = 0
 for p in sorted(done):
     rel = os.path.relpath(p, src)
@@ -76,7 +99,8 @@ for p in sorted(done):
     out = os.path.join(dst, rel)
     os.makedirs(os.path.dirname(out), exist_ok=True)
     shutil.copy2(p, out)
-    total += os.path.getsize(p)
+    fix(rel, out)
+    total += os.path.getsize(out)
 for lic in ('README.md',):
     if os.path.isfile(os.path.join(src, lic)):
         shutil.copy2(os.path.join(src, lic), os.path.join(dst, 'README-slang-shaders.md'))

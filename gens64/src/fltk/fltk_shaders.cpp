@@ -22,13 +22,15 @@
 
 #include <FL/Fl.H>
 #include <FL/Fl_Double_Window.H>
-#include <FL/Fl_Check_Browser.H>
+#include <FL/Fl_Multi_Browser.H>
 #include <FL/Fl_Button.H>
 #include <FL/Fl_Box.H>
 #include <FL/Fl_Scroll.H>
 #include <FL/Fl_Value_Slider.H>
 #include <FL/Fl_Native_File_Chooser.H>
 #include <FL/filename.H>
+#include <FL/fl_utf8.h>
+#include <FL/fl_draw.H>
 #include <FL/gl.h>
 #include <FL/glut.H>	// glutGetProcAddress
 
@@ -679,7 +681,8 @@ void Gui_Shader_Step(int dir)
 		next = -1;
 	else if (next < -1)
 		next = n - 1;
-	if (cur >= 0 || (!chain.empty() && !chain.back().on))
+	// the step slot is the last preset when it is on (an inactive one stays: the default list)
+	if (cur >= 0 && chain.back().on)
 		chain.pop_back();
 	if (next >= 0)
 		chain.push_back({ Shader_Folder() + lib_list[next], true });
@@ -696,7 +699,30 @@ void Shaders_Load_Config(void)
 {
 	Ini_Get_String("FLTK", "Shaders path", "", Shader_Dir, sizeof(Shader_Dir));
 	chain.clear();
-	int n = Ini_Get_Int("Shaders", "Count", 0);
+	int n = Ini_Get_Int("Shaders", "Count", -1);
+	if (n < 0)
+	{	// no [Shaders] yet: the presets of the folder worth a try, all off. Clear writes Count=0: the
+		// list stays empty then. The order is the one of a chain: the source pixels first (NTSC, edge
+		// smoothing), then what is made for the size of the screen (scaling, scanlines, CRT)
+		static const char *const defaults[] = {
+			"ntsc/ntsc-320px-composite.slangp",
+			"edge-smoothing/xbrz/4xbrz-linear.slangp",
+			"edge-smoothing/hqx/hq4x.slangp",
+			"edge-smoothing/scalenx/scale3x.slangp",
+			"edge-smoothing/scalenx/epx.slangp",
+			"edge-smoothing/eagle/super-2xsai.slangp",
+			"interpolation/lanczos2.slangp",
+			"scanlines/scanline.slangp",
+			"crt/crt-easymode.slangp",
+			"crt/crt-lottes.slangp",
+		};
+		for (const char *d : defaults)
+		{
+			std::string p = Shader_Folder() + d;
+			if (fl_access(p.c_str(), 0) == 0)
+				chain.push_back({ p, false });
+		}
+	}
 	for (int i = 1; i <= n && i <= 64; i++)
 	{
 		char key[32], path[1024];
@@ -754,16 +780,86 @@ void Shaders_Save_Config(void (*set)(const char *section, const char *key, const
 // every change is seen at once
 
 static Fl_Double_Window *dlg;
-static Fl_Check_Browser *dlg_list;
 static Fl_Box *dlg_status;
 static Fl_Scroll *dlg_params;
 static bool dlg_params_stale = true;
+static void dialog_toggle(int line);
+
+// the chain list: a click on the check box switches the preset on / off, a click on the name selects
+// it (Ctrl, Shift: several) for Remove and the arrows; Space switches the selected ones
+class Chain_Browser : public Fl_Multi_Browser
+{
+public:
+	Chain_Browser(int X, int Y, int W, int H) : Fl_Multi_Browser(X, Y, W, H) {}
+	int check_size(void) const { return textsize() - 2; }
+protected:
+	int item_width(void *item) const FL_OVERRIDE { return Fl_Multi_Browser::item_width(item) + check_size() + 8; }
+	void item_draw(void *item, int X, int Y, int W, int H) const FL_OVERRIDE
+	{
+		int line = lineno(item), cs = check_size();
+		bool on = line >= 1 && line <= (int) chain.size() && chain[line - 1].on;
+		Fl_Color col = active_r() ? textcolor() : fl_inactive(textcolor());
+		if (item_selected(item))
+			col = fl_contrast(col, selection_color());
+		int cx = X + 3, cy = Y + (H - cs) / 2;
+		fl_color(col);
+		fl_loop(cx, cy, cx, cy + cs, cx + cs, cy + cs, cx + cs, cy);
+		if (on)
+			fl_draw_check(Fl_Rect(cx + 1, cy + 1, cs - 1, cs - 1), col);
+		Fl_Multi_Browser::item_draw(item, X + cs + 6, Y, W - cs - 6, H);
+	}
+	int handle(int e) FL_OVERRIDE
+	{
+		if (e == FL_PUSH && Fl::event_button() == FL_LEFT_MOUSE)
+		{
+			int X, Y, W, H;
+			bbox(X, Y, W, H);
+			void *item = Fl::event_inside(X, Y, W, H) ? find_item(Fl::event_y()) : NULL;
+			int bx = X - hposition();
+			if (item && Fl::event_x() >= bx && Fl::event_x() < bx + check_size() + 6)
+			{
+				take_focus();
+				dialog_toggle(lineno(item));
+				return 1;
+			}
+		}
+		if (e == FL_KEYBOARD && Fl::event_key() == ' ' && !(Fl::event_state() & (FL_CTRL | FL_ALT)))
+		{
+			for (int i = 1; i <= size(); i++)
+				if (selected(i))
+					dialog_toggle(-i);
+			dialog_toggle(0);
+			return 1;
+		}
+		return Fl_Multi_Browser::handle(e);
+	}
+};
+static Chain_Browser *dlg_list;
+
+// the selection survives the refills of the list (by entry, the entries move)
+static std::vector<bool> selection(void)
+{
+	std::vector<bool> sel(chain.size(), false);
+	for (int i = 1; i <= dlg_list->size() && i <= (int) chain.size(); i++)
+		sel[i - 1] = dlg_list->selected(i) != 0;
+	return sel;
+}
+
+static std::vector<bool> keep_selection;
 
 static void fill_list(void)
 {
+	int top = dlg_list->topline();
 	dlg_list->clear();
-	for (const Shader_Entry &e : chain)
-		dlg_list->add(short_name(e.path).c_str(), e.on ? 1 : 0);
+	for (size_t i = 0; i < chain.size(); i++)
+	{
+		dlg_list->add(short_name(chain[i].path).c_str());
+		if (i < keep_selection.size() && keep_selection[i])
+			dlg_list->select((int) i + 1, 1);
+	}
+	keep_selection.clear();
+	if (top > 1 && top <= dlg_list->size())
+		dlg_list->topline(top);
 }
 
 static void cb_param(Fl_Widget *w, void *v)
@@ -824,6 +920,8 @@ static void dialog_update(void)
 {
 	if (!dlg)
 		return;
+	if (keep_selection.empty())
+		keep_selection = selection();
 	fill_list();
 	std::string status;
 	if (!load_library())
@@ -842,21 +940,16 @@ static void dialog_update(void)
 	dlg->redraw();
 }
 
-static void cb_list(Fl_Widget *, void *)
+// line > 0: switch that preset; line < 0: switch it without the update; 0: the update after those
+static void dialog_toggle(int line)
 {
-	// a click on a check box: on / off of that preset
-	bool changed = false;
-	for (int i = 1; i <= dlg_list->nitems() && i <= (int) chain.size(); i++)
-		if ((dlg_list->checked(i) != 0) != chain[i - 1].on)
-		{
-			chain[i - 1].on = dlg_list->checked(i) != 0;
-			changed = true;
-		}
-	if (changed)
-	{
-		Shaders_Changed();
-		dialog_update();
-	}
+	int i = line < 0 ? -line : line;
+	if (i >= 1 && i <= (int) chain.size())
+		chain[i - 1].on = !chain[i - 1].on;
+	if (line < 0)
+		return;
+	Shaders_Changed();
+	dialog_update();
 }
 
 static void cb_add(Fl_Widget *, void *)
@@ -876,27 +969,58 @@ static void cb_add(Fl_Widget *, void *)
 
 static void cb_remove(Fl_Widget *, void *)
 {
-	int i = dlg_list->value();
-	if (i < 1 || i > (int) chain.size())
+	std::vector<bool> sel = selection();
+	std::vector<Shader_Entry> left;
+	for (size_t i = 0; i < chain.size(); i++)
+		if (!sel[i])
+			left.push_back(chain[i]);
+	if (left.size() == chain.size())
 		return;
-	chain.erase(chain.begin() + (i - 1));
+	chain.swap(left);
+	keep_selection.assign(chain.size(), false);
 	Shaders_Changed();
 	dialog_update();
 }
 
+// the selected presets move together, one place up or down; nothing moves at the edge
 static void cb_move(Fl_Widget *, void *v)
 {
-	int i = dlg_list->value(), d = (int) (intptr_t) v;
-	if (i < 1 || i > (int) chain.size() || i + d < 1 || i + d > (int) chain.size())
+	int d = (int) (intptr_t) v, n = (int) chain.size();
+	std::vector<bool> sel = selection();
+	bool any = false;
+	for (int i = 0; i < n; i++)
+		if (sel[i])
+		{
+			any = true;
+			if ((d < 0 && i == 0) || (d > 0 && i == n - 1))
+				return;
+		}
+	if (!any)
 		return;
-	std::swap(chain[i - 1], chain[i - 1 + d]);
+	for (int k = 0; k < n; k++)
+	{
+		int i = d < 0 ? k : n - 1 - k;
+		if (sel[i])
+		{
+			std::swap(chain[i], chain[i + d]);
+			bool t = sel[i]; sel[i] = sel[i + d]; sel[i + d] = t;
+		}
+	}
+	keep_selection = sel;
 	Shaders_Changed();
 	dialog_update();
+	for (int i = 0; i < n; i++)
+		if (sel[i])
+		{
+			dlg_list->make_visible(i + 1);
+			break;
+		}
 }
 
 static void cb_clear(Fl_Widget *, void *)
 {
 	chain.clear();
+	keep_selection.clear();
 	Shaders_Changed();
 	dialog_update();
 }
@@ -936,9 +1060,7 @@ void Gui_Shaders(void)
 		dlg = new Fl_Double_Window(W, H, tr("Shaders"));
 		Fl_Box *t1 = new Fl_Box(10, 8, 300, 20, tr("Chain (first to last):"));
 		t1->align(FL_ALIGN_LEFT | FL_ALIGN_INSIDE);
-		dlg_list = new Fl_Check_Browser(10, 30, 300, 300);
-		dlg_list->when(FL_WHEN_CHANGED);
-		dlg_list->callback(cb_list);
+		dlg_list = new Chain_Browser(10, 30, 300, 300);
 		int bx = 10, by = 336;
 		(new Fl_Button(bx, by, 70, 26, tr("Add...")))->callback(cb_add);
 		(new Fl_Button(bx + 76, by, 70, 26, tr("Remove")))->callback(cb_remove);

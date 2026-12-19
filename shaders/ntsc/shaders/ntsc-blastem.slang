@@ -57,8 +57,8 @@ layout(location = 0) in vec4 Position;
 layout(location = 1) in vec2 TexCoord;
 layout(location = 0) out vec2 texcoord;
 layout(location = 1) out vec2 texsize;
-layout(location = 2) out int curfield;
-layout(location = 3) out int scanlines;
+layout(location = 2) flat out int curfield;
+layout(location = 3) flat out int scanlines;
 layout(location = 4) out float width;
 layout(location = 5) out float interlaced;
 
