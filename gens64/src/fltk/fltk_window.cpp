@@ -357,10 +357,10 @@ static void build_menu(void)
 		last_chip = item("&Sound/P&WM", NULL, cb_chip, GUI_SOUND_PWM, T | (PWM_Enable ? FL_MENU_VALUE : 0) | NL);
 	menubar->mode(last_chip, menubar->mode(last_chip) | D);
 	// the YM2612 heard (ym_audio.h): not the emulation, free in netplay
-	item("&Sound/YM2612 s&ound/&ymfm: YM2612 (Mega Drive 1)", NULL, cb_chip, GUI_SOUND_YM_YMFM, R | (YM_Audio_Core == YM_AUDIO_YMFM ? FL_MENU_VALUE : 0));
-	item("&Sound/YM2612 s&ound/ymfm: YM&3438 (Mega Drive 2)", NULL, cb_chip, GUI_SOUND_YM_YMFM_3438, R | (YM_Audio_Core == YM_AUDIO_YMFM_3438 ? FL_MENU_VALUE : 0));
-	item("&Sound/YM2612 s&ound/&Gens (classic)", NULL, cb_chip, GUI_SOUND_YM_GENS, R | (YM_Audio_Core == YM_AUDIO_GENS ? FL_MENU_VALUE : 0));
-	menubar->mode(Lang_Menu_Find(menubar, "&Sound/YM2612 s&ound"), FL_SUBMENU | D);
+	item("&Sound/YM2612 c&ore/&ymfm: YM2612 (Mega Drive 1)", NULL, cb_chip, GUI_SOUND_YM_YMFM, R | (YM_Audio_Core == YM_AUDIO_YMFM ? FL_MENU_VALUE : 0));
+	item("&Sound/YM2612 c&ore/ymfm: YM&3438 (Mega Drive 2)", NULL, cb_chip, GUI_SOUND_YM_YMFM_3438, R | (YM_Audio_Core == YM_AUDIO_YMFM_3438 ? FL_MENU_VALUE : 0));
+	item("&Sound/YM2612 c&ore/&Gens core", NULL, cb_chip, GUI_SOUND_YM_GENS, R | (YM_Audio_Core == YM_AUDIO_GENS ? FL_MENU_VALUE : 0));
+	menubar->mode(Lang_Menu_Find(menubar, "&Sound/YM2612 c&ore"), FL_SUBMENU | D);
 	item(WAV_Dumping ? "&Sound/Stop &WAV Dump" : "&Sound/Start &WAV Dump", "WAVKey", cb_cmd, GUI_WAV_DUMP, WAV_Dumping ? 0 : game);
 	item(GYM_Dumping ? "&Sound/Stop G&YM Dump" : "&Sound/Start G&YM Dump", "GYMDumpKey", cb_cmd, GUI_GYM_DUMP, GYM_Dumping ? 0 : game);
 

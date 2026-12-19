@@ -125,6 +125,9 @@ void Gui_Change_Country(int num)
 		Timer_Step = 135708;
 	}
 	Gens64_Set_CPL_M68K();	// the 68000 speed
+	// Init_Sound of Change_Country: Seg_Length and the tables of the scan lines for the new CPU_Mode (else
+	// a 50 Hz system ran with 735 samples a frame (60 Hz) and tables for 262 lines; fixed 19.12)
+	Sound_Set_Tables();
 	if (Sound_Enable)
 		restart_sound_chips();
 	if (Game_Mode)
@@ -326,7 +329,7 @@ void Gui_Sound_Chip(int which)
 		// the chip heard (ym_audio.h): the sound only, the emulation stays the same
 		YM_Audio_Set_Core(which == GUI_SOUND_YM_GENS ? YM_AUDIO_GENS : which == GUI_SOUND_YM_YMFM ? YM_AUDIO_YMFM :
 			YM_AUDIO_YMFM_3438);
-		Core_Info(tr_fmt("YM2612 sound: %s", which == GUI_SOUND_YM_GENS ? tr("Gens (classic)") :
+		Core_Info(tr_fmt("YM2612 core: %s", which == GUI_SOUND_YM_GENS ? tr("Gens core") :
 			which == GUI_SOUND_YM_YMFM ? "ymfm, YM2612" : "ymfm, YM3438").c_str());
 		Gui_Update_Menu();
 		return;
