@@ -9,6 +9,7 @@
 #include <math.h>
 #include <vector>
 #include "ymfm_opn.h"
+#include "ym_resample.h"
 
 extern "C" {
 #include "ym_audio.h"
@@ -25,7 +26,7 @@ int YM_Audio_Core = YM_AUDIO_YMFM;
 
 
 // ymfm gives about 16 bits for the whole chip; in the mix of Gens its YM2612 is lower (calibrated on music)
-#define YM_AUDIO_GAIN 3.0	// Gens' YM2612 is about 3 times ymfm (Flashback, Comix Zone: RMS 0.33-0.4)
+#define YM_AUDIO_GAIN 1.5	// half of Gens' YM2612 level (user's choice 19.12: it was too loud next to the PSG)
 
 namespace {
 
@@ -87,31 +88,9 @@ int chip_core = -1;	// the kind of ymfm_chip
 Chip *ymfm_chip;
 std::vector<Event> events;
 std::vector<int32_t> nat_l, nat_r;	// the frame at the chip's own rate (clock / 144)
-double last_l, last_r;			// the last sample of the previous frame (low-passed)
-double dc_xl, dc_xr, dc_yl, dc_yr;
-// low-pass before going to the output rate (FM makes harmonics up to the chip's Nyquist, 26.6 kHz; above
-// the output's they would fold back as noise): windowed sinc, 20 kHz at the chip's rate
-const int FIR_TAPS = 31;
-double fir_k[FIR_TAPS];
-double fir_cut = -1;
-int32_t fir_hist_l[FIR_TAPS], fir_hist_r[FIR_TAPS];	// the last samples of the frame before
-std::vector<double> flt_l, flt_r;
-
-void fir_make(double cut)	// cut: the cut-off as a fraction of the chip's rate
-{
-	double sum = 0;
-	for (int i = 0; i < FIR_TAPS; i++)
-	{
-		double x = i - (FIR_TAPS - 1) / 2.0;
-		double s = x == 0 ? 2 * cut : sin(2 * M_PI * cut * x) / (M_PI * x);
-		double w = 0.42 - 0.5 * cos(2 * M_PI * i / (FIR_TAPS - 1)) + 0.08 * cos(4 * M_PI * i / (FIR_TAPS - 1));	// Blackman
-		fir_k[i] = s * w;
-		sum += fir_k[i];
-	}
-	for (int i = 0; i < FIR_TAPS; i++)
-		fir_k[i] /= sum;
-	fir_cut = cut;
-}	// the DC blocker (the capacitors of the console): ymfm's level of silence is not 0
+double dc_xl, dc_xr, dc_yl, dc_yr;	// the DC blocker (the capacitors of the console): ymfm's level of silence is not 0
+Ym_Resampler resampler;
+std::vector<double> out_l, out_r;
 double native_acc;			// the fraction of a sample left from the frames before
 int clock_hz = 53693175 / 7;
 uint8_t addr0;				// the address latch of port 0 (DAC data: 2A)
@@ -226,8 +205,8 @@ extern "C" void YM_Audio_Frame(int *left, int *right, int length, int out)
 	native_acc -= n;
 	if (n < 1)
 		n = 1;
-	nat_l.resize(n + 1);
-	nat_r.resize(n + 1);
+	nat_l.resize(n);
+	nat_r.resize(n);
 	std::stable_sort(events.begin(), events.end(), [](const Event &a, const Event &b) { return a.t < b.t; });
 	int done = 0;
 	auto run_to = [&](int to) {
@@ -245,58 +224,24 @@ extern "C" void YM_Audio_Frame(int *left, int *right, int length, int out)
 	}
 	events.clear();
 	run_to(n);
-	// low-pass at the chip's rate (the output rate's Nyquist, at most 20 kHz); a delay of (taps - 1) / 2
-	// samples of the chip (0.3 ms)
-	double cut = std::min(20000.0, 0.45 * Sound_Rate) / ((double) clock_hz / 144.0);
-	if (cut != fir_cut)
-		fir_make(cut);
-	flt_l.resize(n + 1);
-	flt_r.resize(n + 1);
-	for (int i = 0; i < n; i++)
+	// to the output rate (ym_resample.h): the low-pass is in its kernel
+	double cut = std::min(19500.0, 0.442 * Sound_Rate) / ((double) clock_hz / 144.0);
+	if (length <= 0)
+		return;
+	out_l.resize(length);
+	out_r.resize(length);
+	resampler.frame(nat_l.data(), nat_r.data(), n, length, cut, out_l.data(), out_r.data());
+	if (!(out && left && right && YM2612_Enable))
+		return;	// not heard: the resampler took the frame anyway, it goes on smoothly
+	double gain = YM_AUDIO_GAIN * YM2612Vol / 256.0;	// the YM2612 volume (the DAC too: it is in the chip)
+	for (int j = 0; j < length; j++)
 	{
-		double l = 0, r = 0;
-		for (int k = 0; k < FIR_TAPS; k++)
-		{
-			int j = i - k;	// the samples before this frame: the history
-			l += fir_k[k] * (j >= 0 ? nat_l[j] : fir_hist_l[FIR_TAPS + j]);
-			r += fir_k[k] * (j >= 0 ? nat_r[j] : fir_hist_r[FIR_TAPS + j]);
-		}
-		flt_l[i] = l;
-		flt_r[i] = r;
+		double xl = out_l[j], xr = out_r[j];
+		dc_yl = xl - dc_xl + 0.9995 * dc_yl;
+		dc_yr = xr - dc_xr + 0.9995 * dc_yr;
+		dc_xl = xl;
+		dc_xr = xr;
+		left[j] += (int) lrint(dc_yl * gain);
+		right[j] += (int) lrint(dc_yr * gain);
 	}
-	for (int k = 0; k < FIR_TAPS; k++)
-	{
-		int j = n - FIR_TAPS + k;
-		fir_hist_l[k] = j >= 0 ? nat_l[j] : fir_hist_l[k + n];
-		fir_hist_r[k] = j >= 0 ? nat_r[j] : fir_hist_r[k + n];
-	}
-	flt_l[n] = flt_l[n - 1];
-	flt_r[n] = flt_r[n - 1];
-	if (out && left && right && length > 0 && YM2612_Enable)
-	{
-		// to the output rate: linear between the samples of the chip (the last of the frame before
-		// is at -1)
-		double gain = YM_AUDIO_GAIN * YM2612Vol / 256.0;	// the YM2612 volume (the DAC too: it is in the chip)
-		for (int j = 0; j < length; j++)
-		{
-			double p = (double) (j + 1) * n / length - 1.0;
-			int i = (int) p;
-			if (p < 0)
-				i = -1;
-			double f = p - i;
-			double al = i < 0 ? last_l : flt_l[i], ar = i < 0 ? last_r : flt_r[i];
-			double bl = flt_l[i + 1], br = flt_r[i + 1];
-			// ymfm: about 16 bits for the whole chip; Gens' YM2612 is about 3 times lower in its mix
-			double xl = al + (bl - al) * f, xr = ar + (br - ar) * f;
-			dc_yl = xl - dc_xl + 0.9995 * dc_yl;
-			dc_yr = xr - dc_xr + 0.9995 * dc_yr;
-			dc_xl = xl;
-			dc_xr = xr;
-			double sl = dc_yl * gain, sr = dc_yr * gain;
-			left[j] += (int) sl;
-			right[j] += (int) sr;
-		}
-	}
-	last_l = flt_l[n - 1];
-	last_r = flt_r[n - 1];
 }
