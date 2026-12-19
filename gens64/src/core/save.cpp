@@ -1252,7 +1252,7 @@ int Import_Genesis(unsigned char * Data)
 		if(Version >= 9)
 		{
 			// gens64: the mapper of ROMs over 6 MB is kept in this alignment padding (see Export_Genesis)
-			if (Rom_Mapper && Data[offset] == 'M')
+			if ((Rom_Mapper || X32_Mapper) && Data[offset] == 'M')
 			{
 				memcpy(Mapper_Bank, Data + offset + 1, 8);
 				Mapper_Ctrl = Data[offset + 9];
@@ -1523,7 +1523,7 @@ void Export_Genesis(unsigned char * Data)
 			// gens64: ROMs over 6 MB: 'M', the 8 bank registers and the Everdrive control byte of the
 			// mapper go into the 11 bytes of alignment padding; they stay 0 for all other ROMs, so
 			// their savestates are byte for byte as before
-			if (Rom_Mapper)
+			if (Rom_Mapper || X32_Mapper) // gens64: also 32X ROMs with the Sega mapper
 			{
 				Data[offset] = 'M';
 				memcpy(Data + offset + 1, Mapper_Bank, 8);

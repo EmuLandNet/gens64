@@ -9,6 +9,11 @@
 #include "gfx_cd.h"
 #include "megasd.h"
 
+/* gens64: a 32X ROM over 4 MB (Sega mapper, X32_Mapper) shows only its first 4 MB at 000000 (the
+   windows); Rom_Size - 1 would also cover 880000/900000, where the 32X shows the cartridge again
+   (Alien vs Predator: the 68000 ran its boot code from the wrong place) */
+#define ROM_FETCH_END ((X32_Mapper && Rom_Size > 0x400000) ? 0x3FFFFF : Rom_Size - 1)
+
 #include "io.h"
 #include "cd_sys.h"
 #include "gens64_addr.h"
@@ -80,7 +85,7 @@ void M68K_Update_Fetch(void)
 		return;
 	}
 	M68K_Fetch[0].lowaddr = 0x000000;
-	M68K_Fetch[0].highaddr = Rom_Size - 1;
+	M68K_Fetch[0].highaddr = ROM_FETCH_END;
 	M68K_Fetch[0].offset = GA(&Rom_Data[0]) - 0x000000;
 	if (SF_Type)
 	{
@@ -288,7 +293,7 @@ void M68K_Reset(int System_ID, char Hard)
 		memset(Ram_Ext, 0, RAM_EXT_SIZE);	// gens64: 2 MB RAM
 
 		M68K_Fetch[0].lowaddr = 0x000000;
-		M68K_Fetch[0].highaddr = Rom_Size - 1;
+		M68K_Fetch[0].highaddr = ROM_FETCH_END;
 		M68K_Fetch[0].offset = GA(&Rom_Data[0]) - 0x000000;
 
 		M68K_Fetch[1].lowaddr = 0xFF0000;
@@ -451,7 +456,7 @@ void M68K_32X_Mode()
 		else		// ROM NOT MOVED BUT BIOS PRESENT
 		{
 			M68K_Fetch[0].lowaddr = 0x000100;
-			M68K_Fetch[0].highaddr = Rom_Size - 1;
+			M68K_Fetch[0].highaddr = ROM_FETCH_END;
 			M68K_Fetch[0].offset = GA(&Rom_Data[0]) - 0x000000;
 
 			M68K_Fetch[1].lowaddr = 0xFF0000;
@@ -481,7 +486,7 @@ void M68K_32X_Mode()
 	else
 	{
 		M68K_Fetch[0].lowaddr = 0x000000;
-		M68K_Fetch[0].highaddr = Rom_Size - 1;
+		M68K_Fetch[0].highaddr = ROM_FETCH_END;
 		M68K_Fetch[0].offset = GA(&Rom_Data[0]) - 0x000000;
 
 		M68K_Fetch[1].lowaddr = 0xFF0000;

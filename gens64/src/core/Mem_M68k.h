@@ -6,7 +6,7 @@ extern "C" {
 #endif
 
 extern unsigned char Ram_68k[64 * 1024];
-#define ROM_DATA_MAX (32 * 1024 * 1024)	/* gens64: largest ROM (r341: 6 MB) */
+#define ROM_DATA_MAX (128 * 1024 * 1024)	/* gens64: largest ROM (r341: 6 MB; 128 MB = 256 pages of the Sega mapper, as PicoDrive) */
 extern unsigned char Rom_Data[ROM_DATA_MAX];
 
 /* gens64: mapper for ROMs over 6 MB (Mem_M68k_asm.c) */
@@ -16,6 +16,8 @@ extern unsigned char Mapper_Bank[8], Mapper_Ctrl;
 void Mapper_Init(int system);
 void Mapper_Reset(void);
 void Mapper_Restore(void);
+extern unsigned int X32_Mapper;	/* gens64: 32X ROM with the Sega mapper (Mem_M68k_asm.c) */
+extern unsigned int Rom_Data_Used;	/* gens64: bytes of Rom_Data written since the last clear (Rom.cpp) */
 
 /* gens64: 68000 speed (% of the normal clock) and 2 MB RAM, effective values */
 #define RAM_EXT_SIZE 0x1F0000	/* E00000-FEFFFF */
