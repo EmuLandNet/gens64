@@ -29,6 +29,7 @@
 #include <FL/Fl_Native_File_Chooser.H>
 
 #include "fltk_gui.h"
+#include "ym_audio.h"
 #include "gens.h"
 #include "Rom.h"
 #include "save.h"
@@ -294,11 +295,13 @@ void Gui_Set_Sound_Rate(int rate)
 		YM2612_Save(Reg_1);
 		Sound_Out_Close();
 		Sound_Enable = 0;
+		YM_Audio_Hold(1);	// the YM2612 heard goes on
 		YM2612_Init((CPU_Mode ? CLOCK_PAL : CLOCK_NTSC) / 7, Sound_Rate, YM2612_Improv);
 		PSG_Init((CPU_Mode ? CLOCK_PAL : CLOCK_NTSC) / 15, Sound_Rate);
 		if (SegaCD_Started)
 			Set_Rate_PCM(Sound_Rate);
 		YM2612_Restore(Reg_1);
+		YM_Audio_Hold(0);
 		PSG_Restore_State();
 		Sound_Set_Tables();	// Init_Sound
 		if (!Sound_Out_Open())

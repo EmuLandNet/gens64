@@ -19,7 +19,10 @@ void YM_Audio_Set_Core(int core);		/* changes the chip heard (the new one takes 
 void YM_Audio_Init(int clock);			/* YM2612_Init: the clock of the YM2612 (master / 7) */
 void YM_Audio_Write(int port, int data);	/* YM2612_Write: every write, as the chip gets it */
 void YM_Audio_Timer_A(void);			/* Gens' timer A overflowed (CSM mode: key on of channel 3) */
-void YM_Audio_Resync(void);			/* reset, savestate: the chip again from the registers of Gens */
+void YM_Audio_Resync(void);			/* around YM2612_Save / YM2612_Init / YM2612_Restore of a new rate or region: the chip heard goes on as it
+   was (only its clock changes), no silence until the next notes */
+void YM_Audio_Hold(int on);
+int YM2612_Slot_Sounds(int ch, int slot);	/* ym2612.c */			/* reset, savestate: the chip again from the registers of Gens */
 /* end of the frame: the frame's sound of the chip added to buf[0], buf[1] (length samples at the output
    rate); sound off (out == 0): the chip still runs */
 void YM_Audio_Frame(int *left, int *right, int length, int out);

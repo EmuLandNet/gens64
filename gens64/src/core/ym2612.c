@@ -2477,6 +2477,13 @@ static int ym_full(unsigned char *d, int save)
 }
 typedef char ym_full_size[(sizeof(int) == 4 && sizeof(double) == 8) ? 1 : -1];
 
+/* gens64: does this operator sound (not released, envelope not ended)? slot: Gens' SLOT index (ym_audio.cpp) */
+int YM2612_Slot_Sounds(int ch, int slot)
+{
+	const slot_ *SL = &YM2612.CHANNEL[ch].SLOT[slot];
+	return SL->Ecurp != RELEASE && SL->Ecnt < ENV_END;
+}
+
 int YM2612_Restore_Full(const unsigned char SAVE[YM2612_FULL_STATE_SIZE])
 {
    ym_full((unsigned char *)SAVE, 0);

@@ -1087,6 +1087,7 @@ int Change_YM2612_Improv(HWND hWnd)
 	}
 
 	YM2612_Save(Reg_1);
+	YM_Audio_Hold(1);	// gens64: the YM2612 heard goes on
 
 	if (CPU_Mode)
 	{
@@ -1098,6 +1099,7 @@ int Change_YM2612_Improv(HWND hWnd)
 	}
 
 	YM2612_Restore(Reg_1);
+	YM_Audio_Hold(0);
 
 	Build_Main_Menu();
 	return 1;
@@ -1270,6 +1272,7 @@ int Change_Sample_Rate(HWND hWnd, int Rate)
 	{
 		PSG_Save_State();
 		YM2612_Save(Reg_1);
+		YM_Audio_Hold(1);	// gens64: the YM2612 heard goes on
 
 		End_Sound();
 		Sound_Enable = 0;
@@ -1287,6 +1290,7 @@ int Change_Sample_Rate(HWND hWnd, int Rate)
 
 		if (SegaCD_Started) Set_Rate_PCM(Sound_Rate);
 		YM2612_Restore(Reg_1);
+		YM_Audio_Hold(0);
 		PSG_Restore_State();
 		
 		if(!Init_Sound(hWnd)) return(0);
@@ -1319,6 +1323,7 @@ int Change_Sound_Stereo(HWND hWnd)
 	{
 		PSG_Save_State();
 		YM2612_Save(Reg_1);
+		YM_Audio_Hold(1);	// gens64: the YM2612 heard goes on
 
 		End_Sound();
 		Sound_Enable = 0;
@@ -1336,6 +1341,7 @@ int Change_Sound_Stereo(HWND hWnd)
 
 		if (SegaCD_Started) Set_Rate_PCM(Sound_Rate);
 		YM2612_Restore(Reg_1);
+		YM_Audio_Hold(0);
 		PSG_Restore_State();
 		
 		if(!Init_Sound(hWnd)) return(0);
@@ -1462,6 +1468,7 @@ int Change_Country(HWND hWnd, int Num)
 	{
 		PSG_Save_State();
 		YM2612_Save(Reg_1);
+		YM_Audio_Hold(1);	// gens64: the YM2612 heard goes on
 
 		End_Sound();
 		Sound_Enable = 0;
@@ -1479,6 +1486,7 @@ int Change_Country(HWND hWnd, int Num)
 
 		if (SegaCD_Started) Set_Rate_PCM(Sound_Rate);
 		YM2612_Restore(Reg_1);
+		YM_Audio_Hold(0);
 		PSG_Restore_State();
 		
 		if(!Init_Sound(hWnd)) return(0);

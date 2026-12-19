@@ -56,11 +56,13 @@ static void restart_sound_chips(void)
 	unsigned char Reg_1[0x200];
 	PSG_Save_State();
 	YM2612_Save(Reg_1);
+	YM_Audio_Hold(1);	// the YM2612 heard goes on
 	YM2612_Init((CPU_Mode ? CLOCK_PAL : CLOCK_NTSC) / 7, Sound_Rate, YM2612_Improv);
 	PSG_Init((CPU_Mode ? CLOCK_PAL : CLOCK_NTSC) / 15, Sound_Rate);
 	if (SegaCD_Started)
 		Set_Rate_PCM(Sound_Rate);
 	YM2612_Restore(Reg_1);
+	YM_Audio_Hold(0);
 	PSG_Restore_State();
 }
 

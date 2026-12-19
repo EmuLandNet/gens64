@@ -114,6 +114,7 @@ void fir_make(double cut)	// cut: the cut-off as a fraction of the chip's rate
 double native_acc;			// the fraction of a sample left from the frames before
 int clock_hz = 53693175 / 7;
 uint8_t addr0;				// the address latch of port 0 (DAC data: 2A)
+int hold;				// YM_Audio_Hold
 
 void chip_write(int port, int data)
 {
@@ -131,14 +132,17 @@ void chip_write(int port, int data)
 extern "C" void YM_Audio_Init(int clock)
 {
 	if (clock > 0)
-		clock_hz = clock;
-	native_acc = 0;
-	YM_Audio_Resync();
+		clock_hz = clock;	// the YM2612_Reset that follows resets the chip (not while held)
+}
+
+extern "C" void YM_Audio_Hold(int on)
+{
+	hold = on;
 }
 
 extern "C" void YM_Audio_Write(int port, int data)
 {
-	if (YM_Audio_Core == YM_AUDIO_GENS)
+	if (YM_Audio_Core == YM_AUDIO_GENS || hold)
 		return;
 	Event e = { frame_time(), (uint8_t) (port & 3), (uint8_t) data, 0 };
 	events.push_back(e);
@@ -146,7 +150,7 @@ extern "C" void YM_Audio_Write(int port, int data)
 
 extern "C" void YM_Audio_Timer_A(void)
 {
-	if (YM_Audio_Core == YM_AUDIO_GENS)
+	if (YM_Audio_Core == YM_AUDIO_GENS || hold)
 		return;
 	Event e = { frame_time(), 0, 0, 1 };
 	events.push_back(e);
@@ -155,6 +159,8 @@ extern "C" void YM_Audio_Timer_A(void)
 // the chip again from the registers of Gens (no notes keyed on: they start with the next key on)
 extern "C" void YM_Audio_Resync(void)
 {
+	if (hold && ymfm_chip && chip_core == YM_Audio_Core)
+		return;
 	events.clear();
 	if (YM_Audio_Core == YM_AUDIO_GENS)
 		return;
@@ -180,6 +186,19 @@ extern "C" void YM_Audio_Resync(void)
 		}
 	chip_write(0, 0x2A);
 	chip_write(1, ((YM2612.DACdata >> 7) + 0x80) & 0xFF);
+	// the notes that sound in Gens (its operators not in release): keyed on, so that a savestate or a
+	// change of the chip does not leave silence until the game's next key on. Register 28: bits 4-7 are
+	// operators 1-4, Gens' SLOT 0, 2, 1, 3
+	for (int c = 0; c < 6; c++)
+	{
+		int keys = (YM2612_Slot_Sounds(c, 0) ? 0x10 : 0) | (YM2612_Slot_Sounds(c, 2) ? 0x20 : 0) |
+			(YM2612_Slot_Sounds(c, 1) ? 0x40 : 0) | (YM2612_Slot_Sounds(c, 3) ? 0x80 : 0);
+		if (keys)
+		{
+			chip_write(0, 0x28);
+			chip_write(1, keys | (c < 3 ? c : c + 1));
+		}
+	}
 }
 
 extern "C" void YM_Audio_Set_Core(int core)
