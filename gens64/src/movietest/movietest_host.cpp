@@ -87,7 +87,24 @@ extern "C" void Core_Check_Hotkeys(void) {}
 extern "C" void Core_Menu_Changed(void) {}
 extern "C" void Core_Read_Controllers(void) {}	// no controllers: only the movie's input
 extern "C" void Core_Sound_Clear(void) {}
-extern "C" void Core_Sound_Frame_Done(void) {}
+// -wav: the frame's sound, raw 16-bit stereo at Sound_Rate (to check the sound without a window)
+FILE *Movietest_Wav;
+extern "C" int Seg_L[882], Seg_R[882], Seg_Length;
+extern "C" void Core_Sound_Frame_Done(void)
+{
+	if (!Movietest_Wav)
+		return;
+	short out[882 * 2];
+	for (int i = 0; i < Seg_Length && i < 882; i++)
+	{
+		int l = Seg_L[i], r = Seg_R[i];
+		out[i * 2] = (short) (l > 32767 ? 32767 : l < -32768 ? -32768 : l);
+		out[i * 2 + 1] = (short) (r > 32767 ? 32767 : r < -32768 ? -32768 : r);
+	}
+	fwrite(out, 4, Seg_Length, Movietest_Wav);
+	memset(Seg_L, 0, sizeof(int) * 882);
+	memset(Seg_R, 0, sizeof(int) * 882);
+}
 extern "C" void Core_Video_Frame_Done(int rendered) {}
 extern "C" void Core_Dumps_Stop(void) {}
 extern "C" void Core_CC_Close(void) {}

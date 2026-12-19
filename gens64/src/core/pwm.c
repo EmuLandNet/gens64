@@ -3,6 +3,9 @@
 #include "SH2.h"
 #include "mem_SH2.h"
 #include <memory.h>
+#include "cd32x_audio.h"	/* gens64: the PWM heard */
+
+extern int CPL_M68K, VDP_Num_Lines;	/* a frame of PWM cycles: CPL_M68K * 3 per line (Gens.cpp) */
 
 #define PWM_BUF_SIZE 4
 #if PWM_BUF_SIZE == 8
@@ -167,6 +170,9 @@ void FASTCALL PWM_Update_Timer(unsigned int cycle)
 	if ((PWM_Enable || (PWM_Mode & 0xF)) && PWM_Cycle && (PWM_Cycle_Cnt <= cycle))
 	{
 		PWM_Shift_Data();
+		/* gens64: heard at the cycle it was due (cd32x_audio.cpp) */
+		if (Audio_Heard_New() && CPL_M68K > 0)
+			PWM_Audio_Sample((double) PWM_Cycle_Cnt / (3.0 * CPL_M68K * VDP_Num_Lines), PWM_Out_L, PWM_Out_R, PWM_Cycle + 1);
 
 		PWM_Cycle_Cnt += PWM_Cycle;
 

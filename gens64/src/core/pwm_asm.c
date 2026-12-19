@@ -7,6 +7,7 @@
  */
 #include "pwm.h"
 #include "gens64_addr.h"
+#include "cd32x_audio.h"
 
 #define PWM_BUF_SIZE 4
 
@@ -58,8 +59,8 @@ void FASTCALL PWM_Update(int **buf, int length)
 	int l, r, *bl, *br;
 	unsigned int n;
 
-	if (!(gens64_pwm.Enable & 0xFF))
-		return;
+	if (!(gens64_pwm.Enable & 0xFF) || Audio_Heard_New())
+		return;	/* gens64: the new sound hears cd32x_audio.cpp */
 
 	l = (int)((gens64_pwm.Out_L << 5) & 0xFFFF) - 0x4000;
 	r = (int)((gens64_pwm.Out_R << 5) & 0xFFFF) - 0x4000;

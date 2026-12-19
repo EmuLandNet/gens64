@@ -1,3 +1,5 @@
+#include "ym_audio.h"
+#include "psg_audio.h"
 #include <stdio.h>
 #include "G_ddraw.h"
 #include "G_dsound.h"
@@ -770,6 +772,9 @@ int GYM_Next(void)
 			case 0:
 				PSG_Update(buf, Seg_Length);
 				if (YM2612_Enable) YM2612_Update(buf, Seg_Length);
+				// gens64: the new sound (ymfm, the PSG at its tick): the frame's writes at its start
+				YM_Audio_Frame(Seg_L, Seg_R, Seg_Length, 1);
+				PSG_Audio_Frame(Seg_L, Seg_R, Seg_Length, 1);
 				break;
 
 			case 1:

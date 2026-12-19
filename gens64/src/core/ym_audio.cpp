@@ -28,11 +28,9 @@ int YM_Audio_Core = YM_AUDIO_YMFM;
 // ymfm gives about 16 bits for the whole chip; in the mix of Gens its YM2612 is lower (calibrated on music)
 #define YM_AUDIO_GAIN 1.5	// half of Gens' YM2612 level (user's choice 19.12: it was too loud next to the PSG)
 
-namespace {
-
 // the time of a write in the frame, 0..1: the clock of the processor that writes (the Z80 while it
-// runs, else the 68000; both start the frame at 0)
-double frame_time(void)
+// runs, else the 68000; both start the frame at 0); the PSG's too (psg_audio.cpp)
+extern "C" double Audio_Frame_Time(void)
 {
 	double t;
 	if (M_Z80.Status & 0x01)	// Z80_RUNNING (z80_asm.c)
@@ -40,6 +38,13 @@ double frame_time(void)
 	else
 		t = (double) (uint32_t) main68k_readOdometer() / ((double) CPL_M68K * VDP_Num_Lines);
 	return t < 0 ? 0 : t > 1 ? 1 : t;
+}
+
+namespace {
+
+double frame_time(void)
+{
+	return Audio_Frame_Time();
 }
 
 struct Event
@@ -200,11 +205,12 @@ extern "C" void YM_Audio_Frame(int *left, int *right, int length, int out)
 		return;
 	}
 	// this frame's samples at the chip's rate: as many as fit with Seg_Length at Sound_Rate
-	native_acc += (double) clock_hz / 144.0 * (length > 0 ? length : Seg_Length) / Sound_Rate;
+	// (native_acc: how far the frame's start is past the last sample made, in samples of the chip)
+	double step = (double) clock_hz / 144.0 / Sound_Rate;	// samples of the chip per output sample
+	double start = native_acc;
+	native_acc += step * (length > 0 ? length : Seg_Length);
 	int n = (int) native_acc;
 	native_acc -= n;
-	if (n < 1)
-		n = 1;
 	nat_l.resize(n);
 	nat_r.resize(n);
 	std::stable_sort(events.begin(), events.end(), [](const Event &a, const Event &b) { return a.t < b.t; });
@@ -230,7 +236,7 @@ extern "C" void YM_Audio_Frame(int *left, int *right, int length, int out)
 		return;
 	out_l.resize(length);
 	out_r.resize(length);
-	resampler.frame(nat_l.data(), nat_r.data(), n, length, cut, out_l.data(), out_r.data());
+	resampler.frame(nat_l.data(), nat_r.data(), n, length, cut, start, step, out_l.data(), out_r.data());
 	if (!(out && left && right && YM2612_Enable))
 		return;	// not heard: the resampler took the frame anyway, it goes on smoothly
 	double gain = YM_AUDIO_GAIN * YM2612Vol / 256.0;	// the YM2612 volume (the DAC too: it is in the chip)

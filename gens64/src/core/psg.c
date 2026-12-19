@@ -14,6 +14,8 @@
 #include <stdio.h>
 #include <math.h>
 #include "psg.h"
+#include "psg_audio.h"	/* gens64: the PSG heard */
+#include "ym_audio.h"
 #include <memory.h>
 
 
@@ -98,6 +100,7 @@ unsigned short PSGVol = 256;
 void PSG_Write(int data)
 {
 	if (GYM_Dumping) Core_GYM_Write((unsigned char) 3, (unsigned char) data, (unsigned char) 0);
+	PSG_Audio_Write(data);	/* gens64 */
 
 	if (data & 0x80)
 	{
@@ -184,6 +187,8 @@ void PSG_Update_SIN(int **buffer, int length)
 	int cur_cnt, cur_step, cur_vol;
 	unsigned int *sin_t;
 
+	if (YM_Audio_Core != YM_AUDIO_GENS) return;	/* gens64: psg_audio.cpp is heard; nothing here is seen by the game */
+
 	for(j = 2; j >= 0; j--)
 	{
 		if (PSG.Volume[j])
@@ -245,6 +250,8 @@ void PSG_Update(int **buffer, int length)
 {
 	int i, j;
 	int cur_cnt, cur_step, cur_vol;
+
+	if (YM_Audio_Core != YM_AUDIO_GENS) return;	/* gens64: psg_audio.cpp is heard; nothing here is seen by the game */
 
 	for(j = 2; j >= 0; j--)
 	{
@@ -414,6 +421,7 @@ void PSG_Init(int clock, int rate)
 		PSG_Save[i + 1] = 0x0F;			// volume = OFF
 	}
 
+	PSG_Audio_Init(clock);				/* gens64 */
 	PSG_Restore_State();				// Reset
 }
 

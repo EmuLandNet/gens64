@@ -286,10 +286,13 @@ set(GENS_CORE_SOURCES
   src/core/vdp_rend_asm.c
   src/core/ym2612.c
   src/core/ym_audio.cpp
+  src/core/psg_audio.cpp
+  src/core/cd32x_audio.cpp
   src/core/z80_asm.c
 )
 # gens64: ymfm (BSD-3-Clause) for the sound of the YM2612 (ym_audio.cpp, docs/ym2612-audio.md)
 set(GENS_YMFM_DIR ${CMAKE_CURRENT_LIST_DIR}/../third_party/ymfm-7c14828/src)
+set_source_files_properties(src/core/psg_audio.cpp src/core/cd32x_audio.cpp PROPERTIES COMPILE_OPTIONS "-std=gnu++17")
 set_source_files_properties(src/core/ym_audio.cpp PROPERTIES COMPILE_OPTIONS "-std=gnu++17" INCLUDE_DIRECTORIES "${GENS_YMFM_DIR}")
 list(APPEND GENS_CORE_SOURCES ${GENS_YMFM_DIR}/ymfm_opn.cpp ${GENS_YMFM_DIR}/ymfm_ssg.cpp ${GENS_YMFM_DIR}/ymfm_adpcm.cpp)
 set_source_files_properties(${GENS_YMFM_DIR}/ymfm_opn.cpp ${GENS_YMFM_DIR}/ymfm_ssg.cpp ${GENS_YMFM_DIR}/ymfm_adpcm.cpp PROPERTIES COMPILE_OPTIONS "-std=gnu++17;-include;${CMAKE_CURRENT_LIST_DIR}/src/core/ymfm_pre.h")

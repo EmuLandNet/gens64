@@ -1,5 +1,5 @@
 // gens64: the sound of the YM2612 from the chip's rate (clock / 144, about 53 kHz) to the output rate
-// (ym_audio.cpp): windowed sinc (Kaiser), 64 taps, 512 phases; the low-pass is in the kernel (19.5 kHz at
+// (ym_audio.cpp): windowed sinc (Kaiser), 64 taps, 512 phases interpolated; the low-pass is in the kernel (19.5 kHz at
 // 44100 Hz). Replaces a low-pass at the chip's rate and a linear step, which lost the highs (-2..-3 dB at
 // 15-18 kHz) and let images through.
 #ifndef GENS64_YM_RESAMPLE_H
@@ -14,9 +14,13 @@ class Ym_Resampler
 public:
 	enum { TAPS = 64, PHASES = 512 };
 
-	// one frame: n samples of the chip in, length samples out (added nothing: written to out_l / out_r).
-	// cut: the cut-off as a fraction of the chip's rate
-	void frame(const int32_t *l, const int32_t *r, int n, int length, double cut, double *out_l, double *out_r)
+	// one frame: n samples of the chip in, length samples out (written to out_l / out_r). cut: the
+	// cut-off as a fraction of the chip's rate; start: how far the frame's start is past the last sample
+	// of the frame before (0..1), step: samples of the chip per output sample. All of it from one steady
+	// clock: before 19.12 each frame was stretched to its whole number of samples, so the time of the
+	// output wobbled by up to a sample of the chip from frame to frame (a 20-30 Hz warble on the highs)
+	void frame(const int32_t *l, const int32_t *r, int n, int length, double cut, double start, double step,
+		double *out_l, double *out_r)
 	{
 		if (cut != made_cut)
 			make(cut);
@@ -30,22 +34,28 @@ public:
 		}
 		for (int j = 0; j < length; j++)
 		{
-			// the place of output j in this frame (as the linear step before: the last output on the last
-			// sample), late by TAPS / 2 samples of the chip (0.6 ms) so that the kernel has its right half
-			double q = TAPS / 2 + (double) (j + 1) * n / length - 1.0;
+			// the place of output j in this frame (the frame's last output on its last sample), late by
+			// TAPS / 2 samples of the chip (0.6 ms) so that the kernel has its right half
+			double q = TAPS / 2 + start + (j + 1) * step - 1.0;
 			int i0 = (int) q;
 			double f = q - i0;
-			int ph = (int) (f * PHASES + 0.5);
-			const double *k = &table[ph * TAPS];
+			// between two phases of the table, linearly (the nearest alone: an error of time of up to
+			// 1/1024 sample, spurs at -60 dB under 12 kHz)
+			double fp = f * PHASES;
+			int ph = (int) fp;
+			double a = fp - ph;
+			const double *k0 = &table[ph * TAPS], *k1 = k0 + TAPS;
 			const double *xl = &bl[i0 - TAPS / 2 + 1], *xr = &br[i0 - TAPS / 2 + 1];
-			double sl = 0, sr = 0;
+			double sl0 = 0, sr0 = 0, sl1 = 0, sr1 = 0;
 			for (int t = 0; t < TAPS; t++)
 			{
-				sl += xl[t] * k[t];
-				sr += xr[t] * k[t];
+				sl0 += xl[t] * k0[t];
+				sr0 += xr[t] * k0[t];
+				sl1 += xl[t] * k1[t];
+				sr1 += xr[t] * k1[t];
 			}
-			out_l[j] = sl;
-			out_r[j] = sr;
+			out_l[j] = sl0 + (sl1 - sl0) * a;
+			out_r[j] = sr0 + (sr1 - sr0) * a;
 		}
 		for (int i = 0; i < TAPS; i++)	// the history for the next frame
 		{

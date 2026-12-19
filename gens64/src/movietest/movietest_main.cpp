@@ -63,9 +63,10 @@ int main(int argc, char **argv)
 	const char *rom = arg_value(argc, argv, "-rom"), *movie = arg_value(argc, argv, "-play");
 	const char *hashlog = arg_value(argc, argv, "-hashlog"), *state = arg_value(argc, argv, "-moviestate");
 	const char *stop = arg_value(argc, argv, "-stopframe");
+	const char *wav = arg_value(argc, argv, "-wav"), *sndcore = arg_value(argc, argv, "-sndcore");
 	if (!rom || !movie)
 	{
-		fprintf(stderr, "usage: gens-movietest -rom <rom> -play <movie.gmv> [-hashlog <file>] [-moviestate <gst>] [-stopframe <N>]\n");
+		fprintf(stderr, "usage: gens-movietest -rom <rom> -play <movie.gmv> [-hashlog <file>] [-moviestate <gst>] [-stopframe <N>] [-wav <out.raw> [-sndcore <0-2>]]\n");
 		return 2;
 	}
 
@@ -110,8 +111,16 @@ int main(int argc, char **argv)
 
 	char cfgname[1100];
 	sprintf(cfgname, "%sgens.cfg", Gens_Path);
+	if (wav)
+		Sound_Enable = 1;	// -wav: the sound's switches from gens.cfg ([Sound] State and the chips' States)
 	Load_Config_Core(cfgname);
 	YM_Audio_Set_Core(YM_AUDIO_GENS);	// gens64: no sound is heard here; ymfm would only take time
+	if (wav)	// -wav: the sound as raw 16-bit stereo at 44100 Hz; -sndcore: [Sound] YM2612 Core (1 by default)
+	{
+		extern FILE *Movietest_Wav;
+		Movietest_Wav = fopen(wav, "wb");
+		YM_Audio_Set_Core(sndcore ? atoi(sndcore) : YM_AUDIO_YMFM);
+	}
 
 	Init_CD_Driver();
 	Init_Tab();

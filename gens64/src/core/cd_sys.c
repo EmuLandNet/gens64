@@ -11,6 +11,7 @@ int stricmp(const char *a, const char *b);
 #include "core_host.h"
 #include "gens.h"
 #include "cdda_mp3.h"
+#include "cd32x_audio.h"	/* gens64: the CD audio heard */
 #include "lc89510.h"
 #include "Star_68k.h"
 #include "Mem_M68K.h"
@@ -1022,6 +1023,23 @@ void Write_CD_Audio(short *Buf, int rate, int channel, int _length)
 	fprintf(debug_SCD_file, "\n*********  Write Pos = %d    ", CD_Audio_Buffer_Write_Pos);
 #endif
 
+	/* gens64: the new sound converts the rate with a windowed sinc (cd32x_audio.cpp); Gens took the
+	   nearest sample. The same rate: copied as before */
+	if (Audio_Heard_New() && rate != Sound_Rate && _length_dst > 0 && _length_dst <= 4096)
+	{
+		static int conv_l[4096], conv_r[4096];
+		unsigned int wp = (unsigned int) CD_Audio_Buffer_Write_Pos;
+		int k;
+		CDDA_Audio_Convert(Buf, rate, channel, (int) _length_src, conv_l, conv_r, (int) _length_dst);
+		for (k = 0; k < (int) _length_dst; k++)
+		{
+			CD_Audio_Buffer_L[wp] = conv_l[k];
+			CD_Audio_Buffer_R[wp] = conv_r[k];
+			wp = (wp + 1) & 0xFFF;
+		}
+		CD_Audio_Buffer_Write_Pos = (int) wp;
+		return;
+	}
 	/* gens64: was two __asm loops; do-while like the asm (at least one sample) */
 	{
 		unsigned int wp = (unsigned int) CD_Audio_Buffer_Write_Pos, src = 0;

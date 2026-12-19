@@ -14,6 +14,7 @@
 #include "star_68k.h"
 #include "Mem_M68k.h"
 #include <memory.h>
+#include "cd32x_audio.h"	/* gens64: the PCM heard */
 
 #define PCM_STEP_SHIFT 11
 
@@ -253,6 +254,54 @@ void Write_PCM_Reg(unsigned int Reg, unsigned int Data)
 }
 
 
+/* gens64: the PCM heard (cd32x_audio.cpp). For each output sample of the chunk, the address each
+   channel had at its start (after a loop); the chip's ticks (at Gens' 31.8 kHz) in between take the
+   address that far into the step, and their output goes on as a band-limited step. */
+#define PCM_HEARD_MAX 1024
+static unsigned int pcm_heard_addr[8][PCM_HEARD_MAX];
+static unsigned char pcm_heard_on[8][PCM_HEARD_MAX];
+extern int Seg_L[], Seg_Junk[], disableSound2, Sound_Rate;
+
+static void pcm_heard_chunk(int *bufL, int Length)
+{
+	int off = (int) (bufL - (disableSound2 ? Seg_Junk : Seg_L)), i, j;
+	double dt, t;
+
+	if (Sound_Rate <= 0 || Length <= 0) return;
+	if (Length > PCM_HEARD_MAX) Length = PCM_HEARD_MAX;
+	dt = (double) Sound_Rate / 31800.0;
+	if (PCM_Audio_Tick < off) PCM_Audio_Tick = off;
+	for (t = PCM_Audio_Tick; t < off + Length; t += dt)
+	{
+		double f = t - off;
+		int l = 0, r = 0;
+		j = (int) f;
+		f -= j;
+		if (PCM_Chip.Enable)
+		{
+			for (i = 0; i < 8; i++)
+			{
+				struct pcm_chan_ *CH = &PCM_Chip.Channel[i];
+				unsigned int a, d;
+				int v;
+				if (!pcm_heard_on[i][j]) continue;
+				a = pcm_heard_addr[i][j];
+				d = Ram_PCM[((a + (unsigned int) (f * CH->Step)) >> PCM_STEP_SHIFT) & 0xFFFF];
+				if (d == 0xFF)	/* a loop mark in the step: the sample at its start */
+					d = Ram_PCM[(a >> PCM_STEP_SHIFT) & 0xFFFF];
+				if (d == 0xFF) continue;
+				v = (d & 0x80) ? (int) (d & 0x7F) : -(int) (d & 0x7F);	/* bit 7 set: positive */
+				l += (v * (int) CH->ENV * (int) (CH->PAN & 0x0F)) >> 5;
+				r += (v * (int) CH->ENV * (int) (CH->PAN >> 4)) >> 5;
+			}
+		}
+		if (l < -32768) l = -32768; else if (l > 32767) l = 32767;	/* the chip's limiter */
+		if (r < -32768) r = -32768; else if (r > 32767) r = 32767;
+		PCM_Audio_Level(t, l, r);
+	}
+	PCM_Audio_Tick = t;
+}
+
 int Update_PCM(int **buf, int Length)
 {
 	int i, j;
@@ -261,8 +310,18 @@ int Update_PCM(int **buf, int Length)
 	unsigned int Addr, k;
 	struct pcm_chan_ *CH;
 
+	/* gens64: the new sound hears pcm_heard_chunk; what follows still runs for the addresses the game
+	   reads, without adding to the buffers */
+	int heard = Audio_Heard_New(), hlen = Length < PCM_HEARD_MAX ? Length : PCM_HEARD_MAX;
+	if (heard)
+		for (i = 0; i < 8; i++) memset(pcm_heard_on[i], 0, hlen);
+
 	// if PCM disable, no sound
-	if (!PCM_Chip.Enable) return 1;
+	if (!PCM_Chip.Enable)
+	{
+		if (heard) pcm_heard_chunk(buf[0], Length);
+		return 1;
+	}
 
 	bufL = buf[0];
 	bufR = buf[1];
@@ -371,7 +430,16 @@ int Update_PCM(int **buf, int Length)
 					bufL[j] += volL[CH->Data];
 					bufR[j] += volR[CH->Data];
 */
-					if (Ram_PCM[Addr] & 0x80)
+					if (heard)
+					{
+						if (j < PCM_HEARD_MAX)
+						{
+							pcm_heard_addr[i][j] = CH->Addr;
+							pcm_heard_on[i][j] = 1;
+						}
+						CH->Data = (Ram_PCM[Addr] & 0x80) ? (Ram_PCM[Addr] & 0x7F) : Ram_PCM[Addr];
+					}
+					else if (Ram_PCM[Addr] & 0x80)
 					{
 						CH->Data = Ram_PCM[Addr] & 0x7F;
 						bufL[j] -= (int)(((CH->Data * CH->MUL_L) * PCMVol) >> 8);
@@ -407,6 +475,7 @@ int Update_PCM(int **buf, int Length)
 		}
 	}
 
+	if (heard) pcm_heard_chunk(bufL, Length);
 	return 0;
 }
 

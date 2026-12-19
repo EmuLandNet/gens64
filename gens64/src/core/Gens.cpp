@@ -6,6 +6,8 @@
 #include "mem_SH2.h"
 #include "ym2612.h"
 #include "ym_audio.h"	// gens64
+#include "psg_audio.h"	// gens64
+#include "cd32x_audio.h"	// gens64
 #include "psg.h"
 #include "Cpu_68k.h"
 #include "Cpu_Z80.h"
@@ -1284,6 +1286,8 @@ int Do_Genesis_Frame(bool fast)
 		YM2612_Special_Update();
 	}
 	YM_Audio_Frame(LeftAudioBuffer(), RightAudioBuffer(), Seg_Length, !disableSound);	// gens64: the YM2612 heard (ym_audio.h)
+	PSG_Audio_Frame(LeftAudioBuffer(), RightAudioBuffer(), Seg_Length, !disableSound);	// gens64: the PSG heard (psg_audio.h)
+	CD32X_Audio_Frame(LeftAudioBuffer(), RightAudioBuffer(), Seg_Length, !disableSound);	// gens64: PCM, PWM (cd32x_audio.h)
 	if (Gens64_Prefetch_Hack) Gens64_Prefetch_Flush(); // gens64: Escape 2042
 	if (Rom_Mapper == ROM_MAPPER_PAPRIUM) // gens64: the cartridge's processor, every frame
 	{
@@ -1546,9 +1550,14 @@ int Init_32X(struct Rom *MD_Rom)
 		_32X_RV = 0;
 		Cycles_MSH2 = 0;
 		Cycles_SSH2 = 0;
-		int pwmEnabled = PWM_Enable;
+		// gens64 (19.12): through volatile. PWM_Enable lies inside the memset (pwm_asm.c: one structure),
+		// but to the compiler it is another variable: it dropped the store back (the value just read,
+		// "nothing changed it"), and loading a 32X ROM left Sound > PWM off (no PWM sound; the PWM timer
+		// ran only while the game had set a mode), unlike Gens RR
+		volatile unsigned int *pwmEnable = &PWM_Enable;
+		unsigned int pwmEnabled = *pwmEnable;
 		memset(&PWM_FIFO_R, 0, sizeof(PWM_Out_R_Tmp) + ((char*)&PWM_Out_R_Tmp - (char*)&PWM_FIFO_R));
-		PWM_Enable = pwmEnabled;
+		*pwmEnable = pwmEnabled;
 	}
 
 	MSH2_Reset();
@@ -1976,6 +1985,8 @@ int Do_32X_Frame(bool fast)
 		YM2612_Special_Update();
 	}
 	YM_Audio_Frame(LeftAudioBuffer(), RightAudioBuffer(), Seg_Length, !disableSound);	// gens64: the YM2612 heard (ym_audio.h)
+	PSG_Audio_Frame(LeftAudioBuffer(), RightAudioBuffer(), Seg_Length, !disableSound);	// gens64: the PSG heard (psg_audio.h)
+	CD32X_Audio_Frame(LeftAudioBuffer(), RightAudioBuffer(), Seg_Length, !disableSound);	// gens64: PCM, PWM (cd32x_audio.h)
 	if(!disableSound && !disableSound2)
 	{
 		Core_Sound_Frame_Done();	// gens64: WAV and AVI dumps (interface)
@@ -2423,6 +2434,8 @@ int Do_SegaCD_Frame(bool fast)
 		Update_CD_Audio(buf, Seg_Length);
 	}
 	YM_Audio_Frame(LeftAudioBuffer(), RightAudioBuffer(), Seg_Length, !disableSound);	// gens64: the YM2612 heard (ym_audio.h)
+	PSG_Audio_Frame(LeftAudioBuffer(), RightAudioBuffer(), Seg_Length, !disableSound);	// gens64: the PSG heard (psg_audio.h)
+	CD32X_Audio_Frame(LeftAudioBuffer(), RightAudioBuffer(), Seg_Length, !disableSound);	// gens64: PCM, PWM (cd32x_audio.h)
 	if(!disableSound && !disableSound2)
 	{
 		Core_Sound_Frame_Done();	// gens64: WAV and AVI dumps (interface)
@@ -2727,6 +2740,8 @@ int Do_SegaCD_Frame_Cycle_Accurate(bool fast)
 		Update_CD_Audio(buf, Seg_Length);
 	}
 	YM_Audio_Frame(LeftAudioBuffer(), RightAudioBuffer(), Seg_Length, !disableSound);	// gens64: the YM2612 heard (ym_audio.h)
+	PSG_Audio_Frame(LeftAudioBuffer(), RightAudioBuffer(), Seg_Length, !disableSound);	// gens64: the PSG heard (psg_audio.h)
+	CD32X_Audio_Frame(LeftAudioBuffer(), RightAudioBuffer(), Seg_Length, !disableSound);	// gens64: PCM, PWM (cd32x_audio.h)
 	if(!disableSound && !disableSound2)
 	{
 		Core_Sound_Frame_Done();	// gens64: WAV and AVI dumps (interface)
