@@ -593,7 +593,10 @@ Rom *Load_Rom(HWND hWnd, char *Name, int inter)
 {
 	SetCurrentDirectory(Gens_Path);
 
-	memset(Rom_Data, 0, sizeof(Rom_Data));
+	// gens64: only what the last ROM used (Rom_Data is 128 MB: clearing it all would make every page of
+	// it resident)
+	memset(Rom_Data, 0, Rom_Data_Used < sizeof(Rom_Data) ? Rom_Data_Used : sizeof(Rom_Data));
+	Rom_Data_Used = 0;
 	Rom_Size = 0;
 
 	FILE* file = fopen(Name, "rb");
@@ -604,6 +607,7 @@ Rom *Load_Rom(HWND hWnd, char *Name, int inter)
 		fseek(file, 0, SEEK_SET);
 		if(len <= sizeof(Rom_Data))
 			Rom_Size = fread(Rom_Data, 1, len, file);
+		Rom_Data_Used = Rom_Size;
 		fclose(file);
 	}
 

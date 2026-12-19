@@ -26,7 +26,7 @@
 #include "megasd.h"	/* gens64: MegaSD ROM write mode (Pool of Radiance MD) */
 
 #ifndef ROM_DATA_MAX
-#define ROM_DATA_MAX (32 * 1024 * 1024)	/* as in Mem_M68k.h */
+#define ROM_DATA_MAX (128 * 1024 * 1024)	/* as in Mem_M68k.h */
 #endif
 
 typedef unsigned char u8;
@@ -152,6 +152,7 @@ static u32 m68k_unscale(u32 n)
 	return n > 511 ? 511 : n;
 }
 u32 Rom_Page[32];
+u32 X32_Mapper, Rom_Data_Used;	/* gens64: Mem_M68k.h */
 u8 Mapper_Bank[8], Mapper_Ctrl;
 /* names starting with L are assembler-private on i386 COFF: decorated alias only */
 #define ALIAS_(n, off) ".globl " GSYM #n "\n.set " GSYM #n ", " GSYM "gens64_m68k_bss+" #off "\n"
@@ -521,6 +522,7 @@ static void *Genesis_RB_Table(int i);
 static void *Genesis_RW_Table(int i);
 static void bank_write(u32 a, u32 d);
 static int mapper_write(u32 a, u32 d, int word);
+static void x32_mapper_write(u32 r, u32 d);
 static void M68K_Write_Byte_Misc(u32 a, u32 d)
 {
 	if (a <= 0xA0FFFF)
@@ -1324,6 +1326,11 @@ static void M68K_Write_Byte_Misc_32X(u32 a, u32 d)
 	{
 		if (a < 0xA130F2)
 			sram_ctrl(d);
+		else if (X32_Mapper && a <= 0xA130FF)
+		{
+			if (a & 1)
+				x32_mapper_write((a & 0xE) >> 1, d);
+		}
 		else if (a <= 0xA130FF)
 			bank_write(a, d);
 		return;
@@ -1478,6 +1485,8 @@ static void M68K_Write_Word_Misc_32X(u32 a, u32 d)
 	{
 		if (a < 0xA130F2)
 			sram_ctrl(d);	/* the bank registers are ignored for word writes in 32X mode */
+		else if (X32_Mapper && a <= 0xA130FF)
+			x32_mapper_write((a & 0xE) >> 1, d);	/* gens64: the Sega mapper takes the low byte */
 		return;
 	}
 	if (a > 0xA1000F)
@@ -1750,9 +1759,18 @@ static void mapper_update(void)
 }
 
 /* power on and /VRES: every window shows its own page */
+static void x32_mapper_update(void);
 void Mapper_Reset(void)
 {
 	u32 i;
+	if (X32_Mapper)
+	{
+		for (i = 0; i < 8; i++)
+			Mapper_Bank[i] = (u8)i;
+		Mapper_Ctrl = 0;
+		x32_mapper_update();
+		return;
+	}
 	if (!Rom_Mapper)
 		return;
 	for (i = 0; i < 8; i++)
@@ -1766,8 +1784,70 @@ void Mapper_Reset(void)
 /* after loading a savestate (Mapper_Bank/Mapper_Ctrl restored) */
 void Mapper_Restore(void)
 {
-	if (Rom_Mapper)
+	if (X32_Mapper)
+		x32_mapper_update();
+	else if (Rom_Mapper)
 		mapper_update();
+}
+
+/* gens64 (19.12): 32X ROMs over 4 MB (or with "SEGA SSF" in the header) with the Sega mapper, as
+   PicoDrive (carthw_ssf2_*, 32x/memory.c): A130F3, F5...FF choose the 512 KB page (a whole byte: up
+   to 128 MB) of windows 1-7 of the first 4 MB of the cartridge, window 0 stays page 0. The 68000
+   (880000, the 900000 bank, RV) and both SH2s (02000000 / 22000000) see the same windows. Everything
+   in Gens reads those 4 MB from Rom_Data (byteswapped) and _32X_Rom (as on the cartridge), so the
+   whole ROM is kept in x32_full and a page is copied into both 4 MB views when its window changes:
+   the 68000's handlers, code fetch, VDP DMA, and the SH2's reads, code and DMA follow without a
+   change. (A copy is 2 x 512 KB: a fraction of a millisecond per switch.) */
+static u8 *x32_full;
+static u32 x32_mask;
+static u8 x32_shown[8];	/* the page each window shows now */
+static void x32_page(u32 w)
+{
+	extern unsigned char _32X_Rom[];
+	const u8 *src = x32_full + (((u32)Mapper_Bank[w] << 19) & x32_mask);
+	u8 *sh2 = _32X_Rom + (w << 19);
+	u32 i;
+	memcpy(Rom_Data + (w << 19), src, 0x80000);
+	for (i = 0; i < 0x80000; i += 2)
+	{
+		sh2[i] = src[i + 1];
+		sh2[i + 1] = src[i];
+	}
+	x32_shown[w] = Mapper_Bank[w];
+}
+static void x32_mapper_update(void)
+{
+	u32 w;
+	for (w = 1; w < 8; w++)
+		if (x32_shown[w] != Mapper_Bank[w])
+			x32_page(w);
+}
+static void x32_mapper_write(u32 r, u32 d)
+{
+	if (!r || ((((u32)(u8)d) << 19) & x32_mask) != ((u32)(u8)d << 19))
+		return;	/* window 0 is fixed; a page beyond the ROM is ignored (PicoDrive: have_bank) */
+	Mapper_Bank[r] = (u8)d;
+	x32_mapper_update();
+}
+static void x32_mapper_init(void)
+{
+	u32 size = 0x80000, i;
+	while (size < B.Rom_Size && size < ROM_DATA_MAX)
+		size <<= 1;
+	if (size < 4 * 1024 * 1024)
+		size = 4 * 1024 * 1024;
+	free(x32_full);
+	x32_full = (u8 *) malloc(size);
+	if (!x32_full)
+		return;
+	memcpy(x32_full, Rom_Data, B.Rom_Size);
+	if (B.Rom_Size < size)
+		memset(x32_full + B.Rom_Size, 0xFF, size - B.Rom_Size);
+	x32_mask = size - 1;
+	for (i = 0; i < 8; i++)
+		x32_shown[i] = Mapper_Bank[i] = (u8)i;	/* the views hold pages 0-7 already */
+	Mapper_Ctrl = 0;
+	X32_Mapper = 1;
 }
 
 /* Rom_Size and the header are set: choose the mapper (system: 0 Genesis, 1 32X, 2 Sega CD) */
@@ -1786,12 +1866,22 @@ void Mapper_Init(int system)
 	u32 size = 0x80000;
 	Rom_Mapper = 0;
 	Rom_Mask = 0;
+	X32_Mapper = 0;
+	if (B.Rom_Size > Rom_Data_Used)
+		Rom_Data_Used = B.Rom_Size;
+	if (system == 1 && (B.Rom_Size > 4 * 1024 * 1024 || ssf_header()))
+	{
+		x32_mapper_init();	/* gens64: 32X with the Sega mapper */
+		return;
+	}
 	UMK_Tracks_Detect(0);	/* forget the previous ROM */
 	if (system == 0 && MegaSD_Detect())
 	{
 		/* gens64: MegaSD ROM write mode (megasd.h): 4 MB, pages fixed, writable after 'W' */
 		if (B.Rom_Size < MEGASD_STATE_SIZE)
 			memset(Rom_Data + B.Rom_Size, 0xFF, MEGASD_STATE_SIZE - B.Rom_Size);
+		if (MEGASD_STATE_SIZE > Rom_Data_Used)
+			Rom_Data_Used = MEGASD_STATE_SIZE;
 		Rom_Mapper = ROM_MAPPER_MEGASD;
 		Rom_Mask = MEGASD_STATE_SIZE - 1;
 		MegaSD_Init();
@@ -1806,6 +1896,8 @@ void Mapper_Init(int system)
 	/* the ROM is mirrored every power of 2; the rest of that is 0xFF, as with an empty flash chip */
 	if (B.Rom_Size < size)
 		memset(Rom_Data + B.Rom_Size, 0xFF, size - B.Rom_Size);
+	if (size > Rom_Data_Used)
+		Rom_Data_Used = size;
 	/* "SEGA SSF" (the header is byteswapped in Rom_Data) */
 	if (Paprium_Detect())
 		Rom_Mapper = ROM_MAPPER_PAPRIUM;	/* gens64: Paprium */
@@ -1829,6 +1921,8 @@ void Mapper_Init(int system)
 		/* the Everdrive has 16 MB of RAM for the ROM */
 		memset(Rom_Data + size, 0xFF, 16 * 1024 * 1024 - size);
 		size = 16 * 1024 * 1024;
+		if (size > Rom_Data_Used)
+			Rom_Data_Used = size;
 	}
 	if (Rom_Mapper == 1)
 		UMK_Tracks_Detect(B.Rom_Size);	/* gens64: the rest of the file in two windows (umk_tracks.c) */
