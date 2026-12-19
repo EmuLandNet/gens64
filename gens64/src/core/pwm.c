@@ -5,6 +5,7 @@
 #include <memory.h>
 #include "cd32x_audio.h"	/* gens64: the PWM heard */
 
+int PWM_DREQ1 = 1;	/* gens64: the RTP DREQ1 (see PWM_Update_Timer) */
 extern int CPL_M68K, VDP_Num_Lines;	/* a frame of PWM cycles: CPL_M68K * 3 per line (Gens.cpp) */
 
 #define PWM_BUF_SIZE 4
@@ -182,6 +183,13 @@ void FASTCALL PWM_Update_Timer(unsigned int cycle)
 			PWM_Int_Cnt = PWM_Int;
 			if (_32X_MINT & 1) SH2_Interrupt(&M_SH2,6);
 			if (_32X_SINT & 1) SH2_Interrupt(&S_SH2,6);
+			/* gens64: RTP (bit 7 of the control register): the timer also raises DREQ1, one DMA
+			   transfer into the FIFO (SH2a_asm.c SH2_DMA1_Pulse) */
+			if (PWM_DREQ1 && (PWM_Mode & 0x80))
+			{
+				SH2_DMA1_Pulse(&M_SH2);
+				SH2_DMA1_Pulse(&S_SH2);
+			}
 		}
 	}
 }

@@ -1015,8 +1015,8 @@ H(SH2_Read_Word_FF)
 	case 0x146: return RD16(&c->BAMRA);
 	case 0x1A0: return RD16((u8 *)&c->VCRDMA0 + 2);
 	case 0x1A2: return RD16(&c->VCRDMA0);
-	case 0x1A4: return RD16((u8 *)&c->VCRDMA1 + 2);
-	case 0x1A6: return RD16(&c->VCRDMA1);
+	case 0x1A4: case 0x1A8: return RD16((u8 *)&c->VCRDMA1 + 2);	/* gens64: VCRDMA1 is at 1A8 (SH7604); Gens had 1A4, kept */
+	case 0x1A6: case 0x1AA: return RD16(&c->VCRDMA1);
 	case 0x1E0: return RD16(&c->BCR1);
 	default: return (u32)IOB(r) << 8 | IOB(r + 1);
 	}
@@ -1046,7 +1046,7 @@ H(SH2_Read_Long_FF)
 	case 0x198: return c->TCR1;
 	case 0x19C: return c->CHCR1;
 	case 0x1A0: return c->VCRDMA0;
-	case 0x1A4: return c->VCRDMA1;
+	case 0x1A4: case 0x1A8: return c->VCRDMA1;
 	case 0x1B0: return c->DMAOR;
 	case 0x1E0: return c->BCR1;
 	default: return BSWAP(RD32(c->IO_Reg + r));
@@ -1127,8 +1127,8 @@ H(SH2_Write_Word_FF)
 	case 0x146: WR16(&c->BAMRA, d); break;
 	case 0x1A0: WR16((u8 *)&c->VCRDMA0 + 2, d); break;
 	case 0x1A2: WR16(&c->VCRDMA0, d); break;
-	case 0x1A4: WR16((u8 *)&c->VCRDMA1 + 2, d); break;
-	case 0x1A6: WR16(&c->VCRDMA1, d); break;
+	case 0x1A4: case 0x1A8: WR16((u8 *)&c->VCRDMA1 + 2, d); break;
+	case 0x1A6: case 0x1AA: WR16(&c->VCRDMA1, d); break;
 	case 0x1E0: WR16(&c->BCR1, d & 0x1FF7); break;
 	}
 	return 0;
@@ -1233,6 +1233,50 @@ static void chcr_write(SH2_CONTEXT *c, int ch, u32 d)
 		WR8(chcr, al);
 	}
 }
+/* gens64 (19.12): DREQ1 from the PWM timer (the 32X's RTP bit: one transfer per tick into the PWM
+   FIFO, how WWF WrestleMania - The Arcade Game plays its voices). Gens never raised DREQ1. One unit of
+   channel 1 if it waits for an external request (DE set, TE clear, DMAOR: DME, no NMIF / AE); at the
+   end of the count TE and the channel's interrupt, as for an auto request (PicoDrive does the same). */
+void __fastcall SH2_DMA1_Pulse(SH2_CONTEXT *c)
+{
+	static const u32 size[4] = { 1, 2, 4, 16 };
+	u32 d = c->CHCR1, mode, unit, esi, edi;
+	u8 dh = (u8)(d >> 8);
+	void *rf, *wf;
+	int ts, k, n;
+	if ((d & 3) != 1 || (c->DMAOR & 7) != 1 || (dh & 2) || !c->TCR1)
+		return;
+	ts = (dh >> 2) & 3;
+	unit = size[ts];
+	esi = c->SAR1;
+	edi = c->DAR1;
+	mode = (d >> 12) & 0xF;	/* DM1 DM0 SM1 SM0 */
+	n = unit == 16 ? 4 : 1;	/* 16 bytes: 4 longs */
+	if (unit == 16)
+		unit = 4;
+	rf = ts == 0 ? (void *)c->Read_Byte[esi >> 24] : ts == 1 ? (void *)c->Read_Word[esi >> 24] : (void *)c->Read_Long[esi >> 24];
+	wf = ts == 0 ? (void *)c->Write_Byte[edi >> 24] : ts == 1 ? (void *)c->Write_Word[edi >> 24] : (void *)c->Write_Long[edi >> 24];
+	for (k = 0; k < n; k++)
+	{
+		if ((mode >> 2) == 2)
+			edi -= unit;
+		if ((mode & 3) == 2)
+			esi -= unit;
+		dma_xfer(c, rf, wf, esi, edi);
+		if ((mode >> 2) == 1)
+			edi += unit;
+		if ((mode & 3) == 1)
+			esi += unit;
+	}
+	c->SAR1 = esi;
+	c->DAR1 = edi;
+	if (--c->TCR1 == 0)
+	{
+		c->CHCR1 |= 2;
+		if (c->CHCR1 & 4)
+			SH2_Interrupt_Internal(c, (u32)RD8(&c->VCRDMA1) << 8 | RD8(&c->IPDMA));
+	}
+}
 /* DVDNTL write: 64 bit / 32 bit signed division with the asm's overflow check */
 static void div64(SH2_CONTEXT *c, u32 eax)
 {
@@ -1314,7 +1358,7 @@ H(SH2_Write_Long_FF)
 	case 0x198: c->TCR1 = d & 0xFFFFFF; break;
 	case 0x19C: chcr_write(c, 1, d); break;
 	case 0x1A0: c->VCRDMA0 = d; break;
-	case 0x1A4: c->VCRDMA1 = d; break;
+	case 0x1A4: case 0x1A8: c->VCRDMA1 = d; break;	/* gens64: VCRDMA1 is at 1A8 (SH7604) */
 	case 0x1B0:
 		WR8(&c->DMAOR, (RD8(&c->DMAOR) & (u8)d & 6) | ((u8)d & 9));	/* NMIF, AE: clear only */
 		chcr_write(c, 0, c->CHCR0);
