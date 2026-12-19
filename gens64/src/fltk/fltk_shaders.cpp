@@ -705,7 +705,7 @@ void Shaders_Load_Config(void)
 		// list stays empty then. The order is the one of a chain: the source pixels first (NTSC, edge
 		// smoothing), then what is made for the size of the screen (scaling, scanlines, CRT)
 		static const char *const defaults[] = {
-			"ntsc/ntsc-320px-composite.slangp",
+			"ntsc/ntsc-adaptive.slangp",
 			"edge-smoothing/xbrz/4xbrz-linear.slangp",
 			"edge-smoothing/hqx/hq4x.slangp",
 			"edge-smoothing/scalenx/scale3x.slangp",
@@ -784,6 +784,9 @@ static Fl_Box *dlg_status;
 static Fl_Scroll *dlg_params;
 static bool dlg_params_stale = true;
 static void dialog_toggle(int line);
+static void make_active(int i);
+// the active preset (the last one clicked; its parameters are shown, on or off): an index of chain
+static int active_preset = -1;
 
 // the chain list: a click on the check box switches the preset on / off, a click on the name selects
 // it (Ctrl, Shift: several) for Remove and the arrows; Space switches the selected ones
@@ -801,6 +804,12 @@ protected:
 		Fl_Color col = active_r() ? textcolor() : fl_inactive(textcolor());
 		if (item_selected(item))
 			col = fl_contrast(col, selection_color());
+		if (line - 1 == active_preset)	// the active one: a frame inside the line (FLTK's dotted focus box is on its edge)
+		{
+			fl_color(item_selected(item) ? col : fl_color_average(selection_color(), FL_WHITE, 0.6f));
+			fl_rect(X + 1, Y + 1, W - 2, H - 2);
+			fl_rect(X + 2, Y + 2, W - 4, H - 4);
+		}
 		int cx = X + 3, cy = Y + (H - cs) / 2;
 		fl_color(col);
 		fl_loop(cx, cy, cx, cy + cs, cx + cs, cy + cs, cx + cs, cy);
@@ -831,7 +840,11 @@ protected:
 			dialog_toggle(0);
 			return 1;
 		}
-		return Fl_Multi_Browser::handle(e);
+		int r = Fl_Multi_Browser::handle(e);
+		// a click on a name or a move with the keys: that line is the active one
+		if ((e == FL_PUSH || e == FL_KEYBOARD) && r && value() >= 1 && value() - 1 != active_preset)
+			make_active(value() - 1);
+		return r;
 	}
 };
 static Chain_Browser *dlg_list;
@@ -862,38 +875,150 @@ static void fill_list(void)
 		dlg_list->topline(top);
 }
 
+// the parameters of the active preset, read from its file (without OpenGL: it may be off), with the
+// values set by the user over them
+static std::vector<Shader_Param> view_params;
+static std::string view_path;	// whose they are ("" none)
+
+static void read_params(const std::string &path, std::vector<Shader_Param> &out)
+{
+	out.clear();
+	if (path.empty() || !load_library())
+		return;
+	std::string file = path;
+	if (file.size() > 6 && file.substr(file.size() - 6) == ".slang")
+	{	// a single pass: a preset of one shader round it
+		file = temp_dir() + "view.slangp";
+		FILE *f = fl_fopen(file.c_str(), "wb");
+		if (!f)
+			return;
+		fprintf(f, "shaders = 1\nshader0 = \"%s\"\n", path.c_str());
+		fclose(f);
+	}
+	libra_shader_preset_t preset = NULL;
+	libra_preset_opt_t popt;
+	memset(&popt, 0, sizeof(popt));
+	popt.version = LIBRASHADER_CURRENT_VERSION;
+	if (lib.preset_create_with_options(file.c_str(), NULL, &popt, &preset) || !preset)
+		return;
+	libra_preset_param_list_t list;
+	memset(&list, 0, sizeof(list));
+	if (!lib.preset_get_runtime_params(&preset, &list) && list.parameters)
+	{
+		for (uint64_t i = 0; i < list.length; i++)
+		{
+			const libra_preset_param_t &q = list.parameters[i];
+			Shader_Param sp;
+			sp.name = q.name ? q.name : "";
+			sp.desc = q.description ? q.description : sp.name;
+			sp.minimum = q.minimum;
+			sp.maximum = q.maximum;
+			sp.step = q.step;
+			float v = q.initial;
+			lib.preset_get_param(&preset, q.name, &v);
+			sp.initial = v;	// Default values: the value of the preset
+			auto it = param_values.find(sp.name);
+			sp.value = it != param_values.end() ? it->second : v;
+			out.push_back(sp);
+		}
+		lib.preset_free_runtime_params(list);
+	}
+	lib.preset_free(&preset);
+}
+
 static void cb_param(Fl_Widget *w, void *v)
 {
 	size_t i = (size_t) (intptr_t) v;
-	if (i >= params.size())
+	if (i >= view_params.size())
 		return;
 	Fl_Value_Slider *s = (Fl_Value_Slider *) w;
-	params[i].value = (float) s->value();
-	param_values[params[i].name] = params[i].value;
+	Shader_Param &p = view_params[i];
+	p.value = (float) s->value();
+	param_values[p.name] = p.value;
+	for (Shader_Param &q : params)	// the chain has it when the preset is on (by name: all of that name)
+		if (q.name == p.name)
+			q.value = p.value;
 	if (gl_chain)
-		lib.gl_filter_chain_set_param(&gl_chain, params[i].name.c_str(), params[i].value);
+		lib.gl_filter_chain_set_param(&gl_chain, p.name.c_str(), p.value);
 	Gui_Redraw_Screen();
 }
 
-static void fill_params(void)
+// a line without a value: a heading ("[ CRT MASK OPTIONS ]", "-----") or a note of the author
+// ("INFO --> A&F Values: ..."): headings bold, notes in plain text over as many lines as they need
+static bool is_heading(const std::string &d)
 {
+	if (d.empty() || (d[0] == '[' && d.find(']') != std::string::npos))
+		return true;
+	for (char c : d)
+		if (c != '-' && c != '=' && c != '_' && c != '*' && c != ' ' && c != '#' && c != ':')
+			return false;
+	return true;
+}
+
+static void fill_params(bool force = false)
+{
+	std::string path = active_preset >= 0 && active_preset < (int) chain.size() ? chain[active_preset].path : "";
+	if (!force && path == view_path && !dlg_params_stale)
+		return;
+	if (path != view_path || force || dlg_params_stale)
+		read_params(path, view_params);
+	view_path = path;
 	dlg_params->clear();
 	dlg_params->begin();
 	int x = dlg_params->x() + 4, y = dlg_params->y() + 4, w = dlg_params->w() - 24;
-	for (size_t i = 0; i < params.size(); i++)
+	if (path.empty())
 	{
-		const Shader_Param &p = params[i];
+		Fl_Box *l = new Fl_Box(x, y, w, 40, tr("Click a shader in the chain to see its parameters."));
+		l->align(FL_ALIGN_LEFT | FL_ALIGN_INSIDE | FL_ALIGN_WRAP | FL_ALIGN_TOP);
+		l->labelsize(12);
+	}
+	else
+	{
+		Fl_Box *t = new Fl_Box(x, y, w, 20);
+		t->copy_label(short_name(path).c_str());
+		t->align(FL_ALIGN_LEFT | FL_ALIGN_INSIDE | FL_ALIGN_CLIP);
+		t->labelfont(FL_HELVETICA_BOLD);
+		t->labelsize(13);
+		y += 24;
+		if (view_params.empty())
+		{
+			Fl_Box *l = new Fl_Box(x, y, w, 20, tr("No parameters."));
+			l->align(FL_ALIGN_LEFT | FL_ALIGN_INSIDE);
+			l->labelsize(12);
+		}
+	}
+	for (size_t i = 0; i < view_params.size(); i++)
+	{
+		const Shader_Param &p = view_params[i];
 		std::string desc = trim(p.desc);
+		if (p.minimum >= p.maximum || (!desc.empty() && desc[0] == '[' && desc.find(']') != std::string::npos))
+		{
+			Fl_Box *l = new Fl_Box(x, y, w, 18);
+			l->copy_label(desc.c_str());
+			l->labelsize(12);
+			if (is_heading(desc))
+			{
+				l->align(FL_ALIGN_LEFT | FL_ALIGN_INSIDE | FL_ALIGN_CLIP);
+				l->labelfont(FL_HELVETICA_BOLD);
+				y += 22;
+			}
+			else
+			{	// a note: wrapped, as tall as it needs
+				int mw = w - 6, mh = 0;
+				fl_font(FL_HELVETICA, 12);
+				fl_measure(desc.c_str(), mw, mh, 0);
+				if (mh < 18)
+					mh = 18;
+				l->size(w, mh + 2);
+				l->align(FL_ALIGN_LEFT | FL_ALIGN_INSIDE | FL_ALIGN_WRAP | FL_ALIGN_TOP);
+				y += mh + 6;
+			}
+			continue;
+		}
 		Fl_Box *l = new Fl_Box(x, y, w, 18);
 		l->copy_label(desc.c_str());
 		l->align(FL_ALIGN_LEFT | FL_ALIGN_INSIDE | FL_ALIGN_CLIP);
 		l->labelsize(12);
-		if (p.minimum >= p.maximum || (!desc.empty() && desc[0] == '[' && desc.find(']') != std::string::npos))
-		{	// a heading of the presets ("[ CRT MASK OPTIONS ]:"): no value
-			l->labelfont(FL_HELVETICA_BOLD);
-			y += 22;
-			continue;
-		}
 		Fl_Value_Slider *s = new Fl_Value_Slider(x, y + 18, w, 20);
 		s->type(FL_HOR_NICE_SLIDER);
 		s->bounds(p.minimum, p.maximum);
@@ -916,6 +1041,14 @@ static void fill_params(void)
 	dlg_params_stale = false;
 }
 
+static void make_active(int i)
+{
+	active_preset = i;
+	if (dlg_list)
+		dlg_list->redraw();
+	fill_params();
+}
+
 static void dialog_update(void)
 {
 	if (!dlg)
@@ -935,8 +1068,9 @@ static void dialog_update(void)
 	else
 		status = tr_fmt("%d passes, %d parameters", (int) chain_passes, (int) params.size());
 	dlg_status->copy_label(status.c_str());
-	if (!chain_dirty || !any_on())
-		fill_params();
+	if (active_preset >= (int) chain.size())
+		active_preset = -1;
+	fill_params();
 	dlg->redraw();
 }
 
@@ -976,6 +1110,15 @@ static void cb_remove(Fl_Widget *, void *)
 			left.push_back(chain[i]);
 	if (left.size() == chain.size())
 		return;
+	int new_active = -1;
+	for (int i = 0, k = 0; i < (int) chain.size(); i++)
+		if (!sel[i])
+		{
+			if (i == active_preset)
+				new_active = k;
+			k++;
+		}
+	active_preset = new_active;
 	chain.swap(left);
 	keep_selection.assign(chain.size(), false);
 	Shaders_Changed();
@@ -1004,6 +1147,10 @@ static void cb_move(Fl_Widget *, void *v)
 		{
 			std::swap(chain[i], chain[i + d]);
 			bool t = sel[i]; sel[i] = sel[i + d]; sel[i + d] = t;
+			if (active_preset == i)
+				active_preset = i + d;
+			else if (active_preset == i + d)
+				active_preset = i;
 		}
 	}
 	keep_selection = sel;
@@ -1021,20 +1168,25 @@ static void cb_clear(Fl_Widget *, void *)
 {
 	chain.clear();
 	keep_selection.clear();
+	active_preset = -1;
 	Shaders_Changed();
 	dialog_update();
 }
 
+// Default values: of the active preset (the values of its file)
 static void cb_reset_params(Fl_Widget *, void *)
 {
-	for (Shader_Param &p : params)
+	for (Shader_Param &p : view_params)
 	{
 		param_values.erase(p.name);
 		p.value = p.initial;
+		for (Shader_Param &q : params)
+			if (q.name == p.name)
+				q.value = p.initial;
 		if (gl_chain)
 			lib.gl_filter_chain_set_param(&gl_chain, p.name.c_str(), p.initial);
 	}
-	fill_params();
+	fill_params(true);
 	Gui_Redraw_Screen();
 }
 

@@ -32,9 +32,8 @@ static const char *credits =
 	"<center>"
 #ifdef GENS64_REV
 	GENS_NAME ", build " GENS64_REV "<br>"
-	"2026 by Iron (emu-land.net) with Claude (Anthropic):<br>"
-	"64-bit port, FLTK interface,<br>"
-	"new cartridge hardware, netplay, ymfm sound<p>"
+	"2026 by Iron (emu-land.net) with Claude (Anthropic)<br>"
+	"FLTK interface<p>"
 #endif
 	"Original version (c) 1999/2002 by St\xc3\xa9phane Dallongeville<br>"
 	"and the Gens development team<p>"

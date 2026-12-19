@@ -8243,9 +8243,7 @@ LRESULT CALLBACK AboutProc(HWND hDlg, UINT uMsg, WPARAM wParam, LPARAM lParam)
 			SetDlgItemText1252(hDlg, IDC_EDIT1,
 #ifdef GENS64_REV	/* gens64: which build this is: architecture (in the name) and git revision */
 				GENS_NAME ", build " GENS64_REV "\r\n"
-				"2026 by Iron (emu-land.net) with Claude (Anthropic):" "\r\n"
-				"64-bit port, new cartridge hardware," "\r\n"
-				"netplay, ymfm sound" "\r\n" "\r\n"
+				"2026 by Iron (emu-land.net) with Claude (Anthropic)" "\r\n" "\r\n"
 #endif
 				"Original version (c) 1999/2002 by Stéphane Dallongeville" "\r\n"
 				"and the Gens development team" "\r\n" "\r\n"
