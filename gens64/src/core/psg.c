@@ -442,7 +442,12 @@ void PSG_Restore_State(void)
 	for(i = 0; i < 8; i++)
 	{
 		PSG_Write(0x80 | (i << 4) | (PSG_Save[i] & 0xF));
-		PSG_Write((PSG_Save[i] >> 4) & 0x3F);
+		/* gens64: the high bits only for the tones. A data byte goes to the latched register, a volume
+		   or the noise too (the chip does so, and the PSG heard, psg_audio.cpp): "0" set the volumes to
+		   their maximum after a savestate (a constant tone). Gens' own PSG ignored it: nothing changes
+		   for it */
+		if (!(i & 1) && i != 6)
+			PSG_Write((PSG_Save[i] >> 4) & 0x3F);
 	}
 }
 
