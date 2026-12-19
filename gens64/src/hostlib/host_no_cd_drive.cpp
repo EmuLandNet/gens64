@@ -8,7 +8,15 @@
 extern "C" {
 int ASPI_Init(void) { return 0; }
 int ASPI_End(void) { return 0; }
-void ASPI_Reset_Drive(char *buf) {}
+// no drive, so no disc: Sega CD > Boot Sega CD without a disc (gens-fltk) starts the BIOS's own screen
+extern int CD_Present;
+void ASPI_Reset_Drive(char *buf)
+{
+	CD_Present = 0;
+	if (buf)
+		for (int i = 0; i < 0x200; i++)
+			buf[i] = 0;	// no header: the region of the BIOS by Country (Detect_Country_SegaCD: USA)
+}
 int ASPI_Lock(int flock) { return 0; }
 int ASPI_Star_Stop_Unit(int op, int imm, int async, int (*PostProc) (struct tagSRB32_ExecSCSICmd *)) { return 0; }
 int ASPI_Stop_Play_Scan(int async, int (*PostProc) (struct tagSRB32_ExecSCSICmd *)) { return 0; }

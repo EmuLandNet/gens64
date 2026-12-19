@@ -27,6 +27,7 @@
 #include <FL/Fl.H>
 #include <FL/fl_ask.H>
 #include <FL/Fl_Native_File_Chooser.H>
+#include <FL/fl_utf8.h>
 
 #include "fltk_gui.h"
 #include "ym_audio.h"
@@ -63,6 +64,129 @@ static bool running = true;
 // the commands
 
 // GensLoadRom (G_main.cpp)
+// ---- the ROM history and the BIOS files (19.12) ----
+
+// the file of a ROM history entry or a name to open is there ("archive|member": the archive)
+static bool rom_file_exists(const char *name)
+{
+	char path[1024];
+	strncpy(path, name, sizeof(path) - 1);
+	path[sizeof(path) - 1] = 0;
+	char *bar = strchr(path, '|');
+	if (bar)
+		*bar = 0;
+	return path[0] && fl_access(path, 0) == 0;
+}
+
+static bool remove_from_history(const char *name)
+{
+	for (int i = 0; i < MAX_RECENT_ROMS; i++)
+	{
+		if (!Recent_Rom[i][0] || strcmp(Recent_Rom[i], name))
+			continue;
+		for (int j = i; j < MAX_RECENT_ROMS - 1; j++)
+			strcpy(Recent_Rom[j], Recent_Rom[j + 1]);
+		Recent_Rom[MAX_RECENT_ROMS - 1][0] = 0;
+		return true;
+	}
+	return false;
+}
+
+static const char *cfg_file_name(void);
+
+// at the start: the entries whose file was deleted or moved leave the history, and gens.cfg is saved
+void Gui_Prune_Rom_History(void)
+{
+	bool changed = false;
+	for (int i = 0; i < MAX_RECENT_ROMS; )
+	{
+		if (Recent_Rom[i][0] && !rom_file_exists(Recent_Rom[i]))
+		{
+			changed |= remove_from_history(Recent_Rom[i]);
+			continue;	// the next entry moved here
+		}
+		i++;
+	}
+	if (changed && !Gui_Batch)
+		Save_Config_Gui(cfg_file_name());
+}
+
+// the BIOS files a ROM needs (by its header / extension, without loading it): a missing one is named
+// before anything changes (the game running stays); Yes opens Options > BIOS Files
+static bool bios_missing(const char *what, const char *path)
+{
+	if (path[0] && fl_access(path, 0) == 0)
+		return false;
+	std::string text = tr_fmt("%s not found:\n%s\n\nOpen the BIOS files settings?", tr(what), path[0] ? path : tr("(not set)"));
+	if (Core_Ask("Gens", text.c_str(), 1))
+		Gui_Bios_Files();
+	return true;
+}
+
+static bool segacd_bios_ok(void)
+{
+	// the BIOS used: Country (CPU > Country), auto: the disc's region (Detect_Country_SegaCD); without
+	// knowing it here, auto needs at least one of the three (Gens names the missing one when loading)
+	switch (Country)
+	{
+	case 0: case 3: return !bios_missing("Sega CD BIOS (Japan)", JA_CD_Bios);
+	case 1: return !bios_missing("Sega CD BIOS (USA)", US_CD_Bios);
+	case 2: return !bios_missing("Sega CD BIOS (Europe)", EU_CD_Bios);
+	default:
+		if ((US_CD_Bios[0] && fl_access(US_CD_Bios, 0) == 0) || (EU_CD_Bios[0] && fl_access(EU_CD_Bios, 0) == 0) ||
+			(JA_CD_Bios[0] && fl_access(JA_CD_Bios, 0) == 0))
+			return true;
+		return !bios_missing("Sega CD BIOS (USA)", US_CD_Bios);
+	}
+}
+
+static bool bios_ok_for(const char *name)
+{
+	char path[1024];
+	strncpy(path, name, sizeof(path) - 1);
+	path[sizeof(path) - 1] = 0;
+	if (strchr(path, '|'))
+		return true;	// a file in an archive: checked when loading
+	const char *dot = strrchr(path, '.');
+	if (dot && (!strcasecmp(dot, ".zip") || !strcasecmp(dot, ".7z")))
+		return true;
+	int sys = Detect_Format(path);
+	if (sys < 1)
+		return true;
+	if ((sys >> 1) == 2)	// 32X
+		return !bios_missing("32X 68000 BIOS", _32X_Genesis_Bios) && !bios_missing("32X Master SH2 BIOS", _32X_Master_Bios) &&
+			!bios_missing("32X Slave SH2 BIOS", _32X_Slave_Bios);
+	if ((sys >> 1) == 3)	// Sega CD
+		return segacd_bios_ok();
+	return true;
+}
+
+// Sega CD without a disc (G_main.cpp: ID_FILES_BOOTCD, there from a CD drive): the BIOS's screen
+static void boot_segacd(void)
+{
+	if (!segacd_bios_ok())
+		return;
+	if (MainMovie.File)
+		CloseMovieFile(&MainMovie);
+	Free_Rom(Game);
+	SegaCD_Started = Init_SegaCD(NULL);
+	FrameCount = 0;
+	LagCount = 0;
+	LagCountPersistent = 0;
+	frameSearchFrames = -1;
+	frameSearchInitialized = false;
+	Paused = 0;
+	Core_Menu_Changed();
+	Gui_Update_Menu();
+	Gui_Redraw_Screen();
+	if (SegaCD_Started)
+	{
+		Ram_Tools_Rom_Loaded();
+		Netplay_Rom_Opened();
+	}
+	Debugger_New_Game();
+}
+
 int Gui_Open_Rom(const char *name)
 {
 	char chosen[1024];
@@ -80,6 +204,20 @@ int Gui_Open_Rom(const char *name)
 		chosen[sizeof(chosen) - 1] = 0;
 		name = chosen;
 	}
+	if (!rom_file_exists(name))
+	{
+		// gens64: a deleted / moved file (the history, a script, a dropped name): said, and out of the history
+		Gui_Info(tr_fmt("File not found: %s", name).c_str(), 5000, true);
+		if (remove_from_history(name))
+		{
+			if (!Gui_Batch)
+				Save_Config_Gui(cfg_file_name());
+			Gui_Update_Menu();
+		}
+		return 0;
+	}
+	if (!bios_ok_for(name))
+		return 0;
 	int loaded = Pre_Load_Rom(NULL, name);
 	if (loaded == 0)
 		return 0;	// cancelled safely: nothing changed
@@ -411,6 +549,7 @@ void Gui_Command(int command)
 	{
 	case GUI_OPEN_ROM: Gui_Open_Rom(NULL); break;
 	case GUI_CLOSE_ROM: Gui_Close_Rom(); break;
+	case GUI_BOOT_SEGACD: boot_segacd(); break;
 	case GUI_OPEN_RECENT_ROM: Gui_Open_Recent_Rom(0); break;
 	case GUI_CLEAR_ROM_HISTORY:
 		for (int i = 0; i < MAX_RECENT_ROMS; i++)
@@ -467,6 +606,7 @@ void Gui_Unix_Path(char *p, bool dir)
 
 static char cfg_name[1100];
 const char *Gui_Config_Name(void) { return cfg_name; }
+static const char *cfg_file_name(void) { return cfg_name; }
 
 // a configuration file: gens.cfg at the start, Options > Load Config, a dropped .cfg (Load_Config of
 // win32_config.cpp); false if the file cannot be read
@@ -542,6 +682,7 @@ static void init_core(void)
 	Init_CD_Driver();
 	Init_Tab();
 	Init_Genesis_Bios();
+	Gui_Prune_Rom_History();	// gens64: deleted / moved ROMs leave the history (gens.cfg saved)
 }
 
 // ---------------------------------------------------------------------------------------------------

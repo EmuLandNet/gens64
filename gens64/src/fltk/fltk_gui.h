@@ -12,6 +12,7 @@ class Fl_Window;
 enum Gui_Commands
 {
 	GUI_OPEN_ROM = 1, GUI_CLOSE_ROM, GUI_OPEN_RECENT_ROM, GUI_CLEAR_ROM_HISTORY, GUI_QUIT,
+	GUI_BOOT_SEGACD,	// Sega CD without a disc (the BIOS screen)
 	GUI_HARD_RESET, GUI_PAUSE, GUI_TOGGLE_FAST_FORWARD,
 	GUI_SAVE_STATE_AS, GUI_LOAD_STATE_AS, GUI_NEXT_SLOT, GUI_PREVIOUS_SLOT,
 	GUI_SOUND_ENABLE, GUI_SOUND_STEREO, GUI_SOUND_SOFTEN,
@@ -203,6 +204,7 @@ void Gui_Redraw_Screen(void);	// draw MD_Screen32 again (with the next pass of t
 void Gui_Update_Menu(void);	// the menu from the emulator's state (checked, active items, ROM history)
 // a message over the picture (Put_Info of Gens.exe): ms long; immediate: drawn now, else with the next frame
 void Gui_Info(const char *text, int ms, bool immediate);
+void Gui_Prune_Rom_History(void);	// fltk_main.cpp: the entries whose file is gone (at the start)
 // the controllers of the players from the keyboard (Update_Controllers of Gens.exe)
 void Gui_Read_Keyboard(void);
 void Input_Check_Autos(void);		// auto fire / auto hold toggles (Check_Misc_Key)
