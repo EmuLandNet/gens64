@@ -892,7 +892,6 @@
 { "Too many script windows are already open.", "Открыто слишком много окон скриптов." },
 { "Top &Left", "Вверху &слева" },
 { "Top &Right", "Вверху с&права" },
-{ "Transparency", "Прозрачность" },
 { "Type address to go to.\nFormat: FF****", "Введите адрес. Формат:\nFF****" },
 { "Type address to go to. Format: FF****", "Введите адрес. Формат: FF****" },
 { "UNKNOWN", "НЕИЗВЕСТНО" },

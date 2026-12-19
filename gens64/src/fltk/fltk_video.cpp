@@ -81,23 +81,24 @@ static void draw_led(int X, int Y, double k)
 }
 
 // a text at the bottom left of the picture with an outline (Print_Text of Gens.exe with the style of
-// the General Options: colour, double size, transparency)
-static void draw_styled(const char *text, int style, int X, int Y, int W, int H, double k)
+// the General Options: colour, double size; the Transparency bit of Gens.exe is ignored); lift: that
+// many screen pixels higher
+static void style_font(int style, double k)
 {
-	static const unsigned char colors[4][3] = { { 255, 255, 255 }, { 64, 96, 255 }, { 0, 255, 0 }, { 255, 0, 0 } };
-	int ci = (style >> 1) & 3;
 	int size = (int) ((style & 0x10 ? 7 : 4.5) * k);
 	if (size < 8)
 		size = 8;
 	fl_font(FL_HELVETICA_BOLD, size);
-	int tx = X + (int) (6 * k), ty = Y + H - (int) (6 * k) - fl_descent();
+}
+
+static void draw_styled(const char *text, int style, int X, int Y, int W, int H, double k, int lift = 0)
+{
+	static const unsigned char colors[4][3] = { { 255, 255, 255 }, { 64, 96, 255 }, { 0, 255, 0 }, { 255, 0, 0 } };
+	int ci = (style >> 1) & 3;
+	style_font(style, k);
+	int tx = X + (int) (6 * k), ty = Y + H - (int) (6 * k) - fl_descent() - lift;
 	Fl_Color fg = fl_rgb_color(colors[ci][0], colors[ci][1], colors[ci][2]);
 	Fl_Color bg = ci == 1 ? fl_rgb_color(128, 0, 0) : FL_BLACK;
-	if (style & 0x8)	// transparency: lighter (a real mix with the picture comes with the shaders)
-	{
-		fg = fl_color_average(fg, FL_BLACK, 0.6f);
-		bg = fl_color_average(bg, FL_BLACK, 0.5f);
-	}
 	fl_color(bg);
 	for (int dx = -1; dx <= 1; dx++)
 		for (int dy = -1; dy <= 1; dy++)
@@ -120,7 +121,10 @@ static void draw_fps(int X, int Y, int W, int H, double k)
 		last_ms = now;
 		last_frames = FrameCount;
 	}
-	draw_styled(text, FPS_Style, X, Y, W, H, k);
+	// always shown, a line above the messages (Gens.exe showed one or the other in the same place)
+	style_font(Message_Style, k);
+	int lift = fl_height() + 2;
+	draw_styled(text, FPS_Style, X, Y, W, H, k, lift);
 }
 
 static void draw_overlays(const Pic_Rect &r)
@@ -151,12 +155,9 @@ static void draw_overlays(const Pic_Rect &r)
 	}
 	if (info_shown && (int) (info_until - Core_Time_Ms()) <= 0)
 		info_shown = false;
-	if (info_shown)
-	{
-		if (Show_Message)
-			draw_styled(info_text, Message_Style, r.x, r.y, r.w, r.h, r.k);
-	}
-	else if (Game && Show_FPS)
+	if (info_shown && Show_Message)
+		draw_styled(info_text, Message_Style, r.x, r.y, r.w, r.h, r.k);
+	if (Game && Show_FPS)
 		draw_fps(r.x, r.y, r.w, r.h, r.k);
 }
 

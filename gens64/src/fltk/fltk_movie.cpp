@@ -6,6 +6,7 @@
 // Loading and starting a movie is the core's (movie.cpp, movie_play.cpp).
 #include <stdio.h>
 #include <string.h>
+#include <string>
 
 #include <FL/Fl.H>
 #include <FL/Fl_Double_Window.H>
@@ -795,46 +796,68 @@ void Gui_Open_Recent_Movie(int n)
 // ---------------------------------------------------------------------------------------------------
 // over the picture (DrawInformationOnTheScreen): X, Y, W, H the picture on the screen, k its scale
 
-static bool boxes_pass;	// Gui_Draw_Movie_Overlay: the black boxes first, then the texts over them
+// the rows of text on a black box as wide as the text (a background of the text, not cells of Gens.exe):
+// the size comes from the font, nothing is guessed
+struct Overlay_Row { int x, y, w, h; };
 
-static void draw_text(const char *text, double x, double y, double k, Fl_Color c, int X, int Y)
+static Overlay_Row row_box(int x, int y, int w, int h, bool right)
 {
-	if (boxes_pass)
-		return;
-	fl_color(FL_BLACK);
-	int tx = X + (int) (x * k), ty = Y + (int) (y * k);
-	for (int dx = -1; dx <= 1; dx++)
-		for (int dy = -1; dy <= 1; dy++)
-			if (dx || dy)
-				fl_draw(text, tx + dx, ty + dy);
-	fl_color(c);
-	fl_draw(text, tx, ty);
+	Overlay_Row r;
+	r.w = w + 4;	// 2 pixels of black on each side
+	r.h = h;
+	r.x = right ? x - r.w : x;
+	r.y = y;
+	return r;
 }
 
-// the black under the counters and the input (Gens.exe drew them as 6x7 / 4x7 cells, black around the
-// glyphs): x in the picture's own pixels, y as for draw_text; the height of the font's line (the text
-// drawn there), at least w pixels of the picture wide and as wide as the text
-static void black_box(int X, int Y, double x, double y, double w, double sx, double sy, const char *text)
+// an arrow of the input display, drawn (the arrow characters are missing in many fonts): a thick shaft
+// and a wide head, as wide as a cell of the monospace font and as tall as its capitals (x, base: the
+// left of the cell and the baseline)
+static void draw_arrow(int dir, int x, int base, int cw, int cap, Fl_Color c)
 {
-	if (!boxes_pass)
-		return;
-	int bw = (int) (w * sx + 0.5);
-	if (text)
-	{
-		int tw = (int) fl_width(text) + 2;
-		if (tw > bw)
-			bw = tw;
+	fl_color(c);
+	int w = cw - 1, h = cap, top = base - cap;
+	if (dir < 2)
+	{	// up / down: the head is the whole width, the shaft a half of it
+		int head = w * 3 / 4 + 1, shaft = (w + 1) / 2;
+		if (head > h * 2 / 3)
+			head = h * 2 / 3;
+		int sx = x + (w - shaft) / 2;
+		if (dir == 0)
+		{
+			fl_polygon(x + w / 2, top, x - 1, top + head, x + w + 1, top + head);
+			fl_rectf(sx, top + head, shaft, h - head);
+		}
+		else
+		{
+			fl_polygon(x + w / 2, top + h, x - 1, top + h - head, x + w + 1, top + h - head);
+			fl_rectf(sx, top, shaft, h - head);
+		}
 	}
-	// one screen pixel more around: the outline of the text
-	fl_rectf(X + (int) (x * sx) - 1, Y + (int) (y * sy) - 1, bw + 2, fl_height() + 2, FL_BLACK);
+	else
+	{	// left / right: in a square as wide as the cell, in the middle of the capitals
+		int s = w + 1, y0 = top + (h - s) / 2;
+		int head = s * 3 / 5, shaft = (s + 1) / 2, sy = y0 + (s - shaft) / 2;
+		if (dir == 2)
+		{
+			fl_polygon(x - 1, y0 + s / 2, x + head, y0 - 1, x + head, y0 + s + 1);
+			fl_rectf(x + head, sy, s - head, shaft);
+		}
+		else
+		{
+			fl_polygon(x + s, y0 + s / 2, x + s - head - 1, y0 - 1, x + s - head - 1, y0 + s + 1);
+			fl_rectf(x, sy, s - head - 1, shaft);
+		}
+	}
 }
 
 void Gui_Draw_Movie_Overlay(int X, int Y, int W, int H, double k)
 {
 	if (!Game)
 		return;
-	// the places of Gens.exe in MD_Screen (336 pixels a line, the picture from x = 8): the counters at
-	// FrameCounterPosition, the lag counter 7 lines below, the input 7 lines above
+	// the places of Gens.exe (FrameCounterPosition in MD_Screen: 336 pixels a line, the picture from
+	// x = 8): the input 7 lines above the counter, the lag counter 7 below; here the rows follow each
+	// other at the height of the font, from the top of the input row
 	int pos = FrameCounterPosition;
 	double px = pos % 336 - 8, py = pos / 336;
 	bool right = pos == FRAME_COUNTER_TOP_RIGHT || pos == FRAME_COUNTER_BOTTOM_RIGHT;
@@ -844,7 +867,9 @@ void Gui_Draw_Movie_Overlay(int X, int Y, int W, int H, double k)
 	if (size < 8)
 		size = 8;
 	fl_font(FL_COURIER_BOLD, size);
-	int asc = fl_height() - fl_descent();
+	int lh = fl_height(), asc = fl_height() - fl_descent();
+	int cw = (int) (fl_width("M") + 0.5);	// a cell of the monospace font
+	int cap = (int) (size * 0.72 + 0.5);	// the height of the capitals
 
 	// the red circle while recording, blinking (70560 + 309: y 210, x 301)
 	if (MainMovie.Status == MOVIE_RECORDING)
@@ -858,67 +883,81 @@ void Gui_Draw_Movie_Overlay(int X, int Y, int W, int H, double k)
 		}
 	}
 
-	for (int pass = 0; pass < 2; pass++)
-	{
-	boxes_pass = pass == 0;
-	char text[96];
+	// the anchor: the left edge (left places) or the right edge (right places: 8 cells of Gens.exe from
+	// the counter's place; the narrow picture had them 64 pixels further left)
+	int ax = right ? X + W - (int) ((320 - (px + 48)) * sx) : X + (int) (px * sx);
+	int top = Y + (int) ((py - 6) * sy);
+	int rows = 3;
+	if (top + rows * lh > Y + H)	// the bottom places: inside the picture
+		top = Y + H - rows * lh;
+
+	char frame_text[96] = "", lag_text[32] = "";
+	bool movie = MainMovie.File && MainMovie.Status != MOVIE_RECORDING;
+	const int fps = CPU_Mode ? 50 : 60;
 	if (FrameCounterEnabled)
 	{
-		bool movie = MainMovie.File && MainMovie.Status != MOVIE_RECORDING;
-		const int fps = CPU_Mode ? 50 : 60;
 		if (FrameCounterFrames)
 		{
 			if (movie)
-				sprintf(text, "%u/%u", FrameCount, MainMovie.LastFrame);
+				sprintf(frame_text, "%u/%u", FrameCount, MainMovie.LastFrame);
 			else
-				sprintf(text, "%u", FrameCount);
+				sprintf(frame_text, "%u", FrameCount);
 		}
 		else if (movie)
-			sprintf(text, "%u:%02u:%02u/%u:%02u:%02u", FrameCount / (fps * 60), (FrameCount / fps) % 60, FrameCount % fps,
+			sprintf(frame_text, "%u:%02u:%02u/%u:%02u:%02u", FrameCount / (fps * 60), (FrameCount / fps) % 60, FrameCount % fps,
 				MainMovie.LastFrame / (fps * 60), (MainMovie.LastFrame / fps) % 60, MainMovie.LastFrame % fps);
 		else
-			sprintf(text, "%u:%02u:%02u", FrameCount / (fps * 60), (FrameCount / fps) % 60, FrameCount % fps);
-		double x = px;
-		if (right)
-		{
-			int off = (int) strlen(text) - 8;
-			if (off > 0)
-				x -= off * 6;
-			if (!IS_FULL_X_RESOLUTION)
-				x -= 64;
-		}
-		// red on a lag frame; the total of a movie that is not playing in red too
-		black_box(X, Y, x, py + 1, 6.0 * strlen(text), sx, sy, text);
-		const char *slash = strchr(text, '/');
-		Fl_Color c = Lag_Frame ? FL_RED : FL_WHITE;
-		if (slash)
-		{
-			char first[96];
-			memcpy(first, text, slash - text);
-			first[slash - text] = 0;
-			draw_text(first, x * sx / sy, py + 1, sy, c, X, Y + asc);
-			double w = fl_width(first) / sy;
-			draw_text(slash, x * sx / sy + w, py + 1, sy, MainMovie.Status != MOVIE_PLAYING ? FL_RED : FL_WHITE, X, Y + asc);
-		}
-		else
-			draw_text(text, x * sx / sy, py + 1, sy, c, X, Y + asc);
+			sprintf(frame_text, "%u:%02u:%02u", FrameCount / (fps * 60), (FrameCount / fps) % 60, FrameCount % fps);
 	}
 	if (LagCounterEnabled)
 	{
-		const int fps = CPU_Mode ? 50 : 60;
 		if (LagCounterFrames)
-			sprintf(text, "%u", LagCount);
+			sprintf(lag_text, "%u", LagCount);
 		else
-			sprintf(text, "%u:%02u:%02u", LagCount / (fps * 60), (LagCount / fps) % 60, LagCount % fps);
-		double x = px - (right && !IS_FULL_X_RESOLUTION ? 64 : 0);
-		black_box(X, Y, x, py + 8, 6.0 * strlen(text), sx, sy, text);
-		draw_text(text, x * sx / sy, py + 8, sy, FL_RED, X, Y + asc);
+			sprintf(lag_text, "%u:%02u:%02u", LagCount / (fps * 60), (LagCount / fps) % 60, LagCount % fps);
+	}
+
+	// the boxes first: the rows touch, one black block
+	Overlay_Row in_row = row_box(ax, top, 12 * cw, lh, right);
+	Overlay_Row fr_row = row_box(ax, top + lh, (int) fl_width(frame_text), lh, right);
+	Overlay_Row lag_row = row_box(ax, top + 2 * lh, (int) fl_width(lag_text), lh, right);
+	if (ShowInputEnabled)
+		fl_rectf(in_row.x, in_row.y, in_row.w, in_row.h, FL_BLACK);
+	if (frame_text[0])
+		fl_rectf(fr_row.x, fr_row.y, fr_row.w, fr_row.h, FL_BLACK);
+	if (lag_text[0])
+		fl_rectf(lag_row.x, lag_row.y, lag_row.w, lag_row.h, FL_BLACK);
+
+	if (frame_text[0])
+	{
+		// red on a lag frame; the total of a movie that is not playing in red too
+		int tx = fr_row.x + 2, ty = fr_row.y + asc;
+		Fl_Color c = Lag_Frame ? FL_RED : FL_WHITE;
+		const char *slash = strchr(frame_text, '/');
+		if (slash)
+		{
+			std::string first(frame_text, slash - frame_text);
+			fl_color(c);
+			fl_draw(first.c_str(), tx, ty);
+			fl_color(MainMovie.Status != MOVIE_PLAYING ? FL_RED : FL_WHITE);
+			fl_draw(slash, tx + (int) fl_width(first.c_str()), ty);
+		}
+		else
+		{
+			fl_color(c);
+			fl_draw(frame_text, tx, ty);
+		}
+	}
+	if (lag_text[0])
+	{
+		fl_color(FL_RED);
+		fl_draw(lag_text, lag_row.x + 2, lag_row.y + asc);
 	}
 	if (ShowInputEnabled)
 	{
-		// the buttons held, in the colours of Gens.exe: players 1 and 2 (or 1, 1B, 1C with a team player)
-		static const char *glyphs[12] = { "\xe2\x86\x91", "\xe2\x86\x93", "\xe2\x86\x90", "\xe2\x86\x92",
-			"A", "B", "C", "S", "X", "Y", "Z", "M" };
+		// the buttons held, in the colours of Gens.exe: players 1 and 2 (or 1, 1B, 1C with a team player);
+		// a cell for every button, empty when it is not held
+		static const char *glyphs[12] = { "", "", "", "", "A", "B", "C", "S", "X", "Y", "Z", "M" };
 		const unsigned int *p1[12] = { &Controller_1_Up, &Controller_1_Down, &Controller_1_Left, &Controller_1_Right,
 			&Controller_1_A, &Controller_1_B, &Controller_1_C, &Controller_1_Start, &Controller_1_X, &Controller_1_Y,
 			&Controller_1_Z, &Controller_1_Mode };
@@ -935,20 +974,28 @@ void Gui_Draw_Movie_Overlay(int X, int Y, int W, int H, double k)
 		Fl_Color c1 = team ? fl_rgb_color(0x00, 0x00, 0xFF) : fl_rgb_color(0x00, 0x7F, 0xFF);
 		Fl_Color c2 = team ? fl_rgb_color(0x00, 0xFF, 0x00) : fl_rgb_color(0xFF, 0x80, 0x00);
 		Fl_Color c3 = fl_rgb_color(0xFF, 0x00, 0x00);
-		double x0 = px - (right && !IS_FULL_X_RESOLUTION ? 64 : 0);
-		black_box(X, Y, x0, py - 6, 48, sx, sy, NULL);
 		for (int i = 0; i < 12; i++)
 		{
-			double x = (x0 + i * 4) * sx / sy * 1.0;
+			int cx = in_row.x + 2 + i * cw;
 			// the controller variables are 1 when released
+			Fl_Color cols[3];
+			int n = 0;
 			if (!*p1[i])
-				draw_text(glyphs[i], x, py - 6, sy, c1, X, Y + asc);
+				cols[n++] = c1;
 			if (team ? !*p1b[i] : !*p2[i])
-				draw_text(glyphs[i], x, py - 6, sy, c2, X, Y + asc);
+				cols[n++] = c2;
 			if (team && !*p1c[i])
-				draw_text(glyphs[i], x, py - 6, sy, c3, X, Y + asc);
+				cols[n++] = c3;
+			for (int j = 0; j < n; j++)
+			{
+				if (i < 4)
+					draw_arrow(i, cx, in_row.y + asc, cw, cap, cols[j]);
+				else
+				{
+					fl_color(cols[j]);
+					fl_draw(glyphs[i], cx, in_row.y + asc);
+				}
+			}
 		}
 	}
-	}
-	boxes_pass = false;
 }

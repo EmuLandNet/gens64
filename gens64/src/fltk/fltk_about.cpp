@@ -9,6 +9,7 @@
 #include <FL/Fl_Return_Button.H>
 #include <FL/Fl_Help_View.H>
 #include <FL/Fl_PNG_Image.H>
+#include <FL/fl_draw.H>
 #include <FL/fl_utf8.h>
 #include <FL/filename.H>
 
@@ -30,7 +31,10 @@ void Gui_Set_Icons(void)
 static const char *credits =
 	"<center>"
 #ifdef GENS64_REV
-	GENS_NAME ", build " GENS64_REV "<br>FLTK interface<p>"
+	GENS_NAME ", build " GENS64_REV "<br>"
+	"2026 by Iron (emu-land.net) with Claude (Anthropic):<br>"
+	"64-bit port, FLTK interface,<br>"
+	"new cartridge hardware, netplay, ymfm sound<p>"
 #endif
 	"Original version (c) 1999/2002 by St\xc3\xa9phane Dallongeville<br>"
 	"and the Gens development team<p>"
@@ -96,13 +100,23 @@ void Gui_About(void)
 	// the name, the forum, the systems
 	Fl_Box *name = new Fl_Box(150, 12, 340, 20, GENS_NAME);
 	name->labelfont(FL_HELVETICA_BOLD);
-	Fl_Button *link = new Fl_Button(150, 34, 340, 20, FORUM_URL);
+	// "by Iron, emu-land.net": the site is the link to the forum topic of Gens64
+	const char *by = "by Iron, ", *site = "emu-land.net";
+	fl_font(FL_HELVETICA, 12);
+	int bw = (int) fl_width(by) + 1, sw = (int) fl_width(site) + 2;
+	int bx = 150 + (340 - bw - sw) / 2;
+	// FLTK keeps 3 pixels from the edge for a label inside: the two widgets overlap by that much each
+	Fl_Box *author = new Fl_Box(bx - 3, 34, bw + 6, 20, by);
+	author->labelsize(12);
+	author->align(FL_ALIGN_RIGHT | FL_ALIGN_INSIDE);
+	Fl_Button *link = new Fl_Button(bx + bw - 3, 34, sw + 6, 20, site);
 	link->box(FL_NO_BOX);
-	link->labelsize(11);
+	link->labelsize(12);
+	link->align(FL_ALIGN_LEFT | FL_ALIGN_INSIDE);
 	link->visible_focus(0);
 	link->labelcolor(fl_rgb_color(0x30, 0x80, 0xFF));
 	link->labelfont(FL_HELVETICA);
-	link->tooltip("Open the forum topic of Gens64");
+	link->tooltip(FORUM_URL);
 	link->callback(cb_link);
 	Fl_Box *systems = new Fl_Box(150, 58, 340, 50, "Sega Genesis / Mega Drive,\nSega CD / Mega CD,\nSega 32X emulator");
 	systems->align(FL_ALIGN_CENTER | FL_ALIGN_INSIDE);

@@ -216,14 +216,12 @@ void Gui_General_Options(void)
 	frame(10, 88, W - 20, 90, "FPS");
 	Fl_Check_Button *fps = check(20, 108, 200, tr("Enable"), Show_FPS);
 	Fl_Check_Button *fps_x2 = check(290, 108, 230, tr("Double Sized"), FPS_Style & 0x10);
-	Fl_Check_Button *fps_tr = check(20, 132, 200, tr("Transparency"), FPS_Style & 0x8);
 	Fl_Slider *fps_color = color_slider(290, 130, (FPS_Style >> 1) & 3);
 	Fl_Group::current()->end();
 
 	frame(10, 186, W - 20, 90, tr("Message"));
 	Fl_Check_Button *msg = check(20, 206, 200, tr("Enable"), Show_Message);
 	Fl_Check_Button *msg_x2 = check(290, 206, 230, tr("Double Sized"), Message_Style & 0x10);
-	Fl_Check_Button *msg_tr = check(20, 230, 200, tr("Transparency"), Message_Style & 0x8);
 	Fl_Slider *msg_color = color_slider(290, 228, (Message_Style >> 1) & 3);
 	Fl_Group::current()->end();
 
@@ -276,9 +274,9 @@ void Gui_General_Options(void)
 		Fast_Blur = blur->value();
 		Show_LED = led->value();
 		Show_FPS = fps->value();
-		FPS_Style = (fps_x2->value() ? 0x10 : 0) | (fps_tr->value() ? 0x8 : 0) | (((int) fps_color->value() << 1) & 6);
+		FPS_Style = (fps_x2->value() ? 0x10 : 0) | (FPS_Style & 0x8) | (((int) fps_color->value() << 1) & 6);
 		Show_Message = msg->value();
-		Message_Style = (msg_x2->value() ? 0x10 : 0) | (msg_tr->value() ? 0x8 : 0) | (((int) msg_color->value() << 1) & 6);
+		Message_Style = (msg_x2->value() ? 0x10 : 0) | (Message_Style & 0x8) | (((int) msg_color->value() << 1) & 6);
 		Disable_Blue_Screen = blue->value();
 		Intro_Style = intro->value() ? 2 : 0;
 		Effect_Color = intro_color->value();
