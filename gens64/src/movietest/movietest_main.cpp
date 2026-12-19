@@ -66,7 +66,7 @@ int main(int argc, char **argv)
 	const char *wav = arg_value(argc, argv, "-wav"), *sndcore = arg_value(argc, argv, "-sndcore");
 	if (!rom || !movie)
 	{
-		fprintf(stderr, "usage: gens-movietest -rom <rom> -play <movie.gmv> [-hashlog <file>] [-moviestate <gst>] [-stopframe <N>] [-wav <out.raw> [-sndcore <0-2>]]\n");
+		fprintf(stderr, "usage: gens-movietest -rom <rom> -play <movie.gmv> [-hashlog <file>] [-moviestate <gst>] [-stopframe <N>] [-wav <out.raw>] [-sndcore <0-2>]\n");
 		return 2;
 	}
 
@@ -121,6 +121,10 @@ int main(int argc, char **argv)
 		Movietest_Wav = fopen(wav, "wb");
 		YM_Audio_Set_Core(sndcore ? atoi(sndcore) : YM_AUDIO_YMFM);
 	}
+	else if (sndcore || getenv("GENS64_SNDCORE"))
+		// the sound is made (not kept) with this core: to run the movies through the new sound
+		// (tools/movietest.py has no option for it: the environment variable)
+		YM_Audio_Set_Core(atoi(sndcore ? sndcore : getenv("GENS64_SNDCORE")));
 
 	Init_CD_Driver();
 	Init_Tab();

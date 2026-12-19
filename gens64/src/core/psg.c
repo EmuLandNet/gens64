@@ -181,13 +181,11 @@ void PSG_Write(int data)
 }
 
 
-void PSG_Update_SIN(int **buffer, int length)
+static void PSG_Update_SIN_Real(int **buffer, int length)
 {
 	int i, j, out;
 	int cur_cnt, cur_step, cur_vol;
 	unsigned int *sin_t;
-
-	if (YM_Audio_Core != YM_AUDIO_GENS) return;	/* gens64: psg_audio.cpp is heard; nothing here is seen by the game */
 
 	for(j = 2; j >= 0; j--)
 	{
@@ -246,12 +244,10 @@ void PSG_Update_SIN(int **buffer, int length)
 }
 
 
-void PSG_Update(int **buffer, int length)
+static void PSG_Update_Real(int **buffer, int length)
 {
 	int i, j;
 	int cur_cnt, cur_step, cur_vol;
-
-	if (YM_Audio_Core != YM_AUDIO_GENS) return;	/* gens64: psg_audio.cpp is heard; nothing here is seen by the game */
 
 	for(j = 2; j >= 0; j--)
 	{
@@ -320,6 +316,28 @@ void PSG_Update(int **buffer, int length)
 	}
 	else PSG.Counter[3] += PSG.CntStep[3] * length;
 }
+
+
+/* gens64: psg_audio.cpp is heard: Gens' PSG still runs (its counters are in the savestates, which then
+   stay the same whatever is heard), into a scratch buffer */
+static void psg_update_any(void (*real)(int **, int), int **buffer, int length)
+{
+	static int scratch_l[1024], scratch_r[1024];
+	int *scratch[2] = { scratch_l, scratch_r };
+	if (YM_Audio_Core == YM_AUDIO_GENS)
+	{
+		real(buffer, length);
+		return;
+	}
+	while (length > 0)
+	{
+		int n = length > 1024 ? 1024 : length;
+		real(scratch, n);
+		length -= n;
+	}
+}
+void PSG_Update_SIN(int **buffer, int length) { psg_update_any(PSG_Update_SIN_Real, buffer, length); }
+void PSG_Update(int **buffer, int length) { psg_update_any(PSG_Update_Real, buffer, length); }
 
 
 void PSG_Init(int clock, int rate)

@@ -93,7 +93,11 @@ extern "C" int Seg_L[882], Seg_R[882], Seg_Length;
 extern "C" void Core_Sound_Frame_Done(void)
 {
 	if (!Movietest_Wav)
+	{
+		memset(Seg_L, 0, sizeof(int) * 882);	// the sound made with -sndcore: dropped
+		memset(Seg_R, 0, sizeof(int) * 882);
 		return;
+	}
 	short out[882 * 2];
 	for (int i = 0; i < Seg_Length && i < 882; i++)
 	{
