@@ -17,6 +17,7 @@ extern "C" {
 extern Z80_CONTEXT M_Z80;
 extern int CPL_M68K, CPL_Z80, VDP_Num_Lines, Sound_Rate, Seg_Length;
 extern int YM2612_Enable, DAC_Enable;
+extern unsigned short YM2612Vol, DACVol;	// Sound > Volume Control (256 = 1.0)
 int main68k_readOdometer(void);
 }
 
@@ -122,8 +123,13 @@ void chip_write(int port, int data)
 		return;
 	if ((port & 3) == 0)
 		addr0 = (uint8_t) data;
-	else if ((port & 3) == 1 && addr0 == 0x2A && !DAC_Enable)
-		data = 0x80;	// Sound > DAC off: the DAC silent (its 0 level)
+	else if ((port & 3) == 1 && addr0 == 0x2A)
+	{
+		// the DAC is in the chip (channel 6): Sound > DAC off: silent (its 0 level); the DAC volume
+		// scales its data around 0x80
+		int v = DAC_Enable ? (DACVol > 256 ? 256 : DACVol) : 0;
+		data = 0x80 + (((data & 0xFF) - 0x80) * v) / 256;
+	}
 	ymfm_chip->write(port, data);
 }
 
@@ -156,7 +162,7 @@ extern "C" void YM_Audio_Timer_A(void)
 	events.push_back(e);
 }
 
-// the chip again from the registers of Gens (no notes keyed on: they start with the next key on)
+// the chip again from the registers of Gens, the notes that sound in Gens keyed on
 extern "C" void YM_Audio_Resync(void)
 {
 	if (hold && ymfm_chip && chip_core == YM_Audio_Core)
@@ -270,6 +276,7 @@ extern "C" void YM_Audio_Frame(int *left, int *right, int length, int out)
 	{
 		// to the output rate: linear between the samples of the chip (the last of the frame before
 		// is at -1)
+		double gain = YM_AUDIO_GAIN * YM2612Vol / 256.0;	// the YM2612 volume (the DAC too: it is in the chip)
 		for (int j = 0; j < length; j++)
 		{
 			double p = (double) (j + 1) * n / length - 1.0;
@@ -285,7 +292,7 @@ extern "C" void YM_Audio_Frame(int *left, int *right, int length, int out)
 			dc_yr = xr - dc_xr + 0.9995 * dc_yr;
 			dc_xl = xl;
 			dc_xr = xr;
-			double sl = dc_yl * YM_AUDIO_GAIN, sr = dc_yr * YM_AUDIO_GAIN;
+			double sl = dc_yl * gain, sr = dc_yr * gain;
 			left[j] += (int) sl;
 			right[j] += (int) sr;
 		}
