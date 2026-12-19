@@ -50,6 +50,7 @@ extern u8 gens64_s68k_bss[];	/* Mem_S68k_asm.c: COMM at 0x130000, CDC at 0x13005
 #define CDC_Stop_Watch (gens64_s68k_bss + 0x130068)
 extern u8 _32X_Comm[], _32X_ADEN[], _32X_RES[], _32X_FM[], _32X_RV[], _32X_DREQ_ST[], _32X_DREQ_SRC[];
 extern u8 _32X_DREQ_DST[], _32X_DREQ_LEN[], _32X_FIFO_A[], _32X_FIFO_Block[], _32X_FIFO_Write[];
+u8 X32_Cmd_Pending;	/* gens64: the CMD interrupt requests (x32_int) */
 extern u8 _32X_FIFO_Read[], _32X_MINT[], _32X_SINT[], _32X_Palette_16B[], _32X_Palette_32B[];
 extern u8 _32X_VDP_Ram[], _32X_VDP_CRam[], _32X_VDP_CRam_Ajusted[], _32X_VDP_CRam_Ajusted32[], _32X_VDP[];
 extern u8 PWM_FIFO_R[], PWM_FIFO_L[], PWM_FULL_TAB[], PWM_RP_R[], PWM_WP_R[], PWM_RP_L[], PWM_WP_L[];
@@ -1046,7 +1047,7 @@ static u32 x32_reg_read_byte(u32 a)
 	{
 	case 0x00: return _32X_FM[0];
 	case 0x01: return (u8)(_32X_ADEN[0] | _32X_RES[0] | 0x80);
-	case 0x03: return 0;
+	case 0x03: return X32_Cmd_Pending;
 	case 0x05: return RD8(&B.Bank_SH2);
 	case 0x07: return (u8)(_32X_RV[0] | _32X_DREQ_ST[0] | (_32X_DREQ_ST[1] & 0x80));
 	case 0x30: return PWM_Mode[1];
@@ -1119,7 +1120,7 @@ static u32 x32_reg_read_word(u32 a)
 	switch (r)
 	{
 	case 0x00: return (u32)_32X_FM[0] << 8 | (u8)(_32X_ADEN[0] | _32X_RES[0] | 0x80);
-	case 0x02: return 0;
+	case 0x02: return X32_Cmd_Pending;
 	case 0x04: return RD8(&B.Bank_SH2);
 	case 0x06: return (u8)(_32X_RV[0] | _32X_DREQ_ST[0] | (_32X_DREQ_ST[1] & 0x80));
 	case 0x08: return RD16(_32X_DREQ_SRC + 2);
@@ -1204,8 +1205,14 @@ static void x32_acr_low(u32 d)
 		M68K_32X_Mode();
 	}
 }
+/* gens64 (19.12): the CMD interrupt requests stay set until the SH2 clears its own (write to its 0x1A,
+   Mem_SH2_asm.c), and the 68000 reads them back in A15103, as on the 32X (PicoDrive). Gens read 0:
+   the 68000 never waited for the SH2 to take a command. WWF WrestleMania sends its sound commands to
+   the slave in pieces this way; with the slave busy mixing (PWM by DMA, pwm.c) it lost pieces and
+   copied a garbage count over SDRAM (both SH2s then crashed). */
 static void x32_int(u32 d)
 {
+	X32_Cmd_Pending = (u8)(d & 3);
 	if (_32X_MINT[0] & (d << 1) & 2)
 		SH2_Interrupt(&M_SH2, 8);
 	if (_32X_SINT[0] & d & 2)

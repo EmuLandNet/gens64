@@ -139,9 +139,12 @@ int SSH2_Init()
 
 /*** MSH2_Reset - Reset the Master SH2 (and stuff around) ***/
 
+extern unsigned char X32_Cmd_Pending;
+
 void MSH2_Reset()
 {
 	SH2_Reset(&M_SH2, 0);
+	SH2_Enable(&M_SH2);	/* gens64: an illegal instruction disables the SH2 (SH2_DISABLE), and SH2_Reset keeps that: all 32X games stayed dead until the emulator was restarted */
 
 	memset(_32X_Comm, 0, 0x10);
 	memset(_32X_FIFO_A, 0, 4 * 2);
@@ -158,6 +161,7 @@ void MSH2_Reset()
 	_32X_FIFO_Write = 0;
 	_32X_MINT = 0;
 	_32X_HIC = 0;
+	X32_Cmd_Pending = 0;	/* gens64: CMD interrupt requests (Mem_M68k_asm.c) */
 }
 
 
@@ -166,6 +170,7 @@ void MSH2_Reset()
 void SSH2_Reset()
 {
 	SH2_Reset(&S_SH2, 0);
+	SH2_Enable(&S_SH2);	/* gens64: an illegal instruction disables the SH2 (SH2_DISABLE), and SH2_Reset keeps that: all 32X games stayed dead until the emulator was restarted */
 
 	_32X_SINT = 0;
 }

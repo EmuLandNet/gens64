@@ -36,6 +36,7 @@ void _32X_Set_FB(void);
 void __fastcall PWM_Set_Cycle(unsigned int cycle);
 void __fastcall PWM_Set_Int(unsigned int int_time);
 #define PWM_BUF_SIZE 4
+extern u8 X32_Cmd_Pending;	/* gens64: Mem_M68k_asm.c */
 
 /* 32X VDP registers (struc vx) */
 #define VX_MODE 0
@@ -203,6 +204,7 @@ static void reg_wb(u32 a, u32 d, int slave, SH2_CONTEXT *ctx)
 	case 0x00: intc_high(dl & 0x80); return;
 	case 0x01: M[slave ? O_SINT : O_MINT] = dl; return;
 	case 0x05: M[O_HIC] = dl; return;
+	case 0x1A: case 0x1B: X32_Cmd_Pending &= (u8)~(slave ? 2 : 1); return;	/* gens64: CMD interrupt clear (Mem_M68k_asm.c) */
 	case 0x30:
 		PWM_Mode[1] = dl;
 		PWM_Set_Int(dl);
@@ -242,6 +244,7 @@ static void reg_ww(u32 a, u32 d, int slave, SH2_CONTEXT *ctx)
 		intc_high(dh & 0x80);
 		return;
 	case 0x04: M[O_HIC] = dl; return;
+	case 0x1A: X32_Cmd_Pending &= (u8)~(slave ? 2 : 1); return;	/* gens64: CMD interrupt clear */
 	case 0x30:
 		PWM_Mode[0] = dl;
 		PWM_Mode[1] = dh;
