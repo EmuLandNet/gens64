@@ -5,7 +5,7 @@ Gens64 is a Sega Mega Drive / Genesis, Sega CD / Mega CD and 32X emulator for Wi
 native 64-bit program and also builds as a 32-bit one. Movies (.gmv) recorded with Gens Re-Recording
 r341 play back in sync.
 
-Version: 2.21.
+Version: 2.22.
 
 Forum topic: https://www.emu-land.net/forum/index.php?topic=93643
 
@@ -17,7 +17,7 @@ Forum topic: https://www.emu-land.net/forum/index.php?topic=93643
 - Cartridge hardware: Paprium (high-level emulation of the cartridge's processor and its music), the SVP
   chip (SSP1601 DSP), the T-5740 mapper with SPI EEPROM saves, flash memory saves, Super Fighter Team
   boards, the MP3 music player of the KAISER WAVE board, the ROM write mode of the MegaSD, DMA from the
-  cartridge's SRAM, ROMs over 6 MB (Sega and Mega Everdrive mappers).
+  cartridge's SRAM, ROMs up to 128 MB (Sega and Mega Everdrive mappers, also for 32X).
 - Controllers: EA 4 Way Play (three players in Paprium) next to the Team Player.
 - 68000 speed setting and 2 MB of extra RAM, stored in movies and savestates.
 - Sega CD: WAV audio tracks (CUE and ISO + NN.wav) and CHD images.
