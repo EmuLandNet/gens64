@@ -916,7 +916,9 @@ void Gui_Context_Menu(void)
 	Fl_Menu_Item end = { 0 };
 	m.push_back(end);
 	Sound_Out_Clear();
+	Gui_Pointer_Menu(true);
 	const Fl_Menu_Item *r = m[0].popup(Fl::event_x(), Fl::event_y());
+	Gui_Pointer_Menu(false);
 	if (r)
 		Gui_Command((int) (intptr_t) r->user_data());
 }
@@ -924,7 +926,9 @@ void Gui_Context_Menu(void)
 // the menu as a popup (full screen, right button)
 void Gui_Popup_Menu(void)
 {
+	Gui_Pointer_Menu(true);
 	const Fl_Menu_Item *m = menubar->menu()->popup(Fl::event_x(), Fl::event_y());
+	Gui_Pointer_Menu(false);
 	if (m)
 		menubar->picked(m);
 }

@@ -78,7 +78,7 @@ void Load_Config_Gui(const char *Conf_File)
 
 	Lang_Set(Ini_Get_Int("FLTK", "Language", LANG_SYSTEM));	// 0 the system's (Russian or English), 1 English, 2 Russian
 	char scheme[16];
-	Ini_Get_String("FLTK", "Scheme", "gleam", scheme, sizeof(scheme));
+	Ini_Get_String("FLTK", "Scheme", "gtk+", scheme, sizeof(scheme));	// a new gens.cfg: GTK+ (20.12)
 	Theme_Set_Scheme(scheme);
 	// Theme: 0 light, 1 dark, 2 the system's ("Dark" of the older versions: 0/1)
 	int dark = Ini_Get_Int("FLTK", "Dark", -1);	// none (a new gens.cfg, 20.12): the system's

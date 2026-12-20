@@ -349,6 +349,7 @@ void Sound_Out_Repeat(void);		// the samples of the last frame again (Slow Mode)
 void Theme_Init(void);	// after the first window is shown (FLTK reads the system colours then)
 void Theme_Set_Dark(bool dark);
 enum { THEME_LIGHT, THEME_DARK, THEME_SYSTEM };
+void Gui_Pointer_Menu(bool open);	// fltk_video.cpp: the right button's menu open / closed (the pointer)
 void Theme_Set_Mode(int mode);	// THEME_SYSTEM: the desktop's light or dark, read now
 int Theme_Mode(void);
 bool Theme_Dark(void);

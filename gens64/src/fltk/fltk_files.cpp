@@ -97,6 +97,28 @@ static File_Type guess_type(const char *filename, const char *ext)
 void Gui_Open_File(const char *dropped)
 {
 	char logical[1024], physical[1024];
+	// an archive: its file chosen first, without unpacking; a ROM (or a disc image) opens by that name, so the
+	// archive is unpacked once, by the loading (20.12: it was unpacked here to guess the type, then again)
+	char member[1024];
+	int am = Host_Archive_Member(dropped, member, sizeof(member), drop_ignore, sizeof(drop_ignore) / sizeof(*drop_ignore));
+	if (am < 0)
+		return;
+	if (am > 0)
+	{
+		const char *mb = strrchr(member, '|') + 1;
+		const char *ms = strrchr(mb, '/');
+		const char *mext = strrchr(ms ? ms + 1 : mb, '.');
+		mext = mext ? mext + 1 : "";
+		for (const char *ig : drop_ignore)
+			if (same(mext, ig))
+				return;
+		if (guess_type("", mext) == FILETYPE_ROM)
+		{
+			Gui_Open_Rom(member);
+			return;
+		}
+		dropped = member;	// the others (a movie, a state, an archive in it...): unpacked as before, no question again
+	}
 	if (!Core_Obtain_File(dropped, logical, physical, "drop", drop_ignore, sizeof(drop_ignore) / sizeof(*drop_ignore)))
 		return;
 	const char *filename = physical;
@@ -269,9 +291,14 @@ static bool unpack_progress(int stage, double fraction, const char *name)
 	unsigned int now = Core_Time_Ms();
 	if (stage == 0)
 	{
+		// fraction: the bytes to go through; a big archive (> 20 MB) shows the window at once (20.12)
 		unpack_start = unpack_last = now;
 		unpack_cancel = false;
-		return true;
+		if (fraction > 20.0 * 1024 * 1024)
+			unpack_start -= 1000;
+		else
+			return true;
+		fraction = 0;
 	}
 	if (stage == 2)
 	{
@@ -305,7 +332,7 @@ static bool unpack_progress(int stage, double fraction, const char *name)
 		Theme_Window_Shown(unpack_win);
 		unpack_last = now - 1000;
 	}
-	if (now - unpack_last >= 50)
+	if (now - unpack_last >= 50 || stage == 0)
 	{
 		char pct[16];
 		snprintf(pct, sizeof(pct), "%d%%", (int) (fraction * 100));

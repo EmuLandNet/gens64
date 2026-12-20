@@ -52,7 +52,7 @@ static void prog_begin(double total, const std::string &name)
 	prog.active = true;
 	prog.cancelled = false;
 	if (Host_Archive_Progress)
-		Host_Archive_Progress(0, 0, name.c_str());
+		Host_Archive_Progress(0, prog.total, name.c_str());	// stage 0: the total (the bytes)
 }
 
 static bool prog_step(double add)
@@ -625,12 +625,15 @@ static bool extract_with_tracks(Archive_Type t, const char *archive, const std::
 	std::vector<std::pair<int, std::string> > list;
 	list.push_back({ item, dir + base });
 	double total = (double) item_size;
+	// the progress from the start of all the work (20.12: a .cue from a solid 7z block decodes the block)
+	prog_begin(t == ARC_7Z ? archive_size : total, base);
 	if (ext == "cue")
 	{
 		// the .cue first (small), then the files it names
 		temp_files.push_back({ dir + base, category, dir + base });
 		if (!extract_list(t, archive, list))
 		{
+			prog_end();
 			release_temp(dir + base);
 			return false;
 		}
@@ -656,7 +659,8 @@ static bool extract_with_tracks(Archive_Type t, const char *archive, const std::
 	for (const std::pair<int, std::string> &e : list)
 		if (e.second != dir + base)
 			temp_files.push_back({ e.second, category, dir + base });
-	prog_begin(t == ARC_7Z ? archive_size : total, base);
+	if (t != ARC_7Z)
+		prog.total = (ext == "cue" ? (double) item_size : 0) + total;	// zip: the bytes written (the .cue's files known now)
 	bool ok = extract_list(t, archive, list);
 	prog_end();
 	if (!ok)
@@ -706,6 +710,28 @@ extern "C" int Core_Obtain_Archive_Member(const char *Archive, const char *Membe
 }
 
 // ObtainFile: the buffers are 1024 bytes
+int Host_Archive_Member(const char *name, char *logical, int size, const char **ignoreExtensions, int numIgnoreExtensions)
+{
+	if (strchr(name, '|'))
+		return 0;
+	Archive_Type t = archive_type(name);
+	if (t == ARC_NONE)
+		return 0;
+	std::vector<Item> items;
+	if (!list_items(t, name, items))
+		return -1;
+	int item = choose_item(t, items, true, ignoreExtensions, numIgnoreExtensions);
+	if (item < 0)
+		return -1;
+	for (const Item &it : items)
+		if (it.index == item)
+		{
+			snprintf(logical, size, "%s|%s", name, it.name.c_str());
+			return 1;
+		}
+	return -1;
+}
+
 extern "C" int Core_Obtain_File(const char *Name, char *LogicalName, char *PhysicalName, const char *category, const char **ignoreExtensions, int numIgnoreExtensions)
 {
 	char paths[1024];

@@ -30,6 +30,7 @@
 #include "fltk_gui.h"
 #include "gens.h"
 #include "core_state.h"
+#include <FL/filename.H>
 #include "core_config.h"
 #include "core_host.h"
 #include "io.h"
@@ -498,6 +499,24 @@ static void cb_set_key(Fl_Widget *, void *v)
 	}
 }
 
+// "Clear" as a cross drawn with lines (20.12: not every font has the sign)
+class Clear_Button : public Fl_Button
+{
+public:
+	Clear_Button(int x, int y, int w, int h) : Fl_Button(x, y, w, h) {}
+	void draw() override
+	{
+		Fl_Button::draw();
+		int c = h() < w() ? h() : w(), r = c / 4;
+		int cx = x() + w() / 2, cy = y() + h() / 2;
+		fl_color(active_r() ? labelcolor() : fl_inactive(labelcolor()));
+		fl_line_style(FL_SOLID, 2);
+		fl_line(cx - r, cy - r, cx + r, cy + r);
+		fl_line(cx - r, cy + r, cx + r, cy - r);
+		fl_line_style(0);
+	}
+};
+
 static void cb_clear_key(Fl_Widget *, void *v)
 {
 	Key_Button *k = (Key_Button *) v;
@@ -559,12 +578,11 @@ static void redefine_keys(int pad, bool six)
 		d.names[b]->align(FL_ALIGN_LEFT | FL_ALIGN_INSIDE | FL_ALIGN_CLIP);
 		kb[i].d = &d;
 		kb[i].b = b;
-		Fl_Button *set = new Fl_Button(258, y, 70, 24, tr("Set..."));
+		Fl_Button *set = new Fl_Button(258, y, 116, 24, tr("Set..."));
 		set->callback(cb_set_key, &kb[i]);
-		set->labelsize(11);	// the Russian texts fit
-		Fl_Button *clr = new Fl_Button(334, y, 76, 24, tr("Clear"));
+		Fl_Button *clr = new Clear_Button(380, y, 30, 24);
+		clr->tooltip(tr("Clear"));
 		clr->callback(cb_clear_key, &kb[i]);
-		clr->labelsize(12);
 	}
 	keys_refresh(&d);
 	Keys_All all = { &d, count };
@@ -845,23 +863,35 @@ static void cb_change_path(Fl_Widget *, void *v)
 	fc.type(p->dir ? Fl_Native_File_Chooser::BROWSE_DIRECTORY : Fl_Native_File_Chooser::BROWSE_FILE);
 	if (!p->dir)
 		fc.filter(tr_filter("BIOS files\t*.{bin,md,gen,smd,rom}\nAll files\t*").c_str());
+	// the chooser gets an absolute folder (20.12: a relative one opened the current folder, KDE took
+	// "data/bios" for http://data/); the relative paths of gens.cfg are from its folder (Gens_Path)
+	auto absolute = [](std::string v) {
+		bool abs = !v.empty() && (v[0] == '/' || v[0] == '\\' || (v.size() > 1 && v[1] == ':'));
+		if (!abs)
+			v = std::string(Gens_Path) + (v.compare(0, 2, "./") == 0 ? v.substr(2) : v);
+		while (v.size() > 1 && (v.back() == '/' || v.back() == '\\'))
+			v.pop_back();
+		return v;
+	};
 	std::string cur = p->in->value();
 	if (cur.empty() && !p->dir && Data_Dir[0])
-		fc.directory((std::string(Data_Dir) + "bios").c_str());	// a new configuration: its bios folder
+		cur = std::string(Data_Dir) + "bios/";	// a new configuration: its bios folder
 	if (!cur.empty())
 	{
-		if (p->dir)
-			fc.directory(cur.c_str());
-		else
-		{
-			size_t s = cur.find_last_of("/\\");
-			if (s != std::string::npos)
-				fc.directory(cur.substr(0, s).c_str());
-		}
+		std::string a = absolute(cur);
+		bool folder = p->dir || cur.back() == '/' || cur.back() == '\\' || fl_filename_isdir(a.c_str());
+		size_t s = a.find_last_of("/\\");
+		std::string d = folder ? a : s != std::string::npos ? a.substr(0, s) : std::string();
+		if (!d.empty() && fl_filename_isdir(d.c_str()))
+			fc.directory(d.c_str());
 	}
 	if (fc.show() != 0)
 		return;
 	std::string chosen = fc.filename();
+	// inside the folder of gens.cfg: kept relative (a portable folder moves whole)
+	size_t gl = strlen(Gens_Path);
+	if (gl > 1 && chosen.size() > gl && chosen.compare(0, gl, Gens_Path) == 0)
+		chosen = chosen.substr(gl);
 	if (p->dir && !chosen.empty() && chosen.back() != '/' && chosen.back() != '\\')
 		chosen += PATH_SEP;
 	p->in->value(chosen.c_str());

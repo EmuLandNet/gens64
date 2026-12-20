@@ -687,10 +687,23 @@ void Gl_Screen::draw_intro(const Pic_Rect &r)
 // the context menu; in full screen the menu bar shows at the top edge, the pointer hides after 2 seconds
 // without moving
 
+static bool pointer_menu;	// a context menu open: the pointer stays
+
 static void hide_pointer(void *)
 {
-	if (video_parent && Gui_Full_Screen())
+	if (video_parent && Gui_Full_Screen() && !pointer_menu)
 		video_parent->cursor(FL_CURSOR_NONE);
+}
+
+// the right button's menus (20.12): the pointer shown while open (also when hidden before), the 2 seconds after
+void Gui_Pointer_Menu(bool open)
+{
+	pointer_menu = open;
+	Fl::remove_timeout(hide_pointer);
+	if (video_parent)
+		video_parent->cursor(FL_CURSOR_DEFAULT);
+	if (!open && Gui_Full_Screen())
+		Fl::add_timeout(2.0, hide_pointer);
 }
 
 static int screen_handle(int e)

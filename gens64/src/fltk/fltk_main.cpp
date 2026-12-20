@@ -313,6 +313,7 @@ void Gui_Close_Rom(void)
 		CloseMovieFile(&MainMovie);
 	Debug = 0;
 	Video_Intro_Seed();	// the last frame fades into the intro effect, as in Gens.exe
+	memset(MD_Screen32, 0, sizeof(MD_Screen32));	// 20.12: no ghost of it before the first frame of the next game
 	Free_Rom(Game);
 	Core_Release_Temp_Files("rom", NULL);
 	Core_Release_Temp_Files("bios", NULL);
@@ -882,7 +883,7 @@ static bool choose_config(void)
 	{
 		// gens.cfg not read yet: the system's language and theme for the question (the defaults of a new gens.cfg)
 		Lang_Set(LANG_SYSTEM);
-		Theme_Set_Scheme("gleam");
+		Theme_Set_Scheme("gtk+");
 		Theme_Set_Mode(THEME_SYSTEM);
 		int r = config_place_dialog(exe, user_cfg, user_data, home_s);
 		if (r < 0)
