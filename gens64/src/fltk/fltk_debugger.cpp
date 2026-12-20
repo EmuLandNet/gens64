@@ -683,7 +683,7 @@ static std::string map_name(const char *title, bool save)
 		fc.options(Fl_Native_File_Chooser::SAVEAS_CONFIRM);
 	fc.filter(tr_filter("All files\t*").c_str());
 	std::string preset = std::string(Rom_Name) + ".map";
-	fc.preset_file(preset.c_str());
+	Gui_Chooser_Start(fc, NULL, preset.c_str());
 	if (fc.show() != 0)
 		return "";
 	return fc.filename();

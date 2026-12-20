@@ -118,6 +118,50 @@ void Gui_Prune_Rom_History(void)
 		Save_Config_Gui(cfg_file_name());
 }
 
+// ---- the file choosers (20.12): absolute folders
+
+std::string Gui_Abs_Path(const char *path)
+{
+	if (!path || !path[0])
+		return "";
+	std::string p = path;
+	bool abs = p[0] == '/' || p[0] == '\\' || (p.size() > 1 && p[1] == ':');
+	if (!abs)
+	{
+		while (p.compare(0, 2, "./") == 0 || p.compare(0, 2, ".\\") == 0)
+			p.erase(0, 2);
+		p = std::string(Gens_Path) + p;
+	}
+	std::string out;
+	for (size_t i = 0; i < p.size(); i++)
+	{
+		char c = p[i];
+		bool sep = c == '/' || c == '\\';
+		// doubled separators out (a UNC path's first two kept)
+		if (sep && !out.empty() && (out.back() == '/' || out.back() == '\\') && out.size() > 1)
+			continue;
+		out += c;
+	}
+	while (out.size() > 1 && (out.back() == '/' || out.back() == '\\') && !(out.size() == 3 && out[1] == ':'))
+		out.pop_back();
+	return out;
+}
+
+void Gui_Chooser_Start(Fl_Native_File_Chooser &fc, const char *dir, const char *preset)
+{
+	std::string d = Gui_Abs_Path(dir), name = preset ? preset : "";
+	size_t s = name.find_last_of("/\\");
+	if (s != std::string::npos)
+	{
+		d = Gui_Abs_Path(name.substr(0, s + 1).c_str());
+		name.erase(0, s + 1);
+	}
+	if (!d.empty() && fl_filename_isdir(d.c_str()))
+		fc.directory(d.c_str());
+	if (!name.empty())
+		fc.preset_file(name.c_str());
+}
+
 // ---- the BIOS files in a folder (20.12): a BIOS field that names a folder (a new configuration:
 // data/bios/) takes the file found there, by its CRC32 (32X, TMSS) or its header (Sega CD: "SEGA" at
 // 0x100, the region at 0x1F0); the field then names the file (saved in gens.cfg)
@@ -343,8 +387,7 @@ int Gui_Open_Rom(const char *name)
 		fc.title(tr("Open ROM"));
 		fc.type(Fl_Native_File_Chooser::BROWSE_FILE);
 		fc.filter(tr_filter("Genesis / 32X / Sega CD\t*.{bin,smd,gen,md,32x,iso,cue,chd,raw,zip,7z}\nAll files\t*").c_str());
-		if (Rom_Dir[0])
-			fc.directory(Rom_Dir);
+		Gui_Chooser_Start(fc, Rom_Dir, NULL);
 		if (fc.show() != 0)
 			return 0;
 		strncpy(chosen, fc.filename(), sizeof(chosen) - 1);
@@ -558,13 +601,7 @@ static void bram_file(bool save)
 	fc.filter(tr_filter("Backup RAM\t*.brm\nAll Files\t*").c_str());
 	if (save)
 		fc.options(Fl_Native_File_Chooser::SAVEAS_CONFIRM | Fl_Native_File_Chooser::USE_FILTER_EXT);
-	if (BRAM_Dir[0])
-		fc.directory(BRAM_Dir);
-	if (save)
-	{
-		std::string preset = std::string(Rom_Name) + ".brm";
-		fc.preset_file(preset.c_str());
-	}
+	Gui_Chooser_Start(fc, BRAM_Dir, save ? (std::string(Rom_Name) + ".brm").c_str() : NULL);
 	Sound_Out_Clear();
 	if (fc.show() != 0)
 		return;
@@ -587,8 +624,7 @@ static void state_as(bool save)
 	fc.filter(tr_filter("State Files\t*.{gs0,gs1,gs2,gs3,gs4,gs5,gs6,gs7,gs8,gs9,gst}\nAll Files\t*").c_str());
 	if (save)
 		fc.options(Fl_Native_File_Chooser::SAVEAS_CONFIRM);
-	if (State_Dir[0])
-		fc.directory(State_Dir);
+	Gui_Chooser_Start(fc, State_Dir, NULL);
 	Sound_Out_Clear();
 	if (fc.show() != 0)
 		return;
@@ -672,7 +708,7 @@ void Gui_Command(int command)
 		command == GUI_SPRITE_LIMIT || command == GUI_PLAY_MOVIE ||	/* recording: fltk_movie.cpp (20.12) */
 		command == GUI_WATCH_FROM_BEGINNING || command == GUI_RESUME_RECORD))))
 	{
-		Gui_Info("Not in netplay (the host: Pause game first)", 2500, false);
+		Gui_Info("Not in netplay", 2500, false);
 		return;
 	}
 	if (command == GUI_OPEN_RECENT_MOVIE)

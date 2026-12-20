@@ -309,8 +309,7 @@ static void cb_browse(Fl_Widget *, void *v)
 	fc.title(tr("Load Lua Script"));
 	fc.type(Fl_Native_File_Chooser::BROWSE_FILE);
 	fc.filter(tr_filter("Gens Lua Script\t*.lua\nAll Files\t*").c_str());
-	if (Lua_Dir[0])
-		fc.directory(Lua_Dir);
+	Gui_Chooser_Start(fc, Lua_Dir, NULL);
 	if (fc.show() != 0)
 		return;
 	w->path->value(fc.filename());

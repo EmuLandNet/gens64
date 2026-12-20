@@ -60,10 +60,7 @@ static bool choose_file(char *name, const char *dir, const char *title, const ch
 	fc.filter(tr_filter(filter).c_str());
 	if (save)
 		fc.options(Fl_Native_File_Chooser::SAVEAS_CONFIRM | Fl_Native_File_Chooser::USE_FILTER_EXT);
-	if (dir && dir[0])
-		fc.directory(dir);
-	if (name && name[0])
-		fc.preset_file(name);
+	Gui_Chooser_Start(fc, dir, name);
 	if (fc.show() != 0)
 		return false;
 	strncpy(name, fc.filename(), 1023);

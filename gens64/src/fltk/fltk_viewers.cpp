@@ -48,7 +48,7 @@ static std::string save_name(const char *title, const char *preset)
 	fc.type(Fl_Native_File_Chooser::BROWSE_SAVE_FILE);
 	fc.options(Fl_Native_File_Chooser::SAVEAS_CONFIRM);
 	fc.filter(tr_filter("All files\t*").c_str());
-	fc.preset_file(preset);
+	Gui_Chooser_Start(fc, NULL, preset);
 	if (fc.show() != 0)
 		return "";
 	return fc.filename();

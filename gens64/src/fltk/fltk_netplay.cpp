@@ -507,26 +507,26 @@ static std::string compatible(void)
 {
 	Net_Player *h = host_player();
 	if (!h)
-		return tr("no host (nobody has controller 1)");
+		return tr("no host (controller 1 is free)");
 	if (h->self)
 	{
 		if (!Game)
-			return tr("open a game (Open ROM)");
-		return stopped ? tr("the game is paused: \"Continue game\" when the players are ready") : "";
+			return tr("open a game");
+		return stopped ? tr("you paused the game") : "";
 	}
 	if (!h->info.valid)
-		return tr("waiting for the host's information");
+		return tr("waiting for the host");
 	if (h->info.rom_md5.empty())
-		return tr("the host has no game open");
+		return tr("the host has no game");
 	if (!Game || my_info.rom_md5 != h->info.rom_md5 || my_info.system != h->info.system)
-		return tr_fmt("the game differs: the host plays \"%s\"; open the same ROM", h->info.rom_name.c_str()) +
+		return tr_fmt("another game: the host plays \"%s\"", h->info.rom_name.c_str()) +
 			(Game ? tr_fmt(" (yours: \"%s\")", Rom_Name) : std::string()) +
-			(rom_for_id(h->info.rom_md5).empty() ? tr(" (not found in your ROM history)") : "");
+			(rom_for_id(h->info.rom_md5).empty() ? tr(" (not in your ROM history)") : "");
 	if (h->info.stopped)
 		return tr("the host paused the game");
 	std::string d = settings_diff(h->info.set, current_settings());
 	if (!d.empty())
-		return tr_fmt("settings differ (%s): \"Use the host's settings\", or wait for the host to start", d.c_str());
+		return tr_fmt("other settings: %s", d.c_str());
 	return "";
 }
 
@@ -540,7 +540,7 @@ static void update_playing(void)
 	if (!can)
 		got_state = false;
 	if (!now && can && !got_state)
-		why = tr("waiting for the game state from the host");
+		why = tr("waiting for the host's state");
 	if (now != playing || why != wait_reason)
 		Gui_Redraw_Screen();	// "Netplay paused" over the picture (Netplay_Pause_Text)
 	if (now != playing)
@@ -563,7 +563,7 @@ static void update_playing(void)
 		if (extra && extra != dropped_mask)
 		{
 			mnp_drop(net, extra);
-			log_line(tr_fmt("* The host plays with %d players: you watch", h->info.maxp).c_str());
+			log_line(tr_fmt("* %d players: you watch", h->info.maxp).c_str());
 		}
 		dropped_mask = extra;
 	}
@@ -571,13 +571,15 @@ static void update_playing(void)
 }
 
 // "Netplay paused: why" over the picture while netplay does not emulate (20.12)
-std::string Netplay_Pause_Text(void)
+std::string Netplay_Pause_Text(std::string *why)
 {
+	why->clear();
 	if (!net || playing)
 		return "";
 	if (!mnp_joined(net))
 		return tr("Netplay: connecting...");
-	return tr_fmt("Netplay paused: %s", wait_reason.c_str());
+	*why = wait_reason;	// the second line, smaller (20.12)
+	return tr("Netplay paused:");
 }
 
 // ---------------------------------------------------------------------------------------------------
@@ -668,7 +670,7 @@ bool Netplay_Power_On(void)
 		return false;
 	send_service("POWERON");
 	mnp_command(net, MNP_CMD_POWER);
-	log_line(tr("* Power-on for all: the game's SRAM is cleared (the netplay one; yours is kept)"));
+	log_line(tr("* Power-on for all, the game's SRAM cleared"));
 	return true;
 }
 
@@ -720,7 +722,7 @@ static void service(const char *nick, const char *line)
 			}
 			apply_settings(h->info.set);
 			send_info();
-			log_line(tr("* The host started the game: its settings are used"));
+			log_line(tr("* The host started the game"));
 		}
 		update_playing();
 	}
@@ -737,7 +739,7 @@ static void service(const char *nick, const char *line)
 					{
 						last_e = e;
 						char t[256];
-						snprintf(t, sizeof(t), tr("* %s went out of sync at frame %u: the host sends its state"), nick, f);
+						snprintf(t, sizeof(t), tr("* %s out of sync (frame %u): the host sent its state"), nick, f);
 						log_line(t, LOG_ERROR);
 						send_service(std::string("SAY ") + (t + 2));
 						mnp_send_state(net);
@@ -767,8 +769,7 @@ static void service(const char *nick, const char *line)
 		Net_Player *me = self_player();
 		if (p && (p->mask & 1) && !p->self && me && me->nick == line + 9 && net)
 		{
-			mnp_take(net, 1);
-			log_line(tr("* The host made you the host (controller 1)"));
+			mnp_take(net, 1);	// "You are the host" then (cb_players)
 		}
 	}
 	else if (!strcmp(line, "POWERON"))
@@ -822,16 +823,16 @@ static void cb_players(void *)
 			there |= p.nick == o.nick;
 		if (!there && !o.self)
 		{
-			log_line(tr_fmt("* %s left", o.nick.c_str()).c_str());
 			// a player with a controller left: the host pauses the game for all (20.12); "Continue game" goes on
 			// without them
 			if (o.mask && net && (mnp_local_mask(net) & 1) && !stopped && playing)
 			{
 				stopped = true;
-				log_line(tr_fmt("* %s had a controller: the game is paused; \"Continue game\" goes on without them",
-					o.nick.c_str()).c_str(), LOG_ERROR);
+				log_line(tr_fmt("* %s left: the game is paused", o.nick.c_str()).c_str(), LOG_ERROR);
 				send_service("STOP");
 			}
+			else
+				log_line(tr_fmt("* %s left", o.nick.c_str()).c_str());
 		}
 	}
 	for (auto &p : now)
@@ -847,7 +848,7 @@ static void cb_players(void *)
 	bool host = i_am_host();
 	if (host && !was_host)
 	{
-		log_line(tr("* You are the host now (controller 1)"));
+		log_line(tr("* You are the host"));
 		send_info();
 		if (playing)
 			mnp_send_state(net);
@@ -1189,15 +1190,14 @@ static void check_rom_change(void)
 	if (now != old && !old.empty() && last_key.empty())
 	{
 		// without a key the room is the game itself (the MD5 of the ROM)
-		end_session(tr("Another game was opened: without a key the room is one game, so netplay ended. Connect again "
-			"with the new game, or use a key to change games in the room."));
+		end_session(tr("Another game opened: without a key netplay ends (with a key the host can change games)"));
 		return;
 	}
 	bool was_stopped = stopped;
 	if (now != old && i_am_host() && !old.empty())
 	{
 		stopped = true;
-		log_line(tr("* You opened another game: it is paused for all until \"Start game\""));
+		log_line(tr("* Another game opened: the game is paused"));
 	}
 	Net_Player *h = host_player();
 	if (!now.empty() && h && !h->self && h->info.valid && h->info.rom_md5 == now && h->info.set != current_settings())
@@ -1334,7 +1334,7 @@ static void tick(void)
 	if (!mnp_joined(net) && now_ms - connect_ms > 10000)
 	{
 		// 20.12: no answer (a wrong address, a closed port): not waiting for ever
-		end_session(tr("No answer from the server in 10 seconds: is the address right, is the server running, is its port open?"), true);
+		end_session(tr("The server does not answer"), true);
 		return;
 	}
 	if (mnp_joined(net))
@@ -1428,9 +1428,9 @@ static void tick(void)
 	{
 		std::string p = pending_open;
 		pending_open.clear();
-		log_line(tr_fmt("* Opening the host's game from your ROM history: %s", Gui_History_Label(p.c_str()).c_str()).c_str());
+		log_line(tr_fmt("* Opening the host's game: %s", Gui_History_Label(p.c_str()).c_str()).c_str());
 		if (Gui_Open_Rom(p.c_str()) <= 0)
-			log_line(tr("* It could not be opened"), LOG_ERROR);
+			log_line(tr("* Could not open it"), LOG_ERROR);
 		return;
 	}
 	if (emulated)
@@ -1745,12 +1745,13 @@ static void cb_start(Fl_Widget *, void *)
 		cb_stop(NULL, NULL);	// the same button pauses (20.12)
 		return;
 	}
+	bool go_on = Game && rom_id_now() == played_md5;
 	stopped = false;
 	update_playing();	// we play: save_state gives the state
 	send_info();
 	send_service("START");
 	mnp_send_state(net);	// after START: everyone with the ROM took the settings
-	log_line(tr("* Game started for all"));
+	log_line(go_on ? tr("* The game goes on") : tr("* Game started"));
 }
 
 static void cb_stop(Fl_Widget *, void *)
@@ -1760,7 +1761,7 @@ static void cb_stop(Fl_Widget *, void *)
 	stopped = true;
 	send_info();
 	send_service("STOP");
-	log_line(tr("* You paused the game for all: \"Continue game\" goes on (or open another game)"));
+	log_line(tr("* You paused the game"));
 	update_playing();
 }
 
@@ -1792,7 +1793,7 @@ static void cb_maxp(Fl_Widget *, void *)
 	{
 		stopped = true;
 		send_service("STOP");
-		log_line(tr("* Fewer players: the game is paused; \"Continue game\" goes on"));
+		log_line(tr("* Fewer players: the game is paused"));
 	}
 	send_info();
 	update_playing();
@@ -1814,7 +1815,7 @@ static void make_host(const std::string &nick)
 	}
 	else
 		send_service("MAKEHOST " + nick);
-	log_line(tr_fmt("* %s becomes the host", nick.c_str()).c_str());
+	log_line(tr_fmt("* %s is the host now", nick.c_str()).c_str());
 }
 
 static void cb_list(Fl_Widget *, void *)
@@ -1883,8 +1884,7 @@ static void cb_load(Fl_Widget *, void *)
 	fc.title(tr("Load state for all"));
 	fc.type(Fl_Native_File_Chooser::BROWSE_FILE);
 	fc.filter(tr_filter("State Files\t*.{gs0,gs1,gs2,gs3,gs4,gs5,gs6,gs7,gs8,gs9,gst}\nAll Files\t*").c_str());
-	if (State_Dir[0])
-		fc.directory(State_Dir);
+	Gui_Chooser_Start(fc, State_Dir, NULL);
 	if (fc.show() == 0)
 		Netplay_Load_State_File(fc.filename());
 }
@@ -1901,7 +1901,7 @@ static void cb_ctrl(Fl_Widget *, void *)
 	int maxp = i_am_host() ? max_players : h && h->info.valid ? h->info.maxp : CONTROLLERS;
 	if (c < CONTROLLERS && c >= maxp && !(mine & (1u << c)))
 	{
-		log_line(tr_fmt("* The host plays with %d players", maxp).c_str(), LOG_ERROR);
+		log_line(tr_fmt("* %d players at most", maxp).c_str(), LOG_ERROR);
 		return;
 	}
 	if (c < CONTROLLERS && (mine & (1u << c)))

@@ -857,6 +857,20 @@ void Gui_Toggle_Full_Screen(void)
 	{
 		menubar->hide();
 		main_win->fullscreen();
+#ifdef _WIN32
+		// 20.12, Windows 11: a window exactly the size of the monitor gets "fullscreen optimizations" (the
+		// picture goes to the screen past DWM); every menu (a window over it) switches that off and on:
+		// the screen flickers, and the first one showed the old frame. One pixel taller (below the
+		// screen) is not "fullscreen" for that, and still hides the taskbar (a window smaller would not).
+		if (HWND h = fl_xid(main_win))
+		{
+			Fl::flush();
+			RECT r;
+			GetWindowRect(h, &r);
+			SetWindowPos(h, NULL, r.left, r.top, r.right - r.left, r.bottom - r.top + 1,
+				SWP_NOZORDER | SWP_NOACTIVATE | SWP_FRAMECHANGED);
+		}
+#endif
 	}
 	else
 	{

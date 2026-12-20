@@ -1245,9 +1245,7 @@ static void record_start(void)
 	snprintf(filter, sizeof(filter), "%s\t*.%s\nAll Files\t*", tr(fmt_names[Rec_Format]), fmt_ext[Rec_Format]);
 	fc.filter(tr_filter(filter).c_str());
 	fc.options(Fl_Native_File_Chooser::SAVEAS_CONFIRM | Fl_Native_File_Chooser::USE_FILTER_EXT);
-	if (Video_Dir[0])
-		fc.directory(Video_Dir);
-	fc.preset_file(name);
+	Gui_Chooser_Start(fc, Video_Dir, name);
 	if (fc.show() != 0)
 		return;
 	strncpy(rec_name, fc.filename(), sizeof(rec_name) - 1);
@@ -1442,8 +1440,7 @@ static void cb_browse(Fl_Widget *, void *)
 #ifdef _WIN32
 	fc.filter(tr_filter("ffmpeg\tffmpeg.exe\nPrograms\t*.exe\nAll Files\t*").c_str());
 #endif
-	if (set_path->value()[0])
-		fc.preset_file(set_path->value());
+	Gui_Chooser_Start(fc, NULL, set_path->value());
 	if (fc.show() != 0)
 		return;
 	set_path->value(fc.filename());

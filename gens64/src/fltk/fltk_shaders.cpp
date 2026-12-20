@@ -1145,7 +1145,7 @@ static void cb_add(Fl_Widget *, void *)
 	fc.title(tr("Add a shader preset"));
 	fc.type(Fl_Native_File_Chooser::BROWSE_MULTI_FILE);
 	fc.filter(tr_filter("Shader presets\t*.{slangp,slang}\nAll files\t*").c_str());
-	fc.directory(Shader_Folder().c_str());
+	Gui_Chooser_Start(fc, Shader_Folder().c_str(), NULL);
 	if (fc.show() != 0)
 		return;
 	for (int i = 0; i < fc.count(); i++)

@@ -150,9 +150,7 @@ static bool save_watches_as(void)
 	fc.type(Fl_Native_File_Chooser::BROWSE_SAVE_FILE);
 	fc.filter(tr_filter("Gens Watchlist\t*.wch\nAll files\t*").c_str());
 	fc.options(Fl_Native_File_Chooser::SAVEAS_CONFIRM | Fl_Native_File_Chooser::USE_FILTER_EXT);
-	if (Watch_Dir[0])
-		fc.directory(Watch_Dir);
-	fc.preset_file(default_name().c_str());
+	Gui_Chooser_Start(fc, Watch_Dir, default_name().c_str());
 	if (fc.show() != 0)
 		return false;
 	std::string name = fc.filename();
@@ -264,8 +262,7 @@ static bool open_watches(bool clear)
 	fc.title(clear ? tr("Load Watches") : tr("Append Watches"));
 	fc.type(Fl_Native_File_Chooser::BROWSE_FILE);
 	fc.filter(tr_filter("Gens Watchlist\t*.wch\nAll files\t*").c_str());
-	if (Watch_Dir[0])
-		fc.directory(Watch_Dir);
+	Gui_Chooser_Start(fc, Watch_Dir, NULL);
 	if (fc.show() != 0)
 		return false;
 	return Ram_Watch_Load_File(clear, fc.filename());
