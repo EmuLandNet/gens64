@@ -64,6 +64,7 @@ int Save_As_Config(void *hWnd);
 int Load_Config(char *File_Name, void *Game_Active);
 int Load_As_Config(void *hWnd, void *Game_Active);
 int Load_SRAM(void);
+extern int Save_Netplay, Save_Netplay_Next;	// gens64: netplay's own SRAM / BRAM (save.cpp)
 int Load_SRAMFromBuf(char *buf);
 int Save_SRAM(void);
 int Save_SRAMToBuf(char *buf);

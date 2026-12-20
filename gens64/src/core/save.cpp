@@ -2385,8 +2385,22 @@ void Export_32X(unsigned char *Data)
 // gens64 (20.12): the file of the game (.srm, .brm) beside the ROM / image ("Sonic.bin" -> "Sonic.srm" in
 // its folder; an archive: in the archive's folder, named after the ROM inside) is used in place of the
 // one in the SRAM / BRAM folder, and written there too; otherwise the folder's
+// gens64 (20.12): netplay keeps its own SRAM / BRAM, "netplay/" in their folders, by the same names (the
+// game of a netplay session: Save_Netplay; Free_Rom sets it from Save_Netplay_Next for the next game)
+int Save_Netplay, Save_Netplay_Next;
+
 static void game_file(char *Name, size_t size, const char *dir, const char *ext)
 {
+	if (Save_Netplay)
+	{
+		char ndir[1100];
+		size_t l = strlen(dir);
+		snprintf(ndir, sizeof(ndir), "%s%snetplay", dir, l && dir[l - 1] != '/' && dir[l - 1] != '\\' ? "/" : "");
+		Core_Mkdir(ndir);
+		strcat(ndir, "/");
+		Rom_File_Name(Name, size, ndir, ext);
+		return;
+	}
 	if (Rom_Logical_Name[0])
 	{
 		char rdir[1024];
@@ -2415,7 +2429,7 @@ static void game_file(char *Name, size_t size, const char *dir, const char *ext)
 // temporary file, category "save"; Core_Release_Temp_Files("save", NULL) after reading), or 0
 static int game_file_in_archive(char *Physical, const char *ext)
 {
-	if (!strchr(Rom_Logical_Name, '|'))
+	if (Save_Netplay || !strchr(Rom_Logical_Name, '|'))
 		return 0;
 	char member[600];
 	snprintf(member, sizeof(member), "%s%s", Rom_Name, ext);

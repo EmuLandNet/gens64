@@ -532,7 +532,7 @@ static void net_close_part(void)
 static void reset_counters(void);
 static void stop_movie(void);
 
-static void net_start_part(void)
+static void net_start_part(bool power_on = false)
 {
 	char part[16] = "";
 	if (netrec.part)
@@ -550,12 +550,12 @@ static void net_start_part(void)
 	MainMovie.PlayerConfig[0] = (Controller_1_Type & 1) ? 6 : 3;
 	MainMovie.PlayerConfig[1] = (Controller_2_Type & 1) ? 6 : 3;
 	MainMovie.TriplePlayerHack = (Controller_1_Type & 0x10) ? 1 : 0;	// a Teamplayer: 1, 1B, 1C
-	MainMovie.StateRequired = 1;
+	MainMovie.StateRequired = power_on ? 0 : 1;	// a power-on: a movie from the start, the SRAM cleared
 	track = MainMovie.TriplePlayerHack ? (TRACK1 | TRACK2 | TRACK3) : (TRACK1 | TRACK2);
 	reset_counters();	// the frame counter is not compared in netplay (cb_md5)
 	std::vector<char> name(gst.begin(), gst.end());
 	name.push_back(0);
-	FILE *f = Save_State(&name[0]) ? fopen(gmv.c_str(), "wb") : NULL;
+	FILE *f = (power_on || Save_State(&name[0])) ? fopen(gmv.c_str(), "wb") : NULL;
 	if (!f)
 	{
 		Netplay_Log(tr_fmt("The movie could not be written: %s", gmv.c_str()).c_str(), true);
@@ -585,7 +585,8 @@ static void net_start_part(void)
 	const char *bs = strrchr(gmv.c_str(), '\\');
 	if (bs > slash) slash = bs;
 #endif
-	Netplay_Log(tr_fmt("Recording the movie %s (it starts from its savestate .gst)", slash ? slash + 1 : gmv.c_str()).c_str(), false);
+	Netplay_Log(tr_fmt(power_on ? "Recording the movie %s (from the start)" : "Recording the movie %s (it starts from its savestate .gst)",
+		slash ? slash + 1 : gmv.c_str()).c_str(), false);
 	Core_Info_L("Recording from now", "Recording from now");
 	Gui_Update_Menu();
 }
@@ -598,18 +599,21 @@ void Movie_Net_Before(void)
 
 void Movie_Net_Applied(int what)
 {
+	bool on = what == MOVIE_NET_POWER_ON;
+	if (on)
+		what = MOVIE_NET_POWER;
 	if (netrec.pending)
 	{
 		if (what != netrec.pending)
 			return;	// another player's reset or state first: still waiting for ours
 		netrec.pending = 0;
 		netrec.on = true;
-		net_start_part();
+		net_start_part(on);
 	}
 	else if (netrec.on)
 	{
 		netrec.part++;
-		net_start_part();
+		net_start_part(on);
 	}
 }
 
@@ -680,14 +684,14 @@ static void net_record_movie(void)
 	d.exists->labelcolor(FL_RED);
 	d.note = new Fl_Input(110, 60, 480, 24, tr("Note:"));
 	d.note->maximum_size(40);
-	d.from[0] = new Fl_Round_Button(10, 96, 580, 22, tr("From the start: hard reset for all"));
+	d.from[0] = new Fl_Round_Button(10, 96, 580, 22, tr("From the start: power-on for all, the game's SRAM cleared"));
 	d.from[1] = new Fl_Round_Button(10, 120, 580, 22, tr("From a savestate: it is loaded for all"));
 	d.from[2] = new Fl_Round_Button(10, 144, 580, 22, tr("From now: nobody notices"));
 	for (Fl_Round_Button *b : d.from)
 		b->type(FL_RADIO_BUTTON);
 	d.from[0]->value(1);
 	Fl_Box *info = new Fl_Box(10, 172, 580, 70, tr("Only you record: the input of all players, as the server gives it. A reset or a "
-		"state for all starts the next part from its savestate (name_001.gmv...)."));
+		"state for all starts the next part (name_001.gmv...) from its savestate. Netplay has its own SRAM: yours is kept."));
 	info->align(FL_ALIGN_LEFT | FL_ALIGN_TOP | FL_ALIGN_INSIDE | FL_ALIGN_WRAP);
 	info->labelsize(12);
 	d.record = new Fl_Return_Button(340, 252, 140, 28, tr("Record"));
@@ -737,7 +741,8 @@ static void net_record_movie(void)
 	else if (from == 0)
 	{
 		netrec.pending = MOVIE_NET_POWER;
-		Netplay_Reset(true);
+		if (!Netplay_Power_On())	// Genesis / 32X: a power-on, a movie without a state
+			Netplay_Reset(true);	// Sega CD: the hard reset, the movie from its state
 	}
 	else
 	{

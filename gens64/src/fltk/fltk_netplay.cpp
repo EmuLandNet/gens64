@@ -582,6 +582,49 @@ static Net_Player *find(const char *nick)
 	return NULL;
 }
 
+// a hard reset for all that is a power-on (20.12, a movie from the start): the line "POWERON" comes before
+// the command (the same client, the same order through the server); the ROM loaded again as a movie from
+// the start does, the SRAM cleared (the netplay SRAM: Save_Netplay, written before), Genesis / 32X
+static bool power_on_next;
+extern "C" void Gens64_Clear_SRAM(void);	// Mem_M68k_asm.c: FF for flash / EEPROM saves
+
+static void power_on(void)
+{
+	std::string rom = Recent_Rom[0];
+	int was_net = Net_Play;
+	if (Genesis_Started)
+	{
+		Pre_Load_Rom(NULL, rom.c_str());
+		Gens64_Clear_SRAM();
+	}
+	else if (_32X_Started)
+	{
+		Pre_Load_Rom(NULL, rom.c_str());
+		memset(SRAM, 0, sizeof(SRAM));
+	}
+	else
+	{
+		Gui_Hard_Reset();
+		return;
+	}
+	Net_Play = was_net;	// Free_Rom clears it
+	FrameCount = 0;
+	LagCount = 0;
+	LagCountPersistent = 0;
+	Core_Info_L("Genesis reseted", "Genesis reset");
+	Gui_Update_Menu();
+}
+
+bool Netplay_Power_On(void)
+{
+	if (!net || !mnp_joined(net) || !(Genesis_Started || _32X_Started))
+		return false;
+	send_service("POWERON");
+	mnp_command(net, MNP_CMD_POWER);
+	log_line(tr("* Power-on for all: the game's SRAM is cleared (the netplay one; yours is kept)"));
+	return true;
+}
+
 static void service(const char *nick, const char *line)
 {
 	Net_Player *p = find(nick);
@@ -665,6 +708,8 @@ static void service(const char *nick, const char *line)
 		}
 		update_playing();
 	}
+	else if (!strcmp(line, "POWERON"))
+		power_on_next = true;	// the next hard reset for all is a power-on (a movie recorded from the start)
 	else if (!strncmp(line, "SAY ", 4))
 	{
 		log_line((std::string("* ") + (line + 4)).c_str());
@@ -775,11 +820,16 @@ static void cb_command(void *, int cmd)
 	if (!playing || !Game)
 		return;
 	Movie_Net_Before();
+	bool on = cmd == MNP_CMD_POWER && power_on_next;
+	if (cmd == MNP_CMD_POWER)
+		power_on_next = false;
 	if (cmd == MNP_CMD_RESET)
 		Gui_Reset_CPU(GUI_RESET_68K);	// the reset button
+	else if (on)
+		power_on();
 	else if (cmd == MNP_CMD_POWER)
 		Gui_Hard_Reset();
-	Movie_Net_Applied(cmd == MNP_CMD_POWER ? MOVIE_NET_POWER : MOVIE_NET_RESET);
+	Movie_Net_Applied(cmd == MNP_CMD_RESET ? MOVIE_NET_RESET : on ? MOVIE_NET_POWER_ON : MOVIE_NET_POWER);
 }
 
 static int cb_md5(void *, uint8_t md5[16])
@@ -828,6 +878,7 @@ static void end_session(const char *why, bool error = false)
 	playing = got_state = false;
 	Net_Play = 0;
 	Movie_Net_End();
+	Save_Netplay_Next = 0;	// the game open keeps netplay's SRAM / BRAM until it is closed
 	if (settings_saved)
 	{
 		apply_settings(saved_settings);
@@ -878,7 +929,7 @@ static bool connect_to(const char *address, const char *nick, const char *key, c
 	}
 	l.local_players = 1;
 	l.nick = nick && nick[0] ? nick : "Player";
-	l.emulator = "Gens64 NP1";	// the version of the service lines: other versions do not meet
+	l.emulator = "Gens64 NP0.2";	// 0.x until the release (0.2: the frame counter out of the hash)	// the version of the service lines: other versions do not meet
 	l.fps = (CPU_Mode ? 50u : 60u) << 24;
 	mnp_callbacks cb = { NULL, cb_text, cb_players, cb_save, cb_load, cb_command, cb_md5, cb_ping };
 	char err[256];
@@ -893,6 +944,17 @@ static bool connect_to(const char *address, const char *nick, const char *key, c
 		key && key[0] ? tr_fmt(", key %s", key).c_str() : "");
 	log_line(t);
 	last_key = key ? key : "";
+	// netplay's own SRAM / BRAM (20.12): the game open now writes its own first, then netplay's
+	if (Game && !Save_Netplay)
+	{
+		if (SegaCD_Started)
+			Save_BRAM();
+		Save_SRAM();
+	}
+	Save_Netplay_Next = 1;
+	if (Game)
+		Save_Netplay = 1;
+	power_on_next = false;
 	players.clear();
 	playing = got_state = stopped = false;
 	auto_tried.clear();

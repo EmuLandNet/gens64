@@ -274,7 +274,8 @@ bool Netplay_Reset(bool hard);		// in netplay: the reset for all; false: not in 
 bool Netplay_Controller_Used(int c);	// netplay: a player has controller c (0..3)
 void Netplay_Log(const char *text, bool error);	// a line of the netplay log ("* " added)
 // fltk_movie.cpp, a movie recorded in netplay (20.12): the recorder's only; parts from a state
-enum { MOVIE_NET_POWER = 1, MOVIE_NET_RESET, MOVIE_NET_STATE };
+enum { MOVIE_NET_POWER = 1, MOVIE_NET_RESET, MOVIE_NET_STATE, MOVIE_NET_POWER_ON };
+bool Netplay_Power_On(void);		// a hard reset for all that is a power-on, the SRAM cleared (Genesis / 32X)
 void Movie_Net_Before(void);		// a reset / a state comes: the part being recorded is closed
 void Movie_Net_Applied(int what);	// ... applied: the next part (or the first one waited for)
 void Movie_Net_End(void);			// the game stopped / netplay ended: the recording ends

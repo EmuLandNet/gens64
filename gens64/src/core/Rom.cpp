@@ -709,7 +709,11 @@ int IPS_Patching(void)
 
 void Free_Rom(Rom *Rom_MD)
 {
-	if (Game == NULL) return;
+	if (Game == NULL)
+	{
+		Save_Netplay = Save_Netplay_Next;	// gens64: the next game's SRAM / BRAM, netplay's or not
+		return;
+	}
 	//CloseRamWindows();
 	
 	Core_Lua_Stop_All();
@@ -720,6 +724,7 @@ void Free_Rom(Rom *Rom_MD)
 
 	if (SegaCD_Started) Save_BRAM();
 	Save_SRAM();
+	Save_Netplay = Save_Netplay_Next;
 	Save_Patch_File();
 	Core_Dumps_Stop();	// gens64: WAV and GYM dumps (interface)
 	if (SegaCD_Started) Stop_CD();
