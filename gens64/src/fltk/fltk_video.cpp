@@ -114,7 +114,7 @@ static void draw_fps(int X, int Y, int W, int H, double k)
 	static unsigned int last_ms, last_frames;
 	static char text[32] = "";
 	unsigned int now = Core_Time_Ms();
-	if (Paused || Debugger_Stopped)
+	if (Paused || Debugger_Stopped || FrameCount < last_frames)	// a new game: FrameCount from 0 (20.12)
 	{
 		// paused (20.12): the last rate stays shown; counting starts again with the emulation
 		last_ms = now;

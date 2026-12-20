@@ -274,7 +274,7 @@ static Fl_Input *in_server, *in_nick, *in_key, *in_chat;
 static Fl_Secret_Input *in_password;
 static Fl_Int_Input *in_port;
 static Fl_Button *b_connect, *b_server, *b_take, *b_start, *b_stop, *b_load, *b_ctrl, *b_open;
-static Fl_Hold_Browser *hist;
+static Fl_Button *b_hist;	// the ROM history as a menu (20.12; was a list)
 static Fl_Choice *ch_ctrl;
 static Fl_Text_Display *log_view;
 static Fl_Text_Buffer *log_buf;
@@ -1265,26 +1265,23 @@ static void update_window(void)
 			s += " - " + p.info.rom_name;
 		list->add(s.c_str());
 	}
-	// the ROM history: "> " before the host's game
-	Net_Player *hp = host_player();
-	std::string want = hp && !hp->self && hp->info.valid ? hp->info.rom_md5 : "";
-	int top = hist->topline();
-	hist->clear();
-	for (int i = 0; i < MAX_RECENT_ROMS && Recent_Rom[i][0]; i++)
-	{
-		bool match = !want.empty() && history_has(Recent_Rom[i], want);
-		std::string l = (match ? "> " : "   ") + Gui_History_Label(Recent_Rom[i]);
-		hist->add(l.c_str(), (void *) Recent_Rom[i]);
-	}
-	if (top > 0 && top <= hist->size())
-		hist->topline(top);
+	if (Recent_Rom[0][0])
+		b_hist->activate();
+	else
+		b_hist->deactivate();
 	std::string st;
 	if (!net)
 		st = tr("Not connected");
 	else if (!joined)
 		st = tr("Connecting...");
 	else if (playing)
+	{
 		st = i_am_host() ? tr("Playing (you are the host)") : tr("Playing");
+		Net_Player *gp = host_player();
+		std::string game = gp && gp->info.valid ? gp->info.rom_name : Game ? Rom_Name : "";
+		if (!game.empty())
+			st += "\n" + tr_fmt("Game: %s", game.c_str());
+	}
 	else
 		st = tr_fmt("Waiting: %s", wait_reason.c_str());
 	status_box->copy_label(st.c_str());
@@ -1409,16 +1406,39 @@ static void cb_open(Fl_Widget *, void *)
 	Gui_Open_Rom(NULL);
 }
 
-static void cb_hist(Fl_Widget *, void *)
+// the ROM history as in File > ROM History, a smaller font; the host's game in bold
+static void cb_hist(Fl_Widget *w, void *)
 {
-	int n = hist->value();
-	if (n <= 0 || !Fl::event_clicks())
-		return;	// a double click opens
-	Fl::event_clicks(0);
-	const char *path = (const char *) hist->data(n);
-	if (path && path[0])
+	Net_Player *hp = host_player();
+	std::string want = hp && !hp->self && hp->info.valid ? hp->info.rom_md5 : "";
+	std::vector<std::string> labels;
+	std::vector<Fl_Menu_Item> m;
+	for (int i = 0; i < MAX_RECENT_ROMS && Recent_Rom[i][0]; i++)
 	{
-		std::string p = path;	// Gui_Open_Rom reorders Recent_Rom
+		std::string l;
+		for (char c : Gui_History_Label(Recent_Rom[i]))
+		{
+			if (c == '&')
+				l += '&';	// not the underlined key
+			l += c;
+		}
+		labels.push_back(l);
+	}
+	for (int i = 0; i < (int) labels.size(); i++)
+	{
+		bool host = !want.empty() && history_has(Recent_Rom[i], want);
+		Fl_Menu_Item it = { labels[i].c_str(), 0, NULL, (void *) (intptr_t) (i + 1), 0, FL_NORMAL_LABEL,
+			host ? FL_HELVETICA_BOLD : FL_HELVETICA, 12, FL_FOREGROUND_COLOR };
+		m.push_back(it);
+	}
+	if (m.empty())
+		return;
+	Fl_Menu_Item end = { 0 };
+	m.push_back(end);
+	const Fl_Menu_Item *r = m[0].popup(b_open->x(), w->y() + w->h());	// under "Open ROM..."
+	if (r)
+	{
+		std::string p = Recent_Rom[(intptr_t) r->user_data() - 1];	// Gui_Open_Rom reorders Recent_Rom
 		Gui_Open_Rom(p.c_str());
 	}
 }
@@ -1486,16 +1506,14 @@ void Gui_Netplay_Window(void)
 		log_view = new Fl_Text_Display(10, 75, 420, 300);
 		log_view->buffer(log_buf);
 		log_view->wrap_mode(Fl_Text_Display::WRAP_AT_BOUNDS, 0);
-		list = new Fl_Hold_Browser(440, 75, 250, 95);
-		hist = new Fl_Hold_Browser(440, 175, 250, 105);
+		list = new Fl_Hold_Browser(440, 75, 250, 205);
 		list->textsize(12);	// more lines fit (20.12)
-		hist->textsize(12);
-		hist->format_char(0);
-		hist->callback(cb_hist);
-		hist->when(FL_WHEN_RELEASE_ALWAYS);
-		hist->tooltip(tr("ROM history: a double click opens the ROM; \">\" marks the host's game"));
-		b_open = new Fl_Button(440, 285, 250, 25, tr("Open ROM..."));
+		b_open = new Fl_Button(440, 285, 220, 25, tr("Open ROM..."));
 		b_open->callback(cb_open);
+		b_hist = new Fl_Button(664, 285, 26, 25, "@-22>");
+		b_hist->labelcolor(FL_FOREGROUND_COLOR);
+		b_hist->callback(cb_hist);
+		b_hist->tooltip(tr("ROM history (the host's game in bold)"));
 		ch_ctrl = new Fl_Choice(440, 315, 155, 25);
 		ch_ctrl->add(tr("Player 1|Player 2|Player 3|Player 4|Watch only"));
 		ch_ctrl->value(1);
