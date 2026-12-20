@@ -670,7 +670,7 @@ void Gui_Vdp_Ram(void)
 {
 	if (!vw)
 	{
-		const int W = 400, H = 5 + 64 + 5 + VDP_RAM_VCOUNT * 16 + 10;
+		const int W = 440, H = 5 + 64 + 5 + VDP_RAM_VCOUNT * 16 + 10;	// gens64: wider for the Russian buttons
 		vw = new Fl_Double_Window(W, H, "VDP RAM");
 		vv = new Vram_View(5, 5, 256, 64 + 5 + VDP_RAM_VCOUNT * 16);
 		vw_bar = new Fl_Scrollbar(5 + 256 + 2, 5 + 64 + 5, 16, VDP_RAM_VCOUNT * 16);
@@ -678,7 +678,7 @@ void Gui_Vdp_Ram(void)
 		vw_bar->value(0, VDP_RAM_VCOUNT, 0, TILE_ROWS);
 		vw_bar->linesize(1);
 		vw_bar->callback([](Fl_Widget *b, void *) { vv->scroll = ((Fl_Scrollbar *) b)->value(); vv->redraw(); });
-		int bx = 285, bw = 108;
+		int bx = 285, bw = 148;
 		Fl_Group *gp = new Fl_Group(bx - 4, 18, bw + 8, 7 * 26 + 8, tr("Palette"));
 		gp->box(FL_ENGRAVED_BOX);
 		gp->align(FL_ALIGN_TOP_LEFT);
@@ -687,7 +687,7 @@ void Gui_Vdp_Ram(void)
 		{
 			Fl_Button *b = new Fl_Button(bx, 22 + i * 26, bw, 24, tr(pal_labels[i]));
 			b->callback(vram_button, (void *) (intptr_t) i);
-			b->labelsize(11);	// the Russian texts fit
+			b->labelsize(12);	// the Russian texts fit
 		}
 		gp->end();
 		Fl_Group *gv = new Fl_Group(bx - 4, 18 + 7 * 26 + 8 + 20, bw + 8, 2 * 26 + 8, "VRAM");
@@ -695,12 +695,12 @@ void Gui_Vdp_Ram(void)
 		gv->align(FL_ALIGN_TOP_LEFT);
 		Fl_Button *dv = new Fl_Button(bx, gv->y() + 4, bw, 24, tr("Dump VRAM"));
 		dv->callback(vram_button, (void *) V_DUMP_VRAM);
-		dv->labelsize(11);
+		dv->labelsize(12);
 		Fl_Button *lv = new Fl_Button(bx, gv->y() + 30, bw, 24, tr("Load VRAM"));
 		lv->callback(vram_button, (void *) V_LOAD_VRAM);
-		lv->labelsize(11);
+		lv->labelsize(12);
 		gv->end();
-		vw_zoom = new Zoom_Box(bx + 22, H - 64 - 50, 64, 64);
+		vw_zoom = new Zoom_Box(bx + (bw - 64) / 2, H - 64 - 50, 64, 64);
 		vw_info = new Fl_Box(bx - 4, H - 46, bw + 8, 36);
 		vw_info->align(FL_ALIGN_LEFT | FL_ALIGN_INSIDE);
 		vw_info->labelfont(FL_COURIER);

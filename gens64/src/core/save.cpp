@@ -2382,6 +2382,46 @@ void Export_32X(unsigned char *Data)
 }
 
 
+// gens64 (20.12): the file of the game (.srm, .brm) beside the ROM / image ("Sonic.bin" -> "Sonic.srm" in
+// its folder; an archive: in the archive's folder, named after the ROM inside) is used in place of the
+// one in the SRAM / BRAM folder, and written there too; otherwise the folder's
+static void game_file(char *Name, size_t size, const char *dir, const char *ext)
+{
+	if (Rom_Logical_Name[0])
+	{
+		char rdir[1024];
+		snprintf(rdir, sizeof(rdir), "%s", Rom_Logical_Name);
+		char *bar = strchr(rdir, '|');
+		if (bar)
+			*bar = 0;
+		char *slash = strrchr(rdir, '/'), *bslash = strrchr(rdir, '\\');
+		if (bslash > slash)
+			slash = bslash;
+		if (slash)
+		{
+			slash[1] = 0;
+			Rom_File_Name(Name, size, rdir, ext);
+			if (FILE *f = fopen(Name, "rb"))
+			{
+				fclose(f);
+				return;
+			}
+		}
+	}
+	Rom_File_Name(Name, size, dir, ext);
+}
+
+// gens64: no file of the game anywhere, but one in the archive of the ROM (beside it): its name (a
+// temporary file, category "save"; Core_Release_Temp_Files("save", NULL) after reading), or 0
+static int game_file_in_archive(char *Physical, const char *ext)
+{
+	if (!strchr(Rom_Logical_Name, '|'))
+		return 0;
+	char member[600];
+	snprintf(member, sizeof(member), "%s%s", Rom_Name, ext);
+	return Core_Obtain_Archive_Member(Rom_Logical_Name, member, Physical, "save");
+}
+
 int Load_SRAM(void)
 {
 	int bResult;
@@ -2392,11 +2432,25 @@ int Load_SRAM(void)
 
 	memset(SRAM, 0, 64 * 1024);
 
-	Rom_File_Name(Name, sizeof(Name), SRAM_Dir, ".srm");
+	game_file(Name, sizeof(Name), SRAM_Dir, ".srm");
 	
 	SRAM_File = fopen(Name, "rb");
 
-	if (SRAM_File == NULL) return 0;
+	if (SRAM_File == NULL)
+	{
+		// gens64: the .srm in the archive of the ROM (written to the SRAM folder from then on)
+		char physical[1024];
+		if (!game_file_in_archive(physical, ".srm") || (SRAM_File = fopen(physical, "rb")) == NULL)
+			return 0;
+		snprintf(Name, sizeof(Name), "%s (in the archive)", Rom_Logical_Name);
+		bResult = (int) fread(SRAM, 1, 64 * 1024, SRAM_File);
+		fclose(SRAM_File);
+		Core_Release_Temp_Files("save", NULL);
+		strcpy(Str_Tmp, "SRAM loaded from ");
+		strcat(Str_Tmp, Name);
+		Core_Info(Str_Tmp);
+		return 1;
+	}
 
 	bResult = (int) fread(SRAM, 1, 64 * 1024, SRAM_File);
 
@@ -2435,7 +2489,7 @@ int Save_SRAM(void)
 	size_to_save = 1;
 	while (i > size_to_save) size_to_save <<= 1;
 
-	Rom_File_Name(Name, sizeof(Name), SRAM_Dir, ".srm");
+	game_file(Name, sizeof(Name), SRAM_Dir, ".srm");
 	
 	SRAM_File = fopen(Name, "wb");
 
@@ -2499,16 +2553,34 @@ void Format_Backup_Ram(void)
 
 int Load_BRAM(void)
 {
-	FILE *BRAM_File;	// gens64: stdio instead of CreateFile/ReadFile
-	int bResult;
 	char Name[2048];
 
 	Format_Backup_Ram();
 
 	Core_Chdir(Gens_Path);
 
-	Rom_File_Name(Name, sizeof(Name), BRAM_Dir, ".brm");
-	
+	game_file(Name, sizeof(Name), BRAM_Dir, ".brm");
+	FILE *f = fopen(Name, "rb");
+	if (f)
+	{
+		fclose(f);
+		return Load_BRAM_File(Name);
+	}
+	// gens64: the .brm in the archive of the image (written to the BRAM folder from then on)
+	char physical[1024];
+	if (!game_file_in_archive(physical, ".brm"))
+		return 0;
+	int r = Load_BRAM_File(physical);
+	Core_Release_Temp_Files("save", NULL);
+	return r;
+}
+
+// gens64: the Backup RAM from a .brm (File > Load BRAM... too: Format_Backup_Ram first there)
+int Load_BRAM_File(const char *Name)
+{
+	FILE *BRAM_File;	// gens64: stdio instead of CreateFile/ReadFile
+	int bResult;
+
 	BRAM_File = fopen(Name, "rb");
 
 	if (BRAM_File == NULL) return 0;
@@ -2529,14 +2601,31 @@ int Load_BRAM(void)
 
 int Save_BRAM(void)
 {
-	FILE *BRAM_File;	// gens64: stdio instead of CreateFile/WriteFile
-	int bResult;
 	char Name[2048];
 
 	Core_Chdir(Gens_Path);
 
-	Rom_File_Name(Name, sizeof(Name), BRAM_Dir, ".brm");
-	
+	game_file(Name, sizeof(Name), BRAM_Dir, ".brm");
+	return Save_BRAM_File(Name);
+}
+
+// gens64: the Backup RAM to a .brm (File > Save BRAM As... too)
+int Save_BRAM_File(const char *Name)
+{
+	FILE *BRAM_File;	// gens64: stdio instead of CreateFile/WriteFile
+	int bResult;
+
+	// gens64: without the Backup RAM Cart the part of the file after the 8 KB of the system (the saves
+	// of a cart used before) is kept as it was, not cut off
+	static unsigned char tail[(8 << 7) * 1024];
+	size_t tail_len = 0;
+	if (!(BRAM_Ex_State & 0x100) && (BRAM_File = fopen(Name, "rb")) != NULL)
+	{
+		if (fseek(BRAM_File, 8 * 1024, SEEK_SET) == 0)
+			tail_len = fread(tail, 1, sizeof(tail), BRAM_File);
+		fclose(BRAM_File);
+	}
+
 	BRAM_File = fopen(Name, "wb");
 
 	if (BRAM_File == NULL) return 0;
@@ -2544,6 +2633,8 @@ int Save_BRAM(void)
 	bResult = (int) fwrite(Ram_Backup, 1, 8 * 1024, BRAM_File);
 	if(BRAM_Ex_State & 0x100)
 		bResult = (int) fwrite(Ram_Backup_Ex, 1, (8 << BRAM_Ex_Size) * 1024, BRAM_File);
+	else if (tail_len)
+		fwrite(tail, 1, tail_len, BRAM_File);
 	
 	fclose(BRAM_File);
 

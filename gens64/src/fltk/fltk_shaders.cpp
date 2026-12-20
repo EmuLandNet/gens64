@@ -45,6 +45,7 @@
 
 #define LIBRA_RUNTIME_OPENGL
 #include "librashader_ld.h"
+#include "host_temp.h"
 
 #include "fltk_gui.h"
 #include "core_config.h"
@@ -161,12 +162,34 @@ static std::string chain_error;
 static int chain_passes = 0;
 static void dialog_update(void);
 
-std::string Shader_Folder(void)
+static std::string absolute_dir(std::string d)
 {
-	std::string d = Shader_Dir[0] ? std::string(Shader_Dir) : program_dir() + "shaders";
+	char out[2048];
+	fl_filename_absolute(out, sizeof(out), d.c_str());	// a relative path: from the folder of gens.cfg (the current one)
+	d = out;
 	if (!d.empty() && d.back() != '/' && d.back() != '\\')
 		d += '/';
 	return d;
+}
+
+static bool is_dir(const std::string &d) { return fl_filename_isdir(d.c_str()) != 0; }
+
+// the presets that come with the program (20.12): "shaders" beside it, or <prefix>/share/gens64/shaders
+// of a package (/usr/bin -> /usr/share); only read
+std::string Shader_Builtin_Folder(void)
+{
+	std::string exe = program_dir();
+	if (is_dir(exe + "shaders"))
+		return absolute_dir(exe + "shaders");
+	if (is_dir(exe + "../share/gens64/shaders"))
+		return absolute_dir(exe + "../share/gens64/shaders");
+	return absolute_dir(exe + "shaders");
+}
+
+// the folder of the user's own presets ([FLTK] Shaders path; Add opens there); not set: the built-in one
+std::string Shader_Folder(void)
+{
+	return Shader_Dir[0] ? absolute_dir(Shader_Dir) : Shader_Builtin_Folder();
 }
 
 static bool any_on(void)
@@ -367,23 +390,12 @@ static bool read_preset(const std::string &path, Preset &p, std::string &err, in
 // ---------------------------------------------------------------------------------------------------
 // joining the chain into one preset (in a folder of temporary files)
 
+// <TEMP>/gens64-<pid>/shaders/ (host_temp.cpp: removed at the exit, or at the next start after a crash)
 static std::string temp_dir(void)
 {
 	static std::string d;
-	if (!d.empty())
-		return d;
-#ifdef _WIN32
-	char t[MAX_PATH] = "";
-	GetTempPathA(sizeof(t), t);
-	d = std::string(t) + "gens64-shaders-" + std::to_string((unsigned) GetCurrentProcessId());
-	_mkdir(d.c_str());
-#else
-	const char *t = getenv("TMPDIR");
-	d = std::string(t && *t ? t : "/tmp") + "/gens64-shaders-" + std::to_string((unsigned) getpid());
-	mkdir(d.c_str(), 0700);
-#endif
-	std::replace(d.begin(), d.end(), '\\', '/');
-	d += '/';
+	if (d.empty())
+		d = Host_Temp_Dir("shaders");
 	return d;
 }
 
@@ -635,22 +647,64 @@ static void scan(const std::string &dir, const std::string &rel, std::vector<std
 	fl_filename_free_list(&list, n);
 }
 
+// the presets of the built-in folder, then of the user's (full paths)
 static std::vector<std::string> library(void)
 {
-	std::vector<std::string> out;
-	scan(Shader_Folder(), "", out, 0);
+	std::vector<std::string> out, rel;
+	std::string builtin = Shader_Builtin_Folder(), user = Shader_Folder();
+	scan(builtin, "", rel, 0);
+	for (const std::string &r : rel)
+		out.push_back(builtin + r);
+	if (user != builtin)
+	{
+		rel.clear();
+		scan(user, "", rel, 0);
+		for (const std::string &r : rel)
+			out.push_back(user + r);
+	}
 	return out;
+}
+
+static bool under(const std::string &path, const std::string &folder, std::string *rest)
+{
+	std::string p = path, f = folder;
+	std::replace(p.begin(), p.end(), '\\', '/');
+	std::replace(f.begin(), f.end(), '\\', '/');
+	if (f.empty() || p.compare(0, f.size(), f) != 0)
+		return false;
+	if (rest)
+		*rest = p.substr(f.size());
+	return true;
 }
 
 static std::string short_name(const std::string &path)
 {
-	std::string folder = Shader_Folder(), p = path;
-	std::replace(p.begin(), p.end(), '\\', '/');
-	std::replace(folder.begin(), folder.end(), '\\', '/');
-	if (p.compare(0, folder.size(), folder) == 0)
-		return p.substr(folder.size());
-	size_t s = p.find_last_of('/');
-	return s == std::string::npos ? p : p.substr(s + 1);
+	std::string rest;
+	if (under(path, Shader_Folder(), &rest) || under(path, Shader_Builtin_Folder(), &rest))
+		return rest;
+	size_t s = path.find_last_of("/\\");
+	return s == std::string::npos ? path : path.substr(s + 1);
+}
+
+// gens.cfg: "builtin:crt/crt-lottes.slangp" / "user:my/x.slangp" (the chain survives a move or an update
+// of the program), other presets with their full path
+static std::string encode_preset(const std::string &path)
+{
+	std::string rest;
+	if (Shader_Dir[0] && under(path, Shader_Folder(), &rest))
+		return "user:" + rest;
+	if (under(path, Shader_Builtin_Folder(), &rest))
+		return "builtin:" + rest;
+	return path;
+}
+
+static std::string decode_preset(const std::string &v)
+{
+	if (v.compare(0, 8, "builtin:") == 0)
+		return Shader_Builtin_Folder() + v.substr(8);
+	if (v.compare(0, 5, "user:") == 0)
+		return Shader_Folder() + v.substr(5);
+	return v;
 }
 
 void Gui_Shader_Step(int dir)
@@ -663,15 +717,14 @@ void Gui_Shader_Step(int dir)
 	std::vector<std::string> lib_list = library();
 	if (lib_list.empty())
 	{
-		Gui_Info(tr_fmt("No shader presets in %s", Shader_Folder().c_str()).c_str(), 2000, false);
+		Gui_Info(tr_fmt("No shader presets in %s", Shader_Builtin_Folder().c_str()).c_str(), 2000, false);
 		return;
 	}
 	int cur = -1;
 	if (!chain.empty())
 	{
-		std::string name = short_name(chain.back().path);
 		for (size_t i = 0; i < lib_list.size(); i++)
-			if (lib_list[i] == name)
+			if (lib_list[i] == chain.back().path)
 				cur = (int) i;
 	}
 	int n = (int) lib_list.size();
@@ -685,10 +738,10 @@ void Gui_Shader_Step(int dir)
 	if (cur >= 0 && chain.back().on)
 		chain.pop_back();
 	if (next >= 0)
-		chain.push_back({ Shader_Folder() + lib_list[next], true });
+		chain.push_back({ lib_list[next], true });
 	Shaders_Changed();
 	dialog_update();
-	Gui_Info(next >= 0 ? tr_fmt("Shader: %s", lib_list[next].c_str()).c_str() : tr("Shader: none"), 1500, false);
+	Gui_Info(next >= 0 ? tr_fmt("Shader: %s", short_name(lib_list[next]).c_str()).c_str() : tr("Shader: none"), 1500, false);
 	Gui_Update_Menu();
 }
 
@@ -718,7 +771,7 @@ void Shaders_Load_Config(void)
 		};
 		for (const char *d : defaults)
 		{
-			std::string p = Shader_Folder() + d;
+			std::string p = Shader_Builtin_Folder() + d;
 			if (fl_access(p.c_str(), 0) == 0)
 				chain.push_back({ p, false });
 		}
@@ -730,7 +783,7 @@ void Shaders_Load_Config(void)
 		Ini_Get_String("Shaders", key, "", path, sizeof(path));
 		snprintf(key, sizeof(key), "On%d", i);
 		if (path[0])
-			chain.push_back({ path, Ini_Get_Int("Shaders", key, 1) != 0 });
+			chain.push_back({ decode_preset(path), Ini_Get_Int("Shaders", key, 1) != 0 });
 	}
 	// the keys of gens.cfg are read without case: the names of the parameters are in the values
 	param_values.clear();
@@ -759,7 +812,7 @@ void Shaders_Save_Config(void (*set)(const char *section, const char *key, const
 	for (size_t i = 0; i < chain.size(); i++)
 	{
 		snprintf(key, sizeof(key), "Preset%d", (int) i + 1);
-		set("Shaders", key, chain[i].path.c_str());
+		set("Shaders", key, encode_preset(chain[i].path).c_str());
 		snprintf(key, sizeof(key), "On%d", (int) i + 1);
 		set("Shaders", key, chain[i].on ? "1" : "0");
 	}
@@ -1230,7 +1283,10 @@ void Gui_Shaders(void)
 		dlg_status->align(FL_ALIGN_LEFT | FL_ALIGN_INSIDE | FL_ALIGN_WRAP | FL_ALIGN_TOP);
 		dlg_status->labelsize(12);
 		Fl_Box *hint = new Fl_Box(10, 420, W - 120, 30);
-		hint->copy_label(tr_fmt("Presets: %s", Shader_Folder().c_str()).c_str());
+		std::string folders = Shader_Builtin_Folder();
+		if (Shader_Folder() != folders)
+			folders += "  +  " + Shader_Folder();
+		hint->copy_label(tr_fmt("Presets: %s", folders.c_str()).c_str());
 		hint->align(FL_ALIGN_LEFT | FL_ALIGN_INSIDE | FL_ALIGN_CLIP);
 		hint->labelsize(11);
 		(new Fl_Button(W - 100, 424, 90, 26, tr("Close")))->callback(cb_close);

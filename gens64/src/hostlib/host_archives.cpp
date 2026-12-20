@@ -16,13 +16,17 @@
 #ifdef _WIN32
 #include <windows.h>
 #include <process.h>
+#include <direct.h>
 #define getpid _getpid
+#define rmdir _rmdir
 #else
 #include <unistd.h>
+#include <sys/stat.h>
 #endif
 
 #include "core_host.h"
 #include "host_archives.h"
+#include "host_temp.h"
 
 extern "C" {
 #include "unzip.h"
@@ -35,6 +39,39 @@ extern "C" {
 
 static int choose_first(const char *, const std::vector<std::string> &) { return 0; }
 int (*Host_Archive_Choose)(const char *type, const std::vector<std::string> &names) = choose_first;
+bool (*Host_Archive_Progress)(int stage, double fraction, const char *name) = NULL;
+
+// the progress of an unpacking (Host_Archive_Progress): bytes written (zip) or read from the archive (7z)
+static struct { double total, done; std::string name; bool active, cancelled; } prog;
+
+static void prog_begin(double total, const std::string &name)
+{
+	prog.total = total > 0 ? total : 1;
+	prog.done = 0;
+	prog.name = name;
+	prog.active = true;
+	prog.cancelled = false;
+	if (Host_Archive_Progress)
+		Host_Archive_Progress(0, 0, name.c_str());
+}
+
+static bool prog_step(double add)
+{
+	if (!prog.active)
+		return true;
+	prog.done += add;
+	double f = prog.done / prog.total;
+	if (Host_Archive_Progress && !Host_Archive_Progress(1, f > 1 ? 1 : f, prog.name.c_str()))
+		prog.cancelled = true;
+	return !prog.cancelled;
+}
+
+static void prog_end(void)
+{
+	if (prog.active && Host_Archive_Progress)
+		Host_Archive_Progress(2, 1, prog.name.c_str());
+	prog.active = false;
+}
 
 static bool same_nocase(const char *a, const char *b)
 {
@@ -101,8 +138,15 @@ static bool extract_zip(const char *name, int index, const char *out)
 			int n;
 			ok = true;
 			while ((n = unzReadCurrentFile(z, buf, sizeof(buf))) > 0)
+			{
 				if (fwrite(buf, 1, n, f) != (size_t) n)
 					ok = false;
+				if (!prog_step(n))
+				{
+					ok = false;	// cancelled
+					break;
+				}
+			}
 			if (n < 0)
 				ok = false;
 			fclose(f);
@@ -116,9 +160,32 @@ static bool extract_zip(const char *name, int index, const char *out)
 
 static ISzAlloc alloc_main = { SzAlloc, SzFree }, alloc_temp = { SzAllocTemp, SzFreeTemp };
 
+// the stream of the 7z file, counting what the decoder reads (the progress: SzArEx_Extract has none)
+struct Count_Stream
+{
+	ISeekInStream vt;
+	const ISeekInStream *real;
+};
+
+static SRes count_read(const ISeekInStream *p, void *buf, size_t *size)
+{
+	const Count_Stream *c = (const Count_Stream *) p;
+	SRes r = c->real->Read(c->real, buf, size);
+	if (r == SZ_OK && *size && !prog_step((double) *size))
+		return SZ_ERROR_PROGRESS;
+	return r;
+}
+
+static SRes count_seek(const ISeekInStream *p, Int64 *pos, ESzSeek origin)
+{
+	const Count_Stream *c = (const Count_Stream *) p;
+	return c->real->Seek(c->real, pos, origin);
+}
+
 struct Sz_Archive
 {
 	CFileInStream file;
+	Count_Stream count;
 	CLookToRead2 look;
 	CSzArEx db;
 	bool open = false, file_open = false;
@@ -140,7 +207,10 @@ struct Sz_Archive
 		if (!look.buf)
 			return false;
 		look.bufSize = 1 << 18;
-		look.realStream = &file.vt;
+		count.vt.Read = count_read;
+		count.vt.Seek = count_seek;
+		count.real = &file.vt;
+		look.realStream = &count.vt;
 		LookToRead2_Init(&look);
 		SzArEx_Init(&db);
 		open = SzArEx_Open(&db, &look.vt, &alloc_main, &alloc_temp) == SZ_OK;
@@ -198,25 +268,40 @@ static bool list_7z(const char *name, std::vector<Item> &items)
 	return true;
 }
 
-static bool extract_7z(const char *name, int index, const char *out)
+// several items of one 7z: the decoded block is kept between them (a solid block once)
+static bool extract_7z_many(const char *name, const std::vector<std::pair<int, std::string> > &list)
 {
 	Sz_Archive a;
 	memset(&a.look, 0, sizeof(a.look));
-	if (!a.init(name))
+	bool active = prog.active;
+	prog.active = false;	// the header: not counted
+	bool opened = a.init(name);
+	prog.active = active;
+	if (!opened)
 		return false;
 	UInt32 block = 0xFFFFFFFF;
 	Byte *data = NULL;
-	size_t data_size = 0, offset = 0, size = 0;
-	bool ok = SzArEx_Extract(&a.db, &a.look.vt, index, &block, &data, &data_size, &offset, &size, &alloc_main, &alloc_temp) == SZ_OK;
-	if (ok)
+	size_t data_size = 0;
+	bool ok = true;
+	for (size_t i = 0; i < list.size() && ok; i++)
 	{
-		FILE *f = fopen(out, "wb");
-		ok = f && fwrite(data + offset, 1, size, f) == size;
-		if (f)
-			fclose(f);
+		size_t offset = 0, size = 0;
+		ok = SzArEx_Extract(&a.db, &a.look.vt, list[i].first, &block, &data, &data_size, &offset, &size, &alloc_main, &alloc_temp) == SZ_OK;
+		if (ok)
+		{
+			FILE *f = fopen(list[i].second.c_str(), "wb");
+			ok = f && fwrite(data + offset, 1, size, f) == size;
+			if (f)
+				fclose(f);
+		}
 	}
 	ISzAlloc_Free(&alloc_main, data);
 	return ok;
+}
+
+static bool extract_7z(const char *name, int index, const char *out)
+{
+	return extract_7z_many(name, { { index, out } });
 }
 
 static bool list_items(Archive_Type t, const char *name, std::vector<Item> &items)
@@ -232,7 +317,7 @@ static bool extract_item(Archive_Type t, const char *name, int index, const char
 // ---------------------------------------------------------------------------------------------------
 // temporary files (TempFiles of OpenArchive.cpp), deleted when released and at the exit
 
-struct Temp_File { std::string name, category; };
+struct Temp_File { std::string name, category, owner; };	// owner: the image of a disc's track files
 static std::vector<Temp_File> temp_files;
 
 static void delete_all_temp(void)
@@ -242,20 +327,11 @@ static void delete_all_temp(void)
 	temp_files.clear();
 }
 
+// the folder of this program in <TEMP> (host_temp.cpp: removed at the exit, or at the next start after
+// a crash)
 static std::string temp_dir(void)
 {
-#ifdef _WIN32
-	char p[MAX_PATH];
-	if (GetTempPathA(MAX_PATH, p))
-		return p;
-	return ".\\";
-#else
-	const char *t = getenv("TMPDIR");
-	std::string d = t && *t ? t : "/tmp";
-	if (d.back() != '/')
-		d += '/';
-	return d;
-#endif
+	return Host_Temp_Dir("archives");
 }
 
 static std::string new_temp_file(const char *category, const char *ext)
@@ -282,10 +358,19 @@ static std::string new_temp_file(const char *category, const char *ext)
 			fclose(f);
 			continue;
 		}
-		temp_files.push_back({ path, category });
+		temp_files.push_back({ path, category, path });
 		return path;
 	}
 	return "";
+}
+
+// a file of a disc unpacked with its tracks (disc-N/): the folder goes with the last file
+static void remove_temp(const std::string &name)
+{
+	remove(name.c_str());
+	size_t slash = name.find_last_of('/');
+	if (slash != std::string::npos && name.find("/disc-") != std::string::npos)
+		rmdir(name.substr(0, slash).c_str());	// fails while other files are there
 }
 
 static void release_temp(const std::string &name)
@@ -293,7 +378,7 @@ static void release_temp(const std::string &name)
 	for (size_t i = temp_files.size(); i-- > 0;)
 		if (temp_files[i].name == name)
 		{
-			remove(name.c_str());
+			remove_temp(name);
 			temp_files.erase(temp_files.begin() + i);
 		}
 }
@@ -303,9 +388,10 @@ extern "C" void Core_Release_Temp_Files(const char *category, const char *except
 	if (!category || !*category)
 		category = "gens";
 	for (size_t i = temp_files.size(); i-- > 0;)
-		if (temp_files[i].category == category && (!exceptName || temp_files[i].name != exceptName))
+		if (temp_files[i].category == category &&
+			(!exceptName || (temp_files[i].name != exceptName && temp_files[i].owner != exceptName)))
 		{
-			remove(temp_files[i].name.c_str());
+			remove_temp(temp_files[i].name);
 			temp_files.erase(temp_files.begin() + i);
 		}
 }
@@ -318,6 +404,8 @@ extern "C" int Core_File_Is_Archive(const char *Name)
 		n.resize(bar);
 	return archive_type(n.c_str()) != ARC_NONE;
 }
+
+static std::string ext_of(const std::string &n);
 
 // ---------------------------------------------------------------------------------------------------
 // choosing an item (ArchiveFileChooserInfo, ChooseItemFromArchive)
@@ -361,6 +449,22 @@ static int choose_item(Archive_Type t, std::vector<Item> items, bool auto_if_one
 	}
 	if (files.size() == 1 && auto_if_one && nignore == prev)
 		return files[0].index;
+	// a disc image: one .cue with only its tracks beside it (bin, iso, audio) — the .cue, no question
+	if (auto_if_one && nignore == prev)
+	{
+		int cue = -1, cues = 0;
+		bool only_tracks = true;
+		for (const Item &f : files)
+		{
+			std::string e = ext_of(f.name);
+			if (e == "cue")
+				cue = f.index, cues++;
+			else if (e != "bin" && e != "img" && e != "iso" && e != "wav" && e != "mp3" && e != "ogg" && e != "flac")
+				only_tracks = false;
+		}
+		if (cues == 1 && only_tracks)
+			return cue;
+	}
 	// the shown names: without the folders common to all, sorted
 	std::vector<std::string> names;
 	for (const Item &f : files)
@@ -393,6 +497,212 @@ static int choose_item(Archive_Type t, std::vector<Item> items, bool auto_if_one
 	if (c < 0 || c >= (int) order.size())
 		return -1;
 	return files[order[c]].index;
+}
+
+// ---------------------------------------------------------------------------------------------------
+// a Sega CD image with its tracks (20.12): cd_file.c finds the tracks beside the image (the FILE lines of
+// a .cue; "<name> 02.mp3", "<name>_02.wav" ... beside an .iso / .bin), so they are unpacked with their own
+// names into a folder of their own (archives/disc-N/); any other file: one temporary file, as before
+
+static std::string lower(std::string v)
+{
+	for (char &c : v)
+		c = (char) tolower((unsigned char) c);
+	return v;
+}
+
+static std::string ext_of(const std::string &n)
+{
+	size_t dot = n.find_last_of('.'), slash = n.find_last_of("/\\");
+	return dot != std::string::npos && (slash == std::string::npos || dot > slash) ? lower(n.substr(dot + 1)) : "";
+}
+
+static std::string folder_of(const std::string &n)
+{
+	size_t slash = n.find_last_of("/\\");
+	return slash == std::string::npos ? "" : n.substr(0, slash + 1);
+}
+
+static std::string base_of(const std::string &n)
+{
+	size_t slash = n.find_last_of("/\\");
+	return slash == std::string::npos ? n : n.substr(slash + 1);
+}
+
+// the FILE "name" lines of a .cue
+static std::vector<std::string> cue_files(const std::string &cue)
+{
+	std::vector<std::string> out;
+	FILE *f = fopen(cue.c_str(), "rb");
+	if (!f)
+		return out;
+	char line[1024];
+	while (fgets(line, sizeof(line), f))
+	{
+		const char *p = line;
+		while (*p == ' ' || *p == '\t')
+			p++;
+		if (tolower((unsigned char) p[0]) != 'f' || tolower((unsigned char) p[1]) != 'i' ||
+			tolower((unsigned char) p[2]) != 'l' || tolower((unsigned char) p[3]) != 'e')
+			continue;
+		p += 4;
+		while (*p == ' ' || *p == '\t')
+			p++;
+		std::string name;
+		if (*p == '"')
+		{
+			const char *e = strchr(p + 1, '"');
+			if (e)
+				name.assign(p + 1, e - p - 1);
+		}
+		else
+		{
+			const char *e = p;
+			while (*e && *e != ' ' && *e != '\t' && *e != '\r' && *e != '\n')
+				e++;
+			name.assign(p, e - p);
+		}
+		if (!name.empty())
+			out.push_back(base_of(name));
+	}
+	fclose(f);
+	return out;
+}
+
+static bool extract_list(Archive_Type t, const char *archive, const std::vector<std::pair<int, std::string> > &list)
+{
+	if (t == ARC_7Z)
+		return extract_7z_many(archive, list);
+	for (const std::pair<int, std::string> &e : list)
+		if (!extract_zip(archive, e.first, e.second.c_str()))
+			return false;
+	return true;
+}
+
+static bool extract_with_tracks(Archive_Type t, const char *archive, const std::vector<Item> &items, int item,
+	const std::string &item_name, unsigned long item_size, const char *category, std::string &out)
+{
+	std::string ext = ext_of(item_name), folder = folder_of(item_name), base = base_of(item_name);
+	bool cd = ext == "cue" || ext == "iso" || ext == "bin" || ext == "img";
+	std::string stem = lower(base.substr(0, base.size() - (ext.empty() ? 0 : ext.size() + 1)));
+	// the tracks beside an .iso / .bin: the audio files of the same folder that start with its name
+	std::vector<const Item *> tracks;
+	if (cd && ext != "cue")
+		for (const Item &it : items)
+		{
+			std::string e = ext_of(it.name);
+			if (it.index != item && it.size && folder_of(it.name) == folder &&
+				(e == "mp3" || e == "wav" || e == "ogg" || e == "flac") && lower(base_of(it.name)).compare(0, stem.size(), stem) == 0)
+				tracks.push_back(&it);
+		}
+	unsigned long archive_size = 0;
+	if (FILE *f = fopen(archive, "rb"))
+	{
+		fseek(f, 0, SEEK_END);
+		archive_size = (unsigned long) ftell(f);
+		fclose(f);
+	}
+	if (ext != "cue" && tracks.empty())
+	{
+		// one file, as before
+		std::string temp = new_temp_file(category, ext.empty() ? NULL : ("." + ext).c_str());
+		prog_begin(t == ARC_7Z ? archive_size : item_size, base);
+		bool ok = !temp.empty() && extract_item(t, archive, item, temp.c_str());
+		prog_end();
+		if (!ok)
+		{
+			if (!temp.empty())
+				release_temp(temp);
+			return false;
+		}
+		out = temp;
+		return true;
+	}
+	// a disc: its own folder, the files with their names
+	static unsigned disc_counter = 0;
+	temp_dir();	// archives/ first
+	std::string dir = Host_Temp_Dir(("archives/disc-" + std::to_string(++disc_counter)).c_str());
+	std::vector<std::pair<int, std::string> > list;
+	list.push_back({ item, dir + base });
+	double total = (double) item_size;
+	if (ext == "cue")
+	{
+		// the .cue first (small), then the files it names
+		temp_files.push_back({ dir + base, category, dir + base });
+		if (!extract_list(t, archive, list))
+		{
+			release_temp(dir + base);
+			return false;
+		}
+		list.clear();
+		total = 0;
+		for (const std::string &want : cue_files(dir + base))
+			for (const Item &it : items)
+				if (it.size && folder_of(it.name) == folder && same_nocase(base_of(it.name).c_str(), want.c_str()))
+				{
+					list.push_back({ it.index, dir + base_of(it.name) });
+					total += (double) it.size;
+					break;
+				}
+	}
+	else
+		for (const Item *it : tracks)
+		{
+			list.push_back({ it->index, dir + base_of(it->name) });
+			total += (double) it->size;
+		}
+	if (ext != "cue")
+		temp_files.push_back({ dir + base, category, dir + base });
+	for (const std::pair<int, std::string> &e : list)
+		if (e.second != dir + base)
+			temp_files.push_back({ e.second, category, dir + base });
+	prog_begin(t == ARC_7Z ? archive_size : total, base);
+	bool ok = extract_list(t, archive, list);
+	prog_end();
+	if (!ok)
+	{
+		for (const std::pair<int, std::string> &e : list)	// the files of this disc only
+			release_temp(e.second);
+		release_temp(dir + base);
+		return false;
+	}
+	out = dir + base;
+	return true;
+}
+
+// gens64: a file beside the ROM inside an archive ("games.zip|dir/Sonic.bin" + "Sonic.srm" -> dir/Sonic.srm);
+// only the archive of the first level; 0 if there is none, without a question
+extern "C" int Core_Obtain_Archive_Member(const char *Archive, const char *Member, char *PhysicalName, const char *category)
+{
+	std::string a = Archive;
+	size_t bar = a.find('|');
+	if (bar == std::string::npos)
+		return 0;
+	std::string inner = a.substr(bar + 1), file = a.substr(0, bar);
+	if (inner.find('|') != std::string::npos)
+		return 0;
+	Archive_Type t = archive_type(file.c_str());
+	if (t == ARC_NONE)
+		return 0;
+	std::vector<Item> items;
+	if (!list_items(t, file.c_str(), items))
+		return 0;
+	std::string folder = folder_of(inner);
+	for (const Item &it : items)
+		if (it.size && folder_of(it.name) == folder && same_nocase(base_of(it.name).c_str(), Member))
+		{
+			std::string ext = ext_of(it.name);
+			std::string temp = new_temp_file(category, ext.empty() ? NULL : ("." + ext).c_str());
+			if (temp.empty() || !extract_item(t, file.c_str(), it.index, temp.c_str()))
+			{
+				if (!temp.empty())
+					release_temp(temp);
+				return 0;
+			}
+			snprintf(PhysicalName, 1024, "%s", temp.c_str());
+			return 1;
+		}
+	return 0;
 }
 
 // ObtainFile: the buffers are 1024 bytes
@@ -451,17 +761,15 @@ extern "C" int Core_Obtain_File(const char *Name, char *LogicalName, char *Physi
 		if (item < 0)
 			return 0;
 		std::string item_name;
+		unsigned long item_size = 0;
 		for (const Item &it : items)
 			if (it.index == item)
-				item_name = it.name;
-		const char *dot = strrchr(item_name.c_str(), '.');
-		const char *slash = strrchr(item_name.c_str(), '/');
-		std::string temp = new_temp_file(category, dot && (!slash || dot > slash) ? dot : NULL);
-		if (temp.empty() || !extract_item(t, PhysicalName, item, temp.c_str()))
+				item_name = it.name, item_size = it.size;
+		std::string temp;
+		if (!extract_with_tracks(t, PhysicalName, items, item, item_name, item_size, category, temp))
 		{
-			if (!temp.empty())
-				release_temp(temp);
-			Core_Message("Archive", "Cannot unpack the file from the archive.");
+			if (!prog.cancelled)
+				Core_Message("Archive", "Cannot unpack the file from the archive.");
 			return 0;
 		}
 		release_temp(PhysicalName);	// a temporary archive of the step before

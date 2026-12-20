@@ -185,7 +185,7 @@ static std::string settings_diff(const Net_Settings &host, const Net_Settings &m
 	if (host.m68k != me.m68k) { snprintf(b, sizeof(b), tr("68000: host %d%%, you %d%%"), host.m68k, me.m68k); add(b); }
 	if (host.ram2mb != me.ram2mb) { snprintf(b, sizeof(b), tr("68000 RAM: host %s, you %s"), host.ram2mb ? "2 MB" : "64 KB", me.ram2mb ? "2 MB" : "64 KB"); add(b); }
 	if (host.msh2 != me.msh2 || host.ssh2 != me.ssh2) add(tr("SH2 speed"));
-	if (memcmp(host.pads, me.pads, sizeof(host.pads))) add(tr("pad types / adapter"));
+	if (memcmp(host.pads, me.pads, sizeof(host.pads))) add(tr("joypad types / adapter"));
 	if (host.sprite_over != me.sprite_over) add(tr("sprite limit"));
 	if (host.sound != me.sound) add(host.sound ? tr("sound is off (on at the host)") : tr("sound"));
 	if (host.rate != me.rate) { snprintf(b, sizeof(b), tr("sound rate: host %d, you %d"), host.rate, me.rate); add(b); }
@@ -1488,6 +1488,8 @@ void Gui_Netplay_Window(void)
 		log_view->wrap_mode(Fl_Text_Display::WRAP_AT_BOUNDS, 0);
 		list = new Fl_Hold_Browser(440, 75, 250, 95);
 		hist = new Fl_Hold_Browser(440, 175, 250, 105);
+		list->textsize(12);	// more lines fit (20.12)
+		hist->textsize(12);
 		hist->format_char(0);
 		hist->callback(cb_hist);
 		hist->when(FL_WHEN_RELEASE_ALWAYS);

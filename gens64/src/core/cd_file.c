@@ -597,7 +597,7 @@ void Get_CUE_ISO_Filename(char *fnamebuf, int fnamebuf_size, char *cue_name)
 	FILE* cueFile = fopen(cue_name, "r");
 	if (cueFile)
 	{
-		char line [1024], temp [1024], filename [1024];
+		char line [1024], orig_line [1024], temp [1024], filename [1024];
 		char* ptr,* tempPtr;
 		filename[0] = 0;
 		for(;;)
@@ -605,6 +605,7 @@ void Get_CUE_ISO_Filename(char *fnamebuf, int fnamebuf_size, char *cue_name)
 			fgets(line, 1024, cueFile);
 			if(feof(cueFile) || ferror(cueFile))
 				break;
+			strcpy(orig_line, line);	// gens64: the file names as written (case-sensitive file systems)
 			_strupr(line);
 
 			// ignore comment lines
@@ -628,7 +629,7 @@ void Get_CUE_ISO_Filename(char *fnamebuf, int fnamebuf_size, char *cue_name)
 					if((*ptr == ' ' || *ptr == '\t') && !inQuotes)
 						break;
 
-					*tempPtr++ = *ptr;
+					*tempPtr++ = orig_line[ptr - line];	// gens64: as written
 
 					if(*ptr == '\"')
 						if(inQuotes)
@@ -732,7 +733,7 @@ FILE "Some Sega CD Game.iso" BINARY
 int Load_CUE(char *buf, char *cue_name)
 {
 	FILE* cueFile = fopen(cue_name, "r");
-	char line [1024], temp [1024], filename [1024];
+	char line [1024], orig_line [1024], temp [1024], filename [1024];
 	char* ptr,* tempPtr;
 	int trackIndex = -1, filetype = TYPE_ISO;
 
@@ -747,6 +748,7 @@ int Load_CUE(char *buf, char *cue_name)
 		fgets(line, 1024, cueFile);
 		if(feof(cueFile) || ferror(cueFile))
 			break;
+		strcpy(orig_line, line);	// gens64: the file names as written (case-sensitive file systems)
 		_strupr(line);
 
 		// ignore comment lines
@@ -770,7 +772,7 @@ int Load_CUE(char *buf, char *cue_name)
 				if((*ptr == ' ' || *ptr == '\t') && !inQuotes)
 					break;
 
-				*tempPtr++ = *ptr;
+				*tempPtr++ = orig_line[ptr - line];	// gens64: as written
 
 				if(*ptr == '\"')
 					if(inQuotes)

@@ -88,6 +88,9 @@ void Core_GYM_Write(char v0, char v1, char v2);
 int Core_Obtain_File(const char *Name, char *LogicalName, char *PhysicalName, const char *category, const char **ignoreExtensions, int numIgnoreExtensions);
 void Core_Release_Temp_Files(const char *category, const char *exceptName);
 int Core_File_Is_Archive(const char *Name);
+/* gens64: Member (a file name, e.g. "Sonic.srm") beside the file inside Archive ("games.zip|Sonic.bin"):
+   unpacked to PhysicalName (category), nonzero; 0 without a question if there is none (or no archives) */
+int Core_Obtain_Archive_Member(const char *Archive, const char *Member, char *PhysicalName, const char *category);
 
 /* the tracer: a memory access (hook_address, hook_value, hook_pc of corehooks.h) or an instruction
    of the 68000 (cd = 0) or of the Sega CD 68000 (cd = 1); called only while tracing is on */

@@ -14,6 +14,8 @@
 #include <FL/Fl_Hold_Browser.H>
 #include <FL/Fl_Button.H>
 #include <FL/Fl_Return_Button.H>
+#include <FL/Fl_Progress.H>
+#include <FL/Fl_Box.H>
 
 #include "fltk_gui.h"
 #include "gens.h"
@@ -252,9 +254,73 @@ static int choose_in_archive(const char *type, const std::vector<std::string> &n
 	return result;
 }
 
+// the progress of an unpacking (Host_Archive_Progress, 20.12): a window when it takes more than a
+// second (a Sega CD image of hundreds of MB from a 7z), the events go on every 50 ms (the windows are
+// drawn, the system does not call the program hung), Cancel stops it
+static Fl_Double_Window *unpack_win;
+static Fl_Progress *unpack_bar;
+static bool unpack_cancel;
+static unsigned int unpack_start, unpack_last;	// Core_Time_Ms
+
+static bool unpack_progress(int stage, double fraction, const char *name)
+{
+	if (Gens64_Batch())
+		return true;
+	unsigned int now = Core_Time_Ms();
+	if (stage == 0)
+	{
+		unpack_start = unpack_last = now;
+		unpack_cancel = false;
+		return true;
+	}
+	if (stage == 2)
+	{
+		if (unpack_win)
+		{
+			unpack_win->hide();
+			delete unpack_win;
+			unpack_win = NULL;
+			Fl::check();
+		}
+		return true;
+	}
+	if (!unpack_win)
+	{
+		if (now - unpack_start < 1000)
+			return true;
+		unpack_win = new Fl_Double_Window(420, 110, tr("Unpacking"));
+		Fl_Box *l = new Fl_Box(10, 10, 400, 24);
+		l->copy_label(name);
+		l->align(FL_ALIGN_LEFT | FL_ALIGN_INSIDE | FL_ALIGN_CLIP);
+		unpack_bar = new Fl_Progress(10, 40, 400, 22);
+		unpack_bar->minimum(0);
+		unpack_bar->maximum(100);
+		unpack_bar->selection_color(fl_rgb_color(0x30, 0x80, 0xFF));
+		Fl_Button *c = new Fl_Button(325, 72, 85, 28, tr("Cancel"));
+		c->callback([](Fl_Widget *, void *) { unpack_cancel = true; });
+		unpack_win->callback([](Fl_Widget *, void *) { unpack_cancel = true; });
+		unpack_win->end();
+		unpack_win->set_modal();
+		unpack_win->show();
+		Theme_Window_Shown(unpack_win);
+		unpack_last = now - 1000;
+	}
+	if (now - unpack_last >= 50)
+	{
+		char pct[16];
+		snprintf(pct, sizeof(pct), "%d%%", (int) (fraction * 100));
+		unpack_bar->value((float) (fraction * 100));
+		unpack_bar->copy_label(pct);
+		Fl::check();
+		unpack_last = now;
+	}
+	return !unpack_cancel;
+}
+
 void Gui_Init_Archives(void)
 {
 	Host_Archive_Choose = choose_in_archive;
+	Host_Archive_Progress = unpack_progress;
 }
 
 // the text of FL_PASTE after a drop: one file a line, as URIs ("file:///home/a%20b.gen", X11) or paths

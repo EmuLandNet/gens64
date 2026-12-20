@@ -6,6 +6,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <string>
+#include <FL/fl_utf8.h>
 #include <vector>
 
 #include <FL/Fl.H>
@@ -45,7 +46,38 @@ char Dump_Dir[1024], Dump_GYM_Dir[1024];	// also the WAV and GYM dumps (fltk_rec
 char Lua_Dir[1024];	// [General] Lua path (the scripts: fltk_lua.cpp)
 char Watch_Dir[1024];	// also RAM Watch (fltk_ram_tools.cpp)
 char ScrShot_Dir[1024];	// fltk_graphics.cpp: screenshots
+char Video_Dir[1024];	// fltk_record.cpp: the video recordings ([General] Video path, 20.12)
 static bool paths_changed = false;	// the directories / BIOS dialogs were confirmed: their keys are written
+char Data_Dir[1024];	// [FLTK] Data path: the folder of the data made with a new gens.cfg (20.12; BIOS files open there)
+
+// a new gens.cfg (20.12): a folder for everything of Options > Directories in data (relative to the folder
+// of gens.cfg beside the program, absolute in ~/.local/share/gens64), the paths written at once
+// fl_make_path wants an absolute path ("data/x": it cannot make "data") and no separator at the end
+static void make_dir(const char *dir)
+{
+	char abs[2048];
+	fl_filename_absolute(abs, sizeof(abs), dir);
+	std::string mk = abs;
+	while (mk.size() > 1 && (mk.back() == '/' || mk.back() == '\\'))
+		mk.pop_back();
+	fl_make_path(mk.c_str());
+}
+
+void Options_Default_Dirs(const char *data)
+{
+	struct { char *dir; const char *sub; } dirs[] = {
+		{ State_Dir, "states" }, { SRAM_Dir, "sram" }, { BRAM_Dir, "bram" }, { Movie_Dir, "movies" },
+		{ Video_Dir, "video" }, { ScrShot_Dir, "screenshots" }, { Dump_Dir, "wav" }, { Dump_GYM_Dir, "gym" },
+		{ Patch_Dir, "patches" }, { IPS_Dir, "ips" }, { Watch_Dir, "watches" }, { Lua_Dir, "lua" },
+		{ Shader_Dir, "shaders" }, { Data_Dir, "" } };
+	for (auto &d : dirs)
+	{
+		snprintf(d.dir, 1024, "%s%s%s", data, d.sub, *d.sub ? "/" : "");
+		make_dir(d.dir);
+	}
+	make_dir((std::string(data) + "bios").c_str());
+	paths_changed = true;
+}
 
 void Options_Load_Config(void)
 {
@@ -56,14 +88,17 @@ void Options_Load_Config(void)
 	Message_Style = Ini_Get_Int("Options", "Message Style", 0);	// gens64: not double sized by default
 	Show_LED = Ini_Get_Int("Options", "LED", 1);
 	Auto_Pause = Ini_Get_Int("Options", "Auto Pause", 0);
+	Movie_Beside_Rom = Ini_Get_Int("Options", "Movie Beside ROM", 2);	// gens64: 0 off, 1 play, 2 read-only
 	Ini_Get_String("General", "Dump path", Rom_Dir, Dump_Dir, sizeof(Dump_Dir));
 	Ini_Get_String("General", "Dump GYM path", Rom_Dir, Dump_GYM_Dir, sizeof(Dump_GYM_Dir));
 	Ini_Get_String("General", "Screen Shot path", Rom_Dir, ScrShot_Dir, sizeof(ScrShot_Dir));
+	Ini_Get_String("General", "Video path", ScrShot_Dir, Video_Dir, sizeof(Video_Dir));	// gens64: as the screenshots by default
 	Ini_Get_String("General", "Patch path", Rom_Dir, Patch_Dir, sizeof(Patch_Dir));
 	Ini_Get_String("General", "IPS Patch path", Rom_Dir, IPS_Dir, sizeof(IPS_Dir));
 	Ini_Get_String("General", "Watch path", Rom_Dir, Watch_Dir, sizeof(Watch_Dir));
 	Ini_Get_String("General", "Lua path", Rom_Dir, Lua_Dir, sizeof(Lua_Dir));
-	char *dirs[] = { Dump_Dir, Dump_GYM_Dir, ScrShot_Dir, Patch_Dir, IPS_Dir, Watch_Dir, Lua_Dir };
+	Ini_Get_String("FLTK", "Data path", "", Data_Dir, sizeof(Data_Dir));
+	char *dirs[] = { Dump_Dir, Dump_GYM_Dir, ScrShot_Dir, Video_Dir, Patch_Dir, IPS_Dir, Watch_Dir, Lua_Dir };
 	for (char *p : dirs)
 		Gui_Unix_Path(p, true);
 	paths_changed = false;
@@ -80,6 +115,7 @@ void Options_Save_Config(void (*set)(const char *section, const char *key, const
 	SET_INT("Options", "Message Style", Message_Style);
 	SET_INT("Options", "LED", Show_LED);
 	SET_INT("Options", "Auto Pause", Auto_Pause);
+	SET_INT("Options", "Movie Beside ROM", Movie_Beside_Rom);
 	SET_INT("Options", "Auto Fix Checksum", Auto_Fix_CS);
 	SET_INT("Options", "AutoBackupEnabled", AutoBackupEnabled);
 	SET_INT("Options", "Disable Blue Screen", Disable_Blue_Screen);
@@ -117,11 +153,13 @@ void Options_Save_Config(void (*set)(const char *section, const char *key, const
 		set("General", "Dump path", Dump_Dir);
 		set("General", "Dump GYM path", Dump_GYM_Dir);
 		set("General", "Screen Shot path", ScrShot_Dir);
+		set("General", "Video path", Video_Dir);
 		set("General", "Patch path", Patch_Dir);
 		set("General", "IPS Patch path", IPS_Dir);
 		set("General", "Movie path", Movie_Dir);
 		set("General", "Watch path", Watch_Dir);
 		set("General", "Lua path", Lua_Dir);
+		set("FLTK", "Data path", Data_Dir);
 		set("General", "Genesis Bios", Genesis_Bios);
 		set("General", "USA CD Bios", US_CD_Bios);
 		set("General", "EUROPE CD Bios", EU_CD_Bios);
@@ -200,7 +238,7 @@ static Fl_Slider *color_slider(int x, int y, int value)
 
 void Gui_General_Options(void)
 {
-	const int W = 540, H = 600;	// room for the Russian texts
+	const int W = 540, H = 628;	// room for the Russian texts
 	Dialog_Result r;
 	r.win = new Fl_Double_Window(W, H, tr("General Options"));
 
@@ -234,7 +272,7 @@ void Gui_General_Options(void)
 	intro_color->value(Effect_Color >= 0 && Effect_Color <= 7 ? Effect_Color : 0);
 	Fl_Group::current()->end();
 
-	frame(10, 362, W - 20, 182, tr("Movie"));
+	frame(10, 362, W - 20, 208, tr("Movie"));
 	Fl_Check_Button *fc = check(20, 382, 210, tr("Show frame counter"), FrameCounterEnabled);
 	Fl_Check_Button *fc_frames = check(240, 382, 110, tr("in frames"), FrameCounterFrames);
 	Fl_Check_Button *lc = check(20, 404, 210, tr("Show lag frame counter"), LagCounterEnabled);
@@ -244,6 +282,10 @@ void Gui_General_Options(void)
 	Fl_Check_Button *ro = check(20, 470, 190, tr("Default Read Only"), Def_Read_Only);
 	Fl_Check_Button *close = check(20, 492, 400, tr("Automatic Close Movie (On Reset/Movie End)"), AutoCloseMovie);
 	Fl_Check_Button *bind = check(20, 514, 250, tr("Bind QuickSave to Movie"), UseMovieStates);
+	// a movie beside the ROM (fltk_main.cpp, autoplay_movie)
+	Fl_Choice *beside = new Fl_Choice(300, 540, 220, 22, tr("Movie beside the ROM:"));
+	beside->add(tr("Don't play|Play|Play read-only"));
+	beside->value(Movie_Beside_Rom >= 0 && Movie_Beside_Rom <= 2 ? Movie_Beside_Rom : 2);
 	Fl_Int_Input *delay = new Fl_Int_Input(470, 470, 50, 22, tr("Frame Advance Delay:"));
 	char text[16];
 	snprintf(text, sizeof(text), "%d", Frame_Advance_Delay);
@@ -290,6 +332,7 @@ void Gui_General_Options(void)
 		Def_Read_Only = ro->value() != 0;
 		AutoCloseMovie = close->value() != 0;
 		UseMovieStates = bind->value() != 0;
+		Movie_Beside_Rom = beside->value();
 		int d = atoi(delay->value());
 		Frame_Advance_Delay = d > 0 ? d : 1;
 		for (int i = 0; i < 4; i++)
@@ -315,7 +358,7 @@ public:
 		Fl_Box *b = new Fl_Box(10, 10, 340, 60);
 		b->copy_label(what);
 		b->align(FL_ALIGN_WRAP | FL_ALIGN_CENTER | FL_ALIGN_INSIDE);
-		Fl_Box *n = new Fl_Box(10, 74, 340, 26, tr("Press a key or a joypad button. Escape: cancel"));
+		Fl_Box *n = new Fl_Box(10, 74, 340, 26, tr("Press a key or a gamepad button. Escape: cancel"));
 		n->labelsize(12);
 		end();
 		set_modal();
@@ -525,7 +568,7 @@ static void redefine_keys(int pad, bool six)
 	(new Fl_Button(10, y, 120, 26, tr("Set All...")))->callback(cb_set_all, &all);
 	(new Fl_Button(140, y, 120, 26, tr("Default")))->callback(cb_default_keys, &d);
 	char pads[64];
-	snprintf(pads, sizeof(pads), tr("Joypads connected: %d"), Input_Pad_Count());
+	snprintf(pads, sizeof(pads), tr("Gamepads connected: %d"), Input_Pad_Count());
 	Fl_Box *np = new Fl_Box(10, H - 40, 200, 28);
 	np->copy_label(pads);
 	np->align(FL_ALIGN_LEFT | FL_ALIGN_INSIDE);
@@ -680,7 +723,7 @@ void Gui_Input_Options(void)
 		int y0 = 10 + port * 190;
 		frame(10, y0, 300, 180, port ? tr("Port 2") : tr("Port 1"));
 		d.port[port] = new Fl_Choice(180, y0 + 22, 120, 24, tr("Controller connected:"));
-		d.port[port]->add(tr("pad"));
+		d.port[port]->add("joypad");	// the emulated device: not translated (as 4 way play, teamplayer)
 		if (port == 0)
 			d.port[port]->add(tr("4 way play"));	// before the teamplayer (port 1: pad, 4 way play, teamplayer)
 		d.port[port]->add(tr("teamplayer"));
@@ -704,11 +747,11 @@ void Gui_Input_Options(void)
 	d.port[1]->value((Controller_2_Type & 0x10) ? 1 : 0);
 
 	frame(10, 390, 300, 104, tr("Options"));
-	Fl_Check_Button *bg = check(20, 406, 280, tr("Allow Background Input (joypads)"), BackgroundInput);
+	Fl_Check_Button *bg = check(20, 406, 280, tr("Allow Background Input (gamepads)"), BackgroundInput);
 	Fl_Check_Button *lr = check(20, 428, 280, tr("Allow L+R/U+D"), LeftRightEnabled);
 	Fl_Check_Button *sl = check(20, 450, 280, tr("Frame Advance skips lag frames"), frameadvSkipLag);
 	char pads[64];
-	snprintf(pads, sizeof(pads), tr("Joypads connected: %d"), Input_Pad_Count());
+	snprintf(pads, sizeof(pads), tr("Gamepads connected: %d"), Input_Pad_Count());
 	Fl_Box *np = new Fl_Box(20, 470, 280, 22);
 	np->copy_label(pads);
 	np->align(FL_ALIGN_LEFT | FL_ALIGN_INSIDE);
@@ -799,6 +842,8 @@ static void cb_change_path(Fl_Widget *, void *v)
 	if (!p->dir)
 		fc.filter(tr_filter("BIOS files\t*.{bin,md,gen,smd,rom}\nAll files\t*").c_str());
 	std::string cur = p->in->value();
+	if (cur.empty() && !p->dir && Data_Dir[0])
+		fc.directory((std::string(Data_Dir) + "bios").c_str());	// a new configuration: its bios folder
 	if (!cur.empty())
 	{
 		if (p->dir)
@@ -871,13 +916,13 @@ static bool path_dialog(const char *title, const char *const *labels, char **val
 void Gui_Directories(void)
 {
 	static const char *labels[] = { "SAVE STATE", "SRAM BACKUP", "BRAM BACKUP", "WAV DUMP", "GYM DUMP", "SCREEN SHOT",
-		"PAT PATCH", "IPS PATCH", "MOVIE", "WATCHES", "LUA SCRIPT", "SHADERS" };
+		"VIDEO", "PAT PATCH", "IPS PATCH", "MOVIE", "WATCHES", "LUA SCRIPT", "SHADERS" };
 	// SHADERS: [FLTK] Shaders path, shown as the folder used ("shaders" beside the program when empty)
 	static char shaders[1024];
 	snprintf(shaders, sizeof(shaders), "%s", Shader_Folder().c_str());
-	char *values[] = { State_Dir, SRAM_Dir, BRAM_Dir, Dump_Dir, Dump_GYM_Dir, ScrShot_Dir, Patch_Dir, IPS_Dir, Movie_Dir,
-		Watch_Dir, Lua_Dir, shaders };
-	if (path_dialog(tr("Directories Configuration"), labels, values, 12, true))
+	char *values[] = { State_Dir, SRAM_Dir, BRAM_Dir, Dump_Dir, Dump_GYM_Dir, ScrShot_Dir, Video_Dir, Patch_Dir, IPS_Dir,
+		Movie_Dir, Watch_Dir, Lua_Dir, shaders };
+	if (path_dialog(tr("Directories Configuration"), labels, values, 13, true))
 	{
 		std::string def = Shader_Folder();
 		Shader_Dir[0] = 0;

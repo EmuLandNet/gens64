@@ -155,6 +155,9 @@ extern "C" int Core_File_Is_Archive(const char *Name)
 	return archive.IsCompressed() ? 1 : 0;
 }
 
+// gens64: files beside the ROM in an archive (.srm, .gmv ...): gens-fltk only
+extern "C" int Core_Obtain_Archive_Member(const char *, const char *, char *, const char *) { return 0; }
+
 // the tracer (tracer.cpp, tracer_cd.cpp), as corehooks.cpp called it
 extern "C" void Core_Trace_Access(int what)
 {

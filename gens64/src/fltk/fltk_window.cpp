@@ -210,6 +210,10 @@ static void build_menu(void)
 		item("&File/ROM &History", NULL, NULL, 0, I);
 	item("&File/&Boot Sega CD", "BootCDKey", cb_cmd, GUI_BOOT_SEGACD, NL);
 	item("&File/&Close ROM", "CloseROMKey", cb_cmd, GUI_CLOSE_ROM, game | D);
+	// the Backup RAM of the Sega CD (20.12): in the BIOS's menu (Boot Sega CD) the saves of any game
+	int scd = (Game && SegaCD_Started) ? 0 : I;
+	item("&File/Load &BRAM...", NULL, cb_cmd, GUI_LOAD_BRAM, scd);
+	item("&File/Save BRAM &As...", NULL, cb_cmd, GUI_SAVE_BRAM_AS, scd | D);
 	item("&File/&Netplay...", NULL, cb_cmd, GUI_NETPLAY, 0);	// fltk_netplay.cpp (Mednafen protocol)
 	item("&File/&Game Genie", "GameGenieKey", cb_cmd, GUI_GAME_GENIE, D | NL);
 	item("&File/&Save State", "LoadCurrentKey", cb_save, 0, game);
@@ -343,7 +347,6 @@ static void build_menu(void)
 		item(label, NULL, cb_rate, r, R | (Sound_Rate == r ? FL_MENU_VALUE : 0) | NL);
 	}
 	item("&Sound/&Stereo", NULL, cb_cmd, GUI_SOUND_STEREO, T | (Sound_Stereo ? FL_MENU_VALUE : 0));
-	item("&Sound/S&often Filter", NULL, cb_cmd, GUI_SOUND_SOFTEN, T | (Sound_Soften ? FL_MENU_VALUE : 0) | D);
 	item("&Sound/&Volume Control...", NULL, cb_volume, 0, D);
 	item("&Sound/&Z80", NULL, cb_chip, GUI_SOUND_Z80, T | ((Z80_State & 1) ? FL_MENU_VALUE : 0) | NL);
 	item("&Sound/&YM2612", NULL, cb_chip, GUI_SOUND_YM2612, T | (YM2612_Enable ? FL_MENU_VALUE : 0) | NL);
@@ -774,6 +777,14 @@ bool Gui_Window_Active(void)
 {
 	Fl_Widget *f = Fl::focus();
 	return main_win && main_win->shown() && f && (f == main_win || f->top_window() == main_win);
+}
+
+// any window of gens-fltk is active (tools, Volume Control, Shaders...): the gamepads play then
+bool Gui_App_Active(void)
+{
+	Fl_Widget *f = Fl::focus();
+	Fl_Window *w = f ? (f->as_window() ? f->as_window() : f->top_window()) : NULL;
+	return main_win && main_win->shown() && w && w->shown();
 }
 
 void Gui_Set_Scale(int scale)

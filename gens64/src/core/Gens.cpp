@@ -2019,6 +2019,7 @@ int Init_SegaCD(char *iso_name)
 	char Str_Err[256], *Bios_To_Use;
 
 	Core_Set_Title(GENS_NAME " - Sega CD : initializing, please wait ...");
+	Set_CD_Image_Name(iso_name ? Rom_Name : NULL);	// gens64: Load_Rom_SegaCD named it after the image (logical name)
 
 	if (Reset_CD((char *) CD_Data, iso_name))
 	{
@@ -2070,9 +2071,9 @@ int Init_SegaCD(char *iso_name)
 	Update_CD_Rom_Name((char *) &CD_Data[32]);
 
 	if ((CPU_Mode == 1) || (Game_Mode == 0))
-		sprintf(Str_Err, GENS_NAME " - MegaCD : %s", Rom_Name);
+		sprintf(Str_Err, GENS_NAME " - MegaCD : %s", CD_Title);
 	else
-		sprintf(Str_Err, GENS_NAME " - SegaCD : %s", Rom_Name);
+		sprintf(Str_Err, GENS_NAME " - SegaCD : %s", CD_Title);
 
 	// Modif N. - remove double-spaces from title bar
 	for(int i = 0 ; i < (int)strlen(Str_Err)-1 ; i++)
@@ -2199,8 +2200,8 @@ int Reload_SegaCD(char *iso_name)
 	Reset_CD((char *) CD_Data, iso_name);
 	Update_CD_Rom_Name((char *) &CD_Data[32]);
 
-	if ((CPU_Mode == 1) || (Game_Mode == 0)) sprintf(Str_Err, GENS_NAME " - MegaCD : %s", Rom_Name);
-	else sprintf(Str_Err, GENS_NAME " - SegaCD : %s", Rom_Name);
+	if ((CPU_Mode == 1) || (Game_Mode == 0)) sprintf(Str_Err, GENS_NAME " - MegaCD : %s", CD_Title);
+	else sprintf(Str_Err, GENS_NAME " - SegaCD : %s", CD_Title);
 
 	Core_Set_Title(Str_Err);
 

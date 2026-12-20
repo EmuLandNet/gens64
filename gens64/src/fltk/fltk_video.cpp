@@ -114,7 +114,13 @@ static void draw_fps(int X, int Y, int W, int H, double k)
 	static unsigned int last_ms, last_frames;
 	static char text[32] = "";
 	unsigned int now = Core_Time_Ms();
-	if (now - last_ms >= 500)
+	if (Paused || Debugger_Stopped)
+	{
+		// paused (20.12): the last rate stays shown; counting starts again with the emulation
+		last_ms = now;
+		last_frames = FrameCount;
+	}
+	else if (now - last_ms >= 500)
 	{
 		if (last_ms)
 			snprintf(text, sizeof(text), "%.1f", (FrameCount - last_frames) * 1000.0 / (now - last_ms));

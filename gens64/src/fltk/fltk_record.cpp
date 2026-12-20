@@ -81,6 +81,8 @@ static int Rec_Format = FMT_ZMBV;
 static int Rec_Sound = 1;		// Add sound to AVI
 static int Rec_Wait_Movie = 0;		// Sync AVI with movie: frames only while a movie plays (or has ended)
 static int Rec_Split_Res = 0;		// a new file when the resolution changes (the video at its size)
+static int Rec_Ask = 0;			// ask where to save (otherwise <ROM>_NNN.<ext> in the video folder)
+extern char Video_Dir[1024];		// fltk_options.cpp
 static int Rec_Scale = 2;		// MP4: the picture times 1-4 (nearest neighbour)
 static char Rec_FFmpeg[1024];		// the ffmpeg program; empty: searched in PATH
 
@@ -94,6 +96,7 @@ void Record_Load_Config(void)
 	Rec_Sound = Ini_Get_Int("Record", "Sound", 1) != 0;
 	Rec_Wait_Movie = Ini_Get_Int("Record", "Sync With Movie", 0) != 0;
 	Rec_Split_Res = Ini_Get_Int("Record", "Split On Resolution", 0) != 0;
+	Rec_Ask = Ini_Get_Int("Record", "Ask Where", 0) != 0;
 	Rec_Scale = Ini_Get_Int("Record", "MP4 Scale", 2);
 	if (Rec_Scale < 1 || Rec_Scale > 4)
 		Rec_Scale = 2;
@@ -107,6 +110,7 @@ void Record_Save_Config(void (*set)(const char *section, const char *key, const 
 	sprintf(v, "%d", Rec_Sound); set("Record", "Sound", v);
 	sprintf(v, "%d", Rec_Wait_Movie); set("Record", "Sync With Movie", v);
 	sprintf(v, "%d", Rec_Split_Res); set("Record", "Split On Resolution", v);
+	sprintf(v, "%d", Rec_Ask); set("Record", "Ask Where", v);
 	sprintf(v, "%d", Rec_Scale); set("Record", "MP4 Scale", v);
 	set("Record", "FFmpeg", Rec_FFmpeg);
 }
@@ -1208,8 +1212,32 @@ static void record_start(void)
 		fl_alert(tr("ffmpeg was not found.\nInstall it, or set the path to its program in Tools > Video > Recording Settings."));
 		return;
 	}
-	char name[1024];
-	snprintf(name, sizeof(name), "%s.%s", Rom_Name, fmt_ext[Rec_Format]);
+	// the name: <ROM>_NNN.<ext of the format> in the video folder, the first number free (PNG: no frames
+	// and no .wav of that number)
+	char name[1024], path[2048];
+	for (int n = 0; n < 100000; n++)
+	{
+		snprintf(name, sizeof(name), "%s_%03d.%s", Rom_Name, n, fmt_ext[Rec_Format]);
+		snprintf(path, sizeof(path), "%s%s", Video_Dir, name);
+		if (Rec_Format == FMT_PNG)
+		{
+			char f1[2100], f2[2100];
+			snprintf(f1, sizeof(f1), "%s%s_%03d_000000.png", Video_Dir, Rom_Name, n);
+			snprintf(f2, sizeof(f2), "%s%s_%03d.wav", Video_Dir, Rom_Name, n);
+			if (!file_exists(f1) && !file_exists(f2))
+				break;
+		}
+		else if (!file_exists(path))
+			break;
+	}
+	if (!Rec_Ask)
+	{
+		fl_make_path(Video_Dir[0] ? Video_Dir : ".");
+		strncpy(rec_name, path, sizeof(rec_name) - 1);
+		rec_name[sizeof(rec_name) - 1] = 0;
+	}
+	else
+	{
 	Fl_Native_File_Chooser fc;
 	fc.title(tr("Start Recording"));
 	fc.type(Fl_Native_File_Chooser::BROWSE_SAVE_FILE);
@@ -1217,13 +1245,14 @@ static void record_start(void)
 	snprintf(filter, sizeof(filter), "%s\t*.%s\nAll Files\t*", tr(fmt_names[Rec_Format]), fmt_ext[Rec_Format]);
 	fc.filter(tr_filter(filter).c_str());
 	fc.options(Fl_Native_File_Chooser::SAVEAS_CONFIRM | Fl_Native_File_Chooser::USE_FILTER_EXT);
-	if (Movie_Dir[0])
-		fc.directory(Movie_Dir);
+	if (Video_Dir[0])
+		fc.directory(Video_Dir);
 	fc.preset_file(name);
 	if (fc.show() != 0)
 		return;
 	strncpy(rec_name, fc.filename(), sizeof(rec_name) - 1);
 	rec_name[sizeof(rec_name) - 1] = 0;
+	}
 
 	rec_fmt = Rec_Format;
 	rec_sound = Rec_Sound != 0;
@@ -1441,6 +1470,9 @@ void Record_Settings(void)
 	scale->add("1x|2x|3x|4x");
 	scale->value(Rec_Scale - 1);
 	scale->tooltip(tr("MP4 only: the picture enlarged without smoothing, so that H.264 keeps the pixels sharp"));
+	Fl_Check_Button *ask = new Fl_Check_Button(240, 126, 265, 22, tr("Ask where to save"));
+	ask->value(Rec_Ask);
+	ask->tooltip(tr("Off: <ROM>_000, _001... in the video folder (Options > Directories)"));
 
 	Fl_Box *note = new Fl_Box(15, 162, 490, 58,
 		tr("MP4 and MKV are made by ffmpeg, which must be installed in the system. "
@@ -1476,6 +1508,7 @@ void Record_Settings(void)
 		Rec_Sound = sound->value();
 		Rec_Wait_Movie = wait->value();
 		Rec_Split_Res = split->value();
+		Rec_Ask = ask->value();
 		Rec_Scale = scale->value() + 1;
 		strncpy(Rec_FFmpeg, set_path->value(), sizeof(Rec_FFmpeg) - 1);
 		Rec_FFmpeg[sizeof(Rec_FFmpeg) - 1] = 0;

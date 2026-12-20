@@ -118,6 +118,7 @@ void Update_Rom_Dir(char *Path)
 // when what follows looks like an extension (no space, at most 5 characters). Rom_Name_Old keeps the
 // old cut when it differs, for the files saved by the old versions (Rom_File_Name)
 char Rom_Name_Old[512];
+char Rom_Logical_Name[1024];	// gens64: the ROM / image as opened ("dir/games.zip|Sonic.bin"): the files beside it
 
 void Update_Rom_Name(char *Name)
 {
@@ -171,6 +172,24 @@ void Rom_File_Name(char *out, size_t size, const char *dir, const char *ext)
 }
 
 
+// gens64 (20.12): the name of the files of a Sega CD game is that of its image (as cartridges and
+// Genesis Plus GX), not the title in the header of the disc any more (Gens named the disc in a real
+// drive, which had no file name): Set_CD_Image_Name at Init_SegaCD; the header title stays in
+// CD_Title (the window title) and in Rom_Name_Old (the files of the old versions are found:
+// Rom_File_Name). Without a disc (Boot Sega CD): "Sega CD BIOS". A disc changed through the tray keeps
+// the name of the first one: the Backup RAM of a game on several discs stays the same.
+char CD_Title[64];
+static char cd_image_name[512];
+static int cd_no_disc;
+
+void Set_CD_Image_Name(const char *name)
+{
+	cd_no_disc = !(name && *name);
+	if (cd_no_disc)
+		Rom_Logical_Name[0] = 0;	// no disc: nothing beside it
+	snprintf(cd_image_name, sizeof(cd_image_name), "%s", cd_no_disc ? "Sega CD BIOS" : name);
+}
+
 void Update_CD_Rom_Name(char *Name)
 {
 	int i, j;
@@ -201,6 +220,15 @@ void Update_CD_Rom_Name(char *Name)
 	}
 
 	Rom_Name[j + 1] = 0;
+
+	snprintf(CD_Title, sizeof(CD_Title), "%s", cd_no_disc ? "Sega CD BIOS" : Rom_Name);
+	if (cd_image_name[0])
+	{
+		snprintf(Rom_Name_Old, sizeof(Rom_Name_Old), "%s", CD_Title);
+		snprintf(Rom_Name, sizeof(Rom_Name), "%s", cd_image_name);
+		if (!strcmp(Rom_Name_Old, Rom_Name))
+			Rom_Name_Old[0] = 0;
+	}
 }
 
 
@@ -447,6 +475,7 @@ int Open_Rom(const char *NameTemp, int type_index)
 
 	Update_Recent_Rom(LogicalName);
 	Update_Rom_Dir(LogicalName);
+	snprintf(Rom_Logical_Name, sizeof(Rom_Logical_Name), "%s", LogicalName);	// gens64: files beside the ROM
 	Update_Rom_Name(LogicalName);
 
 	if ((sys >> 1) < 3)		// Have to load a rom

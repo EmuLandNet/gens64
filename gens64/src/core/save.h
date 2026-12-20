@@ -69,6 +69,8 @@ int Save_SRAM(void);
 int Save_SRAMToBuf(char *buf);
 int Load_BRAM(void);
 int Save_BRAM(void);
+int Load_BRAM_File(const char *Name);	// gens64: File > Load BRAM...
+int Save_BRAM_File(const char *Name);	// gens64: File > Save BRAM As...
 void Format_Backup_Ram(void);
 
 #ifdef __cplusplus

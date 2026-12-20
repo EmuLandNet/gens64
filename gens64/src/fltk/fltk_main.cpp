@@ -31,6 +31,7 @@
 #include <FL/fl_utf8.h>
 
 #include "fltk_gui.h"
+#include "host_temp.h"
 #include "ym_audio.h"
 #include "gens.h"
 #include "Rom.h"
@@ -188,6 +189,62 @@ static void boot_segacd(void)
 	Debugger_New_Game();
 }
 
+// a movie beside the ROM / image (20.12): "<ROM>.gmv" in its folder, or in the same archive, plays at
+// once (Options > General: Movie beside the ROM: off / play / read-only, by default read-only); a movie
+// recorded from a savestate takes "<ROM>.gst" beside it. Not in netplay, -batch or with -play.
+int Movie_Beside_Rom = 2;	// [Options] Movie Beside ROM: 0 off, 1 play, 2 read-only
+bool Gui_No_Autoplay = false;
+
+static bool file_there(const std::string &n)
+{
+	FILE *f = fl_fopen(n.c_str(), "rb");
+	if (f)
+		fclose(f);
+	return f != NULL;
+}
+
+static void autoplay_movie(void)
+{
+	if (!Movie_Beside_Rom || Gui_No_Autoplay || Gui_Batch || Netplay_Active() || !Game || !Rom_Logical_Name[0])
+		return;
+	std::string logical = Rom_Logical_Name, dir = logical.substr(0, logical.find('|'));
+	size_t slash = dir.find_last_of("/\\");
+	dir = slash == std::string::npos ? "" : dir.substr(0, slash + 1);
+	std::string movie = dir + Rom_Name + ".gmv";
+	bool from_archive = false;
+	if (!file_there(movie))
+	{
+		// in the archive of the ROM: the .gmv and its .gst with their names in a folder of their own
+		char physical[1024];
+		if (logical.find('|') == std::string::npos ||
+			!Core_Obtain_Archive_Member(Rom_Logical_Name, (std::string(Rom_Name) + ".gmv").c_str(), physical, "movie-beside"))
+			return;
+		std::string folder = Host_Temp_Dir("movie");
+		movie = folder + Rom_Name + ".gmv";
+		remove(movie.c_str());
+		rename(physical, movie.c_str());
+		if (Core_Obtain_Archive_Member(Rom_Logical_Name, (std::string(Rom_Name) + ".gst").c_str(), physical, "movie-beside"))
+		{
+			std::string state = folder + Rom_Name + ".gst";
+			remove(state.c_str());
+			rename(physical, state.c_str());
+		}
+		Core_Release_Temp_Files("movie-beside", NULL);	// moved: only the records go
+		from_archive = true;
+	}
+	const char *error = Core_Play_Movie(movie.c_str());
+	if (error)
+	{
+		Gui_Info(error, 4000, false);
+		return;
+	}
+	BeginMoviePlayback();
+	if (Movie_Beside_Rom == 1 && !from_archive && MainMovie.ReadOnly != 2)
+		MainMovie.ReadOnly = 0;	// "play": read + write (an archive's movie: read-only anyway)
+	Gui_Info(tr_fmt("Movie beside the ROM: %s", (std::string(Rom_Name) + ".gmv").c_str()).c_str(), 3000, false);
+	Gui_Update_Menu();
+}
+
 int Gui_Open_Rom(const char *name)
 {
 	char chosen[1024];
@@ -238,6 +295,8 @@ int Gui_Open_Rom(const char *name)
 		Netplay_Rom_Opened();
 	}
 		Debugger_New_Game();
+	if (loaded > 0)
+		autoplay_movie();
 	return loaded;
 }
 
@@ -392,6 +451,42 @@ void Gui_Load_State(int slot)
 	Gui_Redraw_Screen();
 }
 
+// File > Load BRAM... / Save BRAM As... (20.12): the Backup RAM of the Sega CD (the 8 KB of the system
+// and the cart, if on) from / to a .brm; after a load the game's own file is still the one written
+static void bram_file(bool save)
+{
+	if (!Game || !SegaCD_Started)
+		return;
+	if (!save && (Netplay_Active() || MainMovie.Status == MOVIE_RECORDING || MainMovie.Status == MOVIE_PLAYING))
+	{
+		Gui_Info(tr("Not with a movie or in netplay"), 2500, false);
+		return;
+	}
+	Fl_Native_File_Chooser fc;
+	fc.title(save ? tr("Save BRAM As") : tr("Load BRAM"));
+	fc.type(save ? Fl_Native_File_Chooser::BROWSE_SAVE_FILE : Fl_Native_File_Chooser::BROWSE_FILE);
+	fc.filter(tr_filter("Backup RAM\t*.brm\nAll Files\t*").c_str());
+	if (save)
+		fc.options(Fl_Native_File_Chooser::SAVEAS_CONFIRM | Fl_Native_File_Chooser::USE_FILTER_EXT);
+	if (BRAM_Dir[0])
+		fc.directory(BRAM_Dir);
+	if (save)
+	{
+		std::string preset = std::string(Rom_Name) + ".brm";
+		fc.preset_file(preset.c_str());
+	}
+	Sound_Out_Clear();
+	if (fc.show() != 0)
+		return;
+	if (save)
+		Save_BRAM_File(fc.filename());
+	else
+	{
+		Format_Backup_Ram();
+		Load_BRAM_File(fc.filename());
+	}
+}
+
 static void state_as(bool save)
 {
 	if (!Game)
@@ -419,7 +514,7 @@ static void state_as(bool save)
 	}
 }
 
-// ---- sound (G_main.cpp: Change_Sample_Rate, Change_Sound_Stereo, Change_Sound_Soften) ----
+// ---- sound (G_main.cpp: Change_Sample_Rate, Change_Sound_Stereo) ----
 
 void Gui_Set_Sound_Rate(int rate)
 {
@@ -456,13 +551,6 @@ static void sound_stereo(void)
 	Core_Info_L(Sound_Stereo ? "Stereo sound" : "Mono sound", Sound_Stereo ? "Stereo sound" : "Mono sound");
 	if (Sound_Enable && Sound_Out_Active())
 		Sound_Out_Open();	// the output with the new number of channels (the chips do not change)
-	Gui_Update_Menu();
-}
-
-static void sound_soften(void)
-{
-	Sound_Soften = !Sound_Soften;
-	Core_Info(Sound_Soften ? "Sound Softening Filter Enabled" : "Sound Softening Filter Disabled");
 	Gui_Update_Menu();
 }
 
@@ -551,6 +639,8 @@ void Gui_Command(int command)
 	case GUI_OPEN_ROM: Gui_Open_Rom(NULL); break;
 	case GUI_CLOSE_ROM: Gui_Close_Rom(); break;
 	case GUI_BOOT_SEGACD: boot_segacd(); break;
+	case GUI_LOAD_BRAM: bram_file(false); break;
+	case GUI_SAVE_BRAM_AS: bram_file(true); break;
 	case GUI_OPEN_RECENT_ROM: Gui_Open_Recent_Rom(0); break;
 	case GUI_CLEAR_ROM_HISTORY:
 		for (int i = 0; i < MAX_RECENT_ROMS; i++)
@@ -581,7 +671,6 @@ void Gui_Command(int command)
 	case GUI_PREVIOUS_SLOT: Gui_Set_State_Slot((Current_State + 9) % 10, true); break;
 	case GUI_SOUND_ENABLE: Core_Change_Sound(); Gui_Update_Menu(); break;
 	case GUI_SOUND_STEREO: sound_stereo(); break;
-	case GUI_SOUND_SOFTEN: sound_soften(); break;
 	}
 }
 
@@ -634,6 +723,111 @@ bool Gui_Load_Config(const char *name)
 	return true;
 }
 
+// ---------------------------------------------------------------------------------------------------
+// where gens.cfg is (20.12). Linux: ~/.config/gens64/gens.cfg, then beside the program, then in the
+// current folder (as before); none: beside the program if it can be written there (a question: there or
+// ~/.config/gens64), otherwise ~/.config/gens64 — the data then in ~/.local/share/gens64 (XDG). Windows:
+// beside the program (then the current folder). A new gens.cfg gets the folders of the data. -batch (the
+// tests): the current folder, as before. The program works in the folder of gens.cfg (relative paths).
+
+std::string Gui_Program_Dir(void)
+{
+	char path[2048] = "";
+#ifdef _WIN32
+	GetModuleFileNameA(NULL, path, sizeof(path) - 1);
+	for (char *p = path; *p; p++)
+		if (*p == '\\')
+			*p = '/';
+#else
+	ssize_t n = readlink("/proc/self/exe", path, sizeof(path) - 1);
+	path[n > 0 ? n : 0] = 0;
+#endif
+	std::string s = path;
+	size_t p = s.find_last_of('/');
+	return p == std::string::npos ? std::string("./") : s.substr(0, p + 1);
+}
+
+static std::string new_data_dir;	// a new gens.cfg: the data folder ("data/" beside, or ~/.local/share/gens64/)
+
+static bool cfg_there(const std::string &dir)
+{
+	return fl_access((dir + "gens.cfg").c_str(), 0) == 0;
+}
+
+static bool dir_writable(const std::string &dir)
+{
+	std::string probe = dir + ".gens64-write-test";
+	FILE *f = fl_fopen(probe.c_str(), "wb");
+	if (!f)
+		return false;
+	fclose(f);
+	remove(probe.c_str());
+	return true;
+}
+
+static void use_config_dir(const std::string &dir)
+{
+	snprintf(Gens_Path, sizeof(Gens_Path), "%s", dir.c_str());
+	snprintf(cfg_name, sizeof(cfg_name), "%sgens.cfg", Gens_Path);
+	Core_Chdir(Gens_Path);	// the relative paths of gens.cfg ("data/states/") from there
+}
+
+static bool choose_config(void)
+{
+	char cwd_buf[1000];
+	if (!getcwd(cwd_buf, sizeof(cwd_buf)))
+		strcpy(cwd_buf, ".");
+	std::string cwd = std::string(cwd_buf) + PATH_SEP;
+	if (Gui_Batch)
+	{
+		use_config_dir(cwd);
+		return false;
+	}
+	std::string exe = Gui_Program_Dir();
+#ifndef _WIN32
+	const char *xc = getenv("XDG_CONFIG_HOME"), *xd = getenv("XDG_DATA_HOME"), *home = getenv("HOME");
+	std::string home_s = home && *home ? home : ".";
+	std::string user_cfg = (xc && *xc ? std::string(xc) : home_s + "/.config") + "/gens64/";
+	std::string user_data = (xd && *xd ? std::string(xd) : home_s + "/.local/share") + "/gens64/";
+	if (cfg_there(user_cfg))
+	{
+		use_config_dir(user_cfg);
+		return false;
+	}
+#endif
+	if (cfg_there(exe))
+	{
+		use_config_dir(exe);
+		return false;
+	}
+	if (cfg_there(cwd))
+	{
+		use_config_dir(cwd);
+		return false;
+	}
+#ifndef _WIN32
+	bool beside = false;
+	if (dir_writable(exe))
+	{
+		std::string q = tr_fmt("Where to create the configuration of the emulator?\n\n"
+			"Beside the program: %s (a portable folder)\n"
+			"In the home folder: %s (settings), %s (saves, movies, videos...)",
+			exe.c_str(), user_cfg.c_str(), user_data.c_str());
+		beside = fl_choice("%s", tr("In ~/.config/gens64"), tr("Beside the program"), NULL, q.c_str()) == 1;
+	}
+	if (!beside)
+	{
+		fl_make_path(user_cfg.c_str());
+		use_config_dir(user_cfg);
+		new_data_dir = user_data;
+		return true;
+	}
+#endif
+	use_config_dir(exe);
+	new_data_dir = "data/";
+	return true;
+}
+
 static void init_core(void)
 {
 	// G_main.cpp: WinMain and Init, as gens-movietest (src/movietest/movietest_main.cpp)
@@ -664,9 +858,7 @@ static void init_core(void)
 	Bits32 = 1;	// the picture: MD_Screen32 (0x00RRGGBB)
 
 	Identify_CPU();
-	if (!getcwd(Gens_Path, 1000))
-		strcpy(Gens_Path, ".");
-	strcat(Gens_Path, PATH_SEP);
+	bool new_config = choose_config();	// Gens_Path (the folder of gens.cfg), cfg_name
 
 	MSH2_Init();
 	SSH2_Init();
@@ -677,8 +869,13 @@ static void init_core(void)
 	PSG_Init(CLOCK_NTSC / 15, Sound_Rate);
 	PWM_Init();
 
-	sprintf(cfg_name, "%sgens.cfg", Gens_Path);
 	Gui_Load_Config(cfg_name);
+	if (new_config)
+	{
+		// a new gens.cfg: the folders of the data and their paths (20.12), saved at once
+		Options_Default_Dirs(new_data_dir.c_str());
+		Save_Config_Gui(cfg_name);
+	}
 
 	Init_CD_Driver();
 	Init_Tab();
@@ -784,11 +981,11 @@ bool Gui_Main_Loop_Step(bool allow_sleep, bool allow_emulate)
 	Input_Update();
 	Hotkeys_Poll();
 	Input_Check_Autos();	// Check_Misc_Key
-	// Pause in background (Auto_Pause): paused while another window has the focus (not a dialog of
-	// gens-fltk: those are modal and keep the emulation waiting anyway)
+	// Pause in background (Auto_Pause): paused while another program has the focus (not a window of
+	// gens-fltk: tools, Volume Control, Shaders... play on; dialogs are modal and wait anyway)
 	{
 		static bool auto_paused = false;
-		bool away = Auto_Pause && !Gui_Window_Active() && !Fl::modal();
+		bool away = Auto_Pause && !Gui_App_Active() && !Fl::modal();
 		if (away && !Paused)
 		{
 			Paused = 1;
@@ -977,8 +1174,21 @@ int main(int argc, char **argv)
 	const char *lua = arg_value(argc, argv, "-lua");
 	if (!rom && argc == 2 && argv[1][0] != '-')
 		rom = argv[1];
+	// the program works in the folder of gens.cfg (choose_config): the names of the command line from
+	// the current folder, made absolute first
+	static std::string abs_names[7];
+	const char **named[] = { &rom, &movie, &hashlog, &movie_state, &stop, &state, &lua };
+	for (int i = 0; i < 7; i++)
+		if (*named[i] && named[i] != &stop)
+		{
+			char out[2048];
+			fl_filename_absolute(out, sizeof(out), *named[i]);
+			abs_names[i] = out;
+			*named[i] = abs_names[i].c_str();
+		}
 	Gui_Batch = arg_flag(argc, argv, "-batch");
 
+	Host_Temp_Cleanup();	// the temporary folders of programs that crashed or were killed
 	Input_Init();
 	Gui_Init_Archives();
 	init_core();
@@ -1000,8 +1210,10 @@ int main(int argc, char **argv)
 		Gens64_SetStopFrame(atol(stop));
 	if (Gui_Batch)
 		Gens64_SetBatch(1);
+	Gui_No_Autoplay = movie != NULL;	// -play: that movie, not the one beside the ROM
 	if (rom)
 		Gui_Open_Rom(rom);
+	Gui_No_Autoplay = false;
 	if (movie)
 	{
 		const char *error = Gui_Play_Movie(movie, true);

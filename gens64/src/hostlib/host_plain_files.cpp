@@ -18,3 +18,4 @@ extern "C" int Core_Obtain_File(const char *Name, char *LogicalName, char *Physi
 
 extern "C" void Core_Release_Temp_Files(const char *category, const char *exceptName) {}
 extern "C" int Core_File_Is_Archive(const char *Name) { return 0; }
+extern "C" int Core_Obtain_Archive_Member(const char *, const char *, char *, const char *) { return 0; }

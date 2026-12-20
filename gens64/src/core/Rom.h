@@ -43,6 +43,7 @@ extern char Rom_Dir[1024];
 #include <stddef.h>
 extern char Rom_Name[512];
 extern char Rom_Name_Old[512];
+extern char Rom_Logical_Name[1024];	// gens64: the ROM / image as opened (files beside it)
 void Rom_File_Name(char *out, size_t size, const char *dir, const char *ext);
 extern char US_CD_Bios[1024];
 extern char EU_CD_Bios[1024];
@@ -55,6 +56,8 @@ extern char Genesis_Bios[1024];
 void Get_Name_From_Path(char *Full_Path, char *Name);
 void Get_Dir_From_Path(char *Full_Path, char *Dir);
 void Update_CD_Rom_Name(char *Name);
+void Set_CD_Image_Name(const char *name);	// gens64: the Sega CD files named by the image (NULL: no disc)
+extern char CD_Title[64];	// gens64: the title in the header of the disc
 int Detect_Format(char *Name);
 int Get_Rom(void *hWnd);
 int Pre_Load_Rom(void *hWnd, const char *Name);

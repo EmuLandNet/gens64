@@ -10,7 +10,6 @@
 #include "sound_core.h"
 
 int Sound_Stereo = 1;		// [Sound] Stereo
-int Sound_Soften = 0;		// [Sound] SoundSoftenFilter
 unsigned short MastVol = 128;	// [Sound] Master Volume (256 = 1.0)
 
 static SDL_AudioStream *stream;
@@ -21,13 +20,9 @@ static int out_bytes = 0;	// the last frame put out (Sound_Out_Repeat)
 
 static inline int clamp16(int v) { return v < -0x8000 ? -0x8000 : v > 0x7FFF ? 0x7FFF : v; }
 
-// Nitsuja's sound softening filter (G_dsound.cpp)
-static int lowpass(const int *buf, int i, int len)
-{
-	return (3 * buf[i]
-		+ 2 * buf[i + 1 < len ? i + 1 : len - 1] + 2 * buf[i - 1 > 0 ? i - 1 : 0]
-		+ 1 * buf[i + 2 < len ? i + 2 : len - 1] + 1 * buf[i - 2 > 0 ? i - 2 : 0]) / 9;
-}
+// gens64: no softening filter of Nitsuja (G_dsound.cpp; the menu item is gone, 20.12): it hid the
+// aliasing of the old sound at the cost of the treble (-4.5 dB at 6 kHz, -15 dB at 10 kHz); the sound
+// cores now are band-limited
 
 bool Sound_Out_Open(void)
 {
@@ -84,8 +79,8 @@ double Sound_Out_Queued_Frames(void)
 	return bytes / (double) (Seg_Length * stream_channels * 2);
 }
 
-// the samples of the frame in Seg_L/Seg_R as 16-bit PCM (Write_Sound_Buffer): master volume, the
-// softening filter, stereo or mono (L + R) / 2; Seg_L/Seg_R are not changed. The number of samples.
+// the samples of the frame in Seg_L/Seg_R as 16-bit PCM (Write_Sound_Buffer): master volume,
+// stereo or mono (L + R) / 2; Seg_L/Seg_R are not changed. The number of samples.
 int Sound_Frame_Pcm(short *out, int channels)
 {
 	int n = Seg_Length;
@@ -102,8 +97,8 @@ int Sound_Frame_Pcm(short *out, int channels)
 	{
 		for (int i = 0; i < n; i++)
 		{
-			*d++ = (short) clamp16(Sound_Soften ? lowpass(L, i, n) : L[i]);
-			*d++ = (short) clamp16(Sound_Soften ? lowpass(R, i, n) : R[i]);
+			*d++ = (short) clamp16(L[i]);
+			*d++ = (short) clamp16(R[i]);
 		}
 	}
 	else
@@ -111,7 +106,7 @@ int Sound_Frame_Pcm(short *out, int channels)
 		// Write_Sound_Mono: (L + R) / 2, clamped before the halving
 		for (int i = 0; i < n; i++)
 		{
-			int o = Sound_Soften ? lowpass(L, i, n) + lowpass(R, i, n) : L[i] + R[i];
+			int o = L[i] + R[i];
 			*d++ = (short) (o < -0x10000 ? -0x8000 : o > 0xFFFF ? 0x7FFF : o >> 1);
 		}
 	}

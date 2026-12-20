@@ -13,9 +13,10 @@ enum Gui_Commands
 {
 	GUI_OPEN_ROM = 1, GUI_CLOSE_ROM, GUI_OPEN_RECENT_ROM, GUI_CLEAR_ROM_HISTORY, GUI_QUIT,
 	GUI_BOOT_SEGACD,	// Sega CD without a disc (the BIOS screen)
+	GUI_LOAD_BRAM, GUI_SAVE_BRAM_AS,	// the Backup RAM of the Sega CD from / to a .brm
 	GUI_HARD_RESET, GUI_PAUSE, GUI_TOGGLE_FAST_FORWARD,
 	GUI_SAVE_STATE_AS, GUI_LOAD_STATE_AS, GUI_NEXT_SLOT, GUI_PREVIOUS_SLOT,
-	GUI_SOUND_ENABLE, GUI_SOUND_STEREO, GUI_SOUND_SOFTEN,
+	GUI_SOUND_ENABLE, GUI_SOUND_STEREO,
 	// the movies (fltk_movie.cpp: Gui_Movie_Command)
 	GUI_MOVIE_FIRST = 100,
 	GUI_PLAY_MOVIE = GUI_MOVIE_FIRST, GUI_RECORD_MOVIE, GUI_RESUME_RECORD, GUI_STOP_MOVIE,
@@ -162,7 +163,8 @@ void Ram_Tools_Save_Config(void (*set)(const char *section, const char *key, con
 
 // ---- fltk_shaders.cpp: the slang shaders (librashader) ----
 extern char Shader_Dir[1024];		// [FLTK] Shaders path; empty: "shaders" beside the program
-std::string Shader_Folder(void);
+std::string Shader_Folder(void);	// the user's presets (the built-in ones when not set)
+std::string Shader_Builtin_Folder(void);	// the presets of the program (beside it, or <prefix>/share/gens64/shaders)
 bool Shaders_Available(void);		// librashader loaded
 bool Shaders_Active(void);		// presets on and no error
 void Shaders_Changed(void);
@@ -196,6 +198,10 @@ void Gui_Create_Window(int scale);
 void Gui_Show_Window(int argc, char **argv);
 bool Gui_Window_Shown(void);
 bool Gui_Window_Active(void);	// the main window has the keyboard
+extern int Movie_Beside_Rom;	// [Options] Movie Beside ROM: 0 off, 1 play, 2 read-only
+bool Gui_App_Active(void);
+void Options_Default_Dirs(const char *data);	// a new gens.cfg: the folders of the data (fltk_options.cpp)
+std::string Gui_Program_Dir(void);	// the folder of the program, with the separator	// any window of gens-fltk is active (the gamepads)
 void Gui_Set_Scale(int scale);	// the window: 320x240 times scale, plus the menu
 void Gui_Set_Title(const char *title);
 void Gui_Menu_Pause(bool on);	// full screen: the emulation paused while the menu is shown
@@ -328,7 +334,7 @@ int Hotkeys_Vk_To_Fl(int vk);		// a virtual key of Windows -> FLTK (0: none)
 void Hotkeys_Save(void (*set)(const char *section, const char *key, const char *value));
 
 // ---- fltk_sound.cpp ----
-extern int Sound_Stereo, Sound_Soften;
+extern int Sound_Stereo;
 extern unsigned short MastVol;
 bool Sound_Out_Open(void);		// at Sound_Rate; false: no output (Sound_Out_Error)
 void Sound_Out_Close(void);

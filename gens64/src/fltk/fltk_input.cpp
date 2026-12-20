@@ -225,7 +225,9 @@ bool Input_Key_Pressed(int key)
 		int fl = Input_Dik_To_Fl(key);
 		return fl && Fl::event_key(fl);
 	}
-	if (!BackgroundInput && !Gui_Window_Active())
+	// the gamepads: with any window of gens-fltk active (20.12; the keyboard: the main window only), or
+	// always with Allow Background Input
+	if (!BackgroundInput && !Gui_App_Active())
 		return false;
 	return pad_pressed(key);
 }

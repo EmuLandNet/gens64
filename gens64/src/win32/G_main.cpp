@@ -1523,9 +1523,9 @@ int Change_Country(HWND hWnd, int Num)
 	else if (SegaCD_Started)
 	{
 		if ((CPU_Mode == 1) || (Game_Mode == 0))
-			sprintf(Str_Tmp, GENS_NAME " - MegaCD : %s", Rom_Name);
+			sprintf(Str_Tmp, GENS_NAME " - MegaCD : %s", CD_Title);
 		else
-			sprintf(Str_Tmp, GENS_NAME " - SegaCD : %s", Rom_Name);
+			sprintf(Str_Tmp, GENS_NAME " - SegaCD : %s", CD_Title);
 	}
 
 	if(Game)
