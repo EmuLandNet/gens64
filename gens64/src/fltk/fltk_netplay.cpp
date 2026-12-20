@@ -282,7 +282,8 @@ static Fl_Hold_Browser *list;
 static Fl_Box *status_box;
 
 static void update_window(void);
-static void log_line(const char *text);
+enum { LOG_CHAT, LOG_SYSTEM, LOG_ERROR };
+static void log_line(const char *text, int kind = -1);	// kind: LOG_CHAT, LOG_SYSTEM, LOG_ERROR; -1 by the text
 static void net_timer(void *);
 static void send_info(void);
 
@@ -645,7 +646,7 @@ static void service(const char *nick, const char *line)
 						last_e = e;
 						char t[256];
 						snprintf(t, sizeof(t), tr("* %s went out of sync at frame %u: the host sends its state"), nick, f);
-						log_line(t);
+						log_line(t, LOG_ERROR);
 						send_service(std::string("SAY ") + (t + 2));
 						mnp_send_state(net);
 					}
@@ -794,7 +795,7 @@ static int cb_md5(void *, uint8_t md5[16])
 
 static void cb_ping(void *, unsigned ms)
 {
-	char t[64];
+	char t[256];	// 20.12: the Russian text did not fit in 64 bytes ("10 м")
 	snprintf(t, sizeof(t), tr("* Round trip to the server: %u ms"), ms);
 	log_line(t);
 }
@@ -805,7 +806,7 @@ static void cb_ping(void *, unsigned ms)
 bool Netplay_Active(void) { return net != NULL; }
 bool Netplay_Playing(void) { return net && playing; }
 
-static void end_session(const char *why)
+static void end_session(const char *why, bool error = false)
 {
 	if (!net)
 		return;
@@ -821,7 +822,7 @@ static void end_session(const char *why)
 		settings_saved = false;
 	}
 	if (why && why[0])
-		log_line((std::string("* ") + why).c_str());
+		log_line((std::string("* ") + why).c_str(), error ? LOG_ERROR : LOG_SYSTEM);
 	Core_Info("Netplay ended");
 	update_window();
 	Gui_Update_Menu();
@@ -872,7 +873,7 @@ static bool connect_to(const char *address, const char *nick, const char *key, c
 	net = mnp_connect(host.c_str(), port, &l, &cb, err, sizeof(err));
 	if (!net)
 	{
-		log_line((std::string("* ") + err).c_str());
+		log_line((std::string("* ") + err).c_str(), LOG_ERROR);
 		return false;
 	}
 	char t[512];
@@ -904,7 +905,9 @@ static void drain_logs(void)
 	{
 		if (l.find("IPv6") != std::string::npos)
 			continue;	// a system without IPv6: the server listens on IPv4 anyway
-		if (l[0] == '\2')
+		if (l[0] == '\2' && l.size() > 1 && l[1] == '\1')
+			log_line(("* " + l.substr(2)).c_str(), LOG_ERROR);	// a problem of the router
+		else if (l[0] == '\2')
 			log_line(("* " + l.substr(1)).c_str());	// the router (fltk_netplay_nat.cpp)
 		else
 			log_line(("[server] " + l).c_str());
@@ -1063,7 +1066,7 @@ static void tick(void)
 	{
 		std::string e = mnp_error(net);
 		// the reason the server gave came as text before
-		end_session(e.c_str());
+		end_session(e.c_str(), true);
 		return;
 	}
 	if (mnp_joined(net))
@@ -1085,7 +1088,7 @@ static void tick(void)
 		int r = mnp_next(net, frame_in);
 		if (r == MNP_CLOSED)
 		{
-			end_session(mnp_error(net));
+			end_session(mnp_error(net), true);
 			return;
 		}
 		if (r != MNP_FRAME)
@@ -1151,7 +1154,7 @@ static void tick(void)
 		pending_open.clear();
 		log_line(tr_fmt("* Opening the host's game from your ROM history: %s", Gui_History_Label(p.c_str()).c_str()).c_str());
 		if (Gui_Open_Rom(p.c_str()) <= 0)
-			log_line(tr("* It could not be opened"));
+			log_line(tr("* It could not be opened"), LOG_ERROR);
 		return;
 	}
 	if (emulated)
@@ -1209,12 +1212,24 @@ bool Netplay_Load_State_File(const char *name)
 // ---------------------------------------------------------------------------------------------------
 // the window
 
-static void log_line(const char *text)
+// the log (20.12): the players' lines as they were, the program's smaller, the problems red
+static Fl_Text_Buffer *log_style;
+static Fl_Text_Display::Style_Table_Entry log_styles[] = {
+	{ FL_FOREGROUND_COLOR, FL_HELVETICA, 14, 0, 0 },	// 'A' chat
+	{ FL_FOREGROUND_COLOR, FL_HELVETICA, 12, 0, 0 },	// 'B' the program, the server
+	{ 0, FL_HELVETICA, 12, 0, 0 },					// 'C' a problem: #b8312f (set at the start)
+};
+
+static void log_line(const char *text, int kind)
 {
 	if (log_buf)
 	{
+		if (kind < 0)
+			kind = text[0] == '<' ? LOG_CHAT : LOG_SYSTEM;
 		log_buf->append(text);
 		log_buf->append("\n");
+		if (log_style)
+			log_style->append(std::string(strlen(text) + 1, (char) ('A' + kind)).c_str());
 		if (log_view)
 		{
 			log_view->insert_position(log_buf->length());
@@ -1334,7 +1349,7 @@ static void cb_server(Fl_Widget *, void *)
 	Gui_Config_Set_Now("Netplay", "Server Port", in_port->value());
 	if (!start_server(port, in_password->value()))
 	{
-		log_line(tr("* The server could not start (is the port taken?)"));
+		log_line(tr("* The server could not start (is the port taken?)"), LOG_ERROR);
 		stop_server();
 		update_window();
 		return;
@@ -1503,8 +1518,11 @@ void Gui_Netplay_Window(void)
 		b_server->tooltip(tr("Start a server of your own (mednafen-server) in Gens64 and connect to it: you are the host.\n"
 			"Others connect to your address; from the Internet the TCP port must be open on the router."));
 		log_buf = new Fl_Text_Buffer();
+		log_style = new Fl_Text_Buffer();
+		log_styles[LOG_ERROR].color = fl_rgb_color(0xB8, 0x31, 0x2F);
 		log_view = new Fl_Text_Display(10, 75, 420, 300);
 		log_view->buffer(log_buf);
+		log_view->highlight_data(log_style, log_styles, 3, 'A', NULL, NULL);
 		log_view->wrap_mode(Fl_Text_Display::WRAP_AT_BOUNDS, 0);
 		list = new Fl_Hold_Browser(440, 75, 250, 205);
 		list->textsize(12);	// more lines fit (20.12)

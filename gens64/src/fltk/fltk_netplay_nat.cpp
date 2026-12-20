@@ -51,6 +51,20 @@ static void say(const char *fmt, ...)
 		nat_log(nat_user, b);
 }
 
+// a problem (20.12: shown in red): the line starts with \1
+static void warn(const char *fmt, ...) __attribute__((format(printf, 1, 2)));
+static void warn(const char *fmt, ...)
+{
+	char b[600];
+	b[0] = '\1';
+	va_list a;
+	va_start(a, fmt);
+	vsnprintf(b + 1, sizeof(b) - 1, fmt, a);
+	va_end(a);
+	if (nat_log)
+		nat_log(nat_user, b);
+}
+
 static void sleep_ms(int ms)
 {
 #ifdef _WIN32
@@ -99,7 +113,7 @@ static std::string local_address(void)
 
 static void say_cgnat(const char *wan)
 {
-	say(tr("The router's address on the Internet side, %s, is not a public one: the provider puts the router behind its "
+	warn(tr("The router's address on the Internet side, %s, is not a public one: the provider puts the router behind its "
 		"own NAT, and players from the Internet cannot reach your server even with the port open. Play on a public "
 		"server, or let a player with a public address run the server."), wan);
 }
@@ -147,13 +161,13 @@ static bool upnp_open(std::string &wan_out, int &lease_out)
 				wan_out = wan;
 		}
 		else if (r == 718)
-			say(tr("UPnP: the router already gives TCP port %d to another computer: choose another port for the server."),
+			warn(tr("UPnP: the router already gives TCP port %d to another computer: choose another port for the server."),
 				nat_port);
 		else
-			say(tr("UPnP: the router refused to open the port (%d %s)."), r, strupnperror(r) ? strupnperror(r) : "");
+			warn(tr("UPnP: the router refused to open the port (%d %s)."), r, strupnperror(r) ? strupnperror(r) : "");
 	}
 	else
-		say(tr("UPnP: the router answered, but is not connected to the Internet."));
+		warn(tr("UPnP: the router answered, but is not connected to the Internet."));
 	FreeUPNPUrls(&urls);
 	return ok;
 }
@@ -245,7 +259,7 @@ static void nat_work(void)
 				wan.c_str(), nat_port);
 	}
 	else
-		say(tr("The port could not be opened on the router by itself (no UPnP or NAT-PMP, or they are off): for players "
+		warn(tr("The port could not be opened on the router by itself (no UPnP or NAT-PMP, or they are off): for players "
 			"from the Internet open TCP port %d on the router by hand (to %s), or play on a public server."), nat_port,
 			lan.empty() ? tr("this computer") : lan.c_str());
 	if (!lan.empty() && !nat_stop)
@@ -259,7 +273,7 @@ static void nat_work(void)
 			s = 0;
 			bool ok = mapped == 1 ? upnp_renew() : natpmp_map(7200, NULL);
 			if (!ok)
-				say(tr("The router did not renew the opened port."));
+				warn(tr("The router did not renew the opened port."));
 		}
 	}
 }
