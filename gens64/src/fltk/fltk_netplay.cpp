@@ -251,6 +251,11 @@ static unsigned ping_ms;			// the last ping sent
 static bool pinged;				// the first round trip went to the log
 static std::string played_md5;		// the host: the game played (paused: "Continue", another: "Start")
 static bool was_host;
+// the host's pause at a frame (20.12): everyone stops before the same frame, so the states stay the same and
+// a movie recorded goes on after the pause in the same part
+static bool stop_pending;
+static uint32_t stop_epoch, stop_frame;
+static const uint32_t STOP_AHEAD = 30;	// frames: more than the lag between the players
 static uint32_t dropped_mask;		// controllers given back for the host's number of players
 static const int SERVER_HISTORY = 10;
 static std::vector<std::string> server_history;
@@ -549,8 +554,8 @@ static void update_playing(void)
 		Net_Play = playing ? 1 : 0;
 		if (playing)
 			Paused = 0;
-		else
-			Movie_Net_End();
+		// a movie recorded stays open while paused (20.12): no frames, nothing written
+		Gui_Update_Menu();	// Record New Movie: only while playing (the menu of a player who is not the host too)
 		if (playing && i_am_host() && Game)
 			played_md5 = rom_id_now();
 	}
@@ -657,6 +662,11 @@ static void power_on(void)
 		return;
 	}
 	Net_Play = was_net;	// Free_Rom clears it
+	// the same ROM loaded again: not "another game" (check_rom_change would wait for a state; 20.12)
+	rom_id = Game;
+	rom_size_seen = Rom_Size;
+	strcpy(rom_name_seen, Rom_Name);
+	rom_gen_seen = rom_gen;
 	FrameCount = 0;
 	LagCount = 0;
 	LagCountPersistent = 0;
@@ -684,6 +694,8 @@ static void service(const char *nick, const char *line)
 			bool was = p->info.valid;
 			Net_Info old = p->info;
 			parse_info(line, p->info);
+			if (stop_pending && p == host_player() && !p->self)
+				p->info.stopped = false;	// the pause comes at its frame
 			// the host: a player who can play now and could not before gets the state
 			if (i_am_host() && !p->self && playing && Game)
 			{
@@ -750,10 +762,20 @@ static void service(const char *nick, const char *line)
 	else if (!strncmp(line, "STOP", 4))
 	{
 		Net_Player *h = host_player();
+		unsigned e = 0, f = 0;
 		if (h && !h->self && p == h)
 		{
-			h->info.stopped = true;
-			log_line(tr("* The host paused the game"));
+			if (sscanf(line, "STOP e=%x f=%u", &e, &f) == 2 && e == epoch && f > net_frame && playing)
+			{
+				stop_pending = true;	// at that frame (tick)
+				stop_epoch = e;
+				stop_frame = f;
+			}
+			else
+			{
+				h->info.stopped = true;
+				log_line(tr("* The host paused the game"));
+			}
 		}
 		update_playing();
 	}
@@ -878,17 +900,49 @@ static int cb_save(void *, void **data, size_t *size)
 	return 0;
 }
 
+// a state's MD5 without what is not the emulation: the host addresses, the frame counter of the movies
+static void state_md5(std::vector<unsigned char> &b, int len, uint8_t md5[16])
+{
+	for (int i = 0; i < Gens64_State_Volatile_Count; i++)
+		if (Gens64_State_Volatile[i][0] + Gens64_State_Volatile[i][1] <= len)
+			memset(&b[Gens64_State_Volatile[i][0]], 0, Gens64_State_Volatile[i][1]);
+	if (len >= 0x2247C)
+		memset(&b[0x22478], 0, 4);
+	mnp_md5 c;
+	mnp_md5_init(&c);
+	mnp_md5_update(&c, &b[0], len > 0 ? len : 0);
+	mnp_md5_final(&c, md5);
+}
+
 static int cb_load(void *, const void *data, size_t size)
 {
 	update_playing();
 	std::string why = compatible();
 	if (!why.empty() || !Game || size > MAX_STATE_FILE_LENGTH)
 		return -1;	// not for us: we wait
+	// recording a movie (20.12): a state the same as ours (the host goes on after a pause) is not loaded, the
+	// movie goes on in the same part (loading it would put the host's frame counter into the movie)
+	bool same = false;
+	if (Movie_Net_Recording())
+	{
+		std::vector<unsigned char> mine(MAX_STATE_FILE_LENGTH), theirs((const unsigned char *) data, (const unsigned char *) data + size);
+		int len = Save_State_To_Buffer(&mine[0]);
+		uint8_t a[16], b[16];
+		if (len == (int) size)
+		{
+			state_md5(mine, len, a);
+			state_md5(theirs, (int) size, b);
+			same = !memcmp(a, b, 16);
+		}
+	}
 	state_buf.assign(MAX_STATE_FILE_LENGTH, 0);
 	memcpy(&state_buf[0], data, size);
-	Movie_Net_Before();
-	if (!Load_State_From_Buffer(&state_buf[0]))
-		return -1;
+	if (!same)
+	{
+		Movie_Net_Before();
+		if (!Load_State_From_Buffer(&state_buf[0]))
+			return -1;
+	}
 	mnp_md5 c;
 	uint8_t m[16];
 	mnp_md5_init(&c);
@@ -899,7 +953,7 @@ static int cb_load(void *, const void *data, size_t size)
 	my_hashes.clear();
 	got_state = true;
 	update_playing();
-	if (playing)
+	if (playing && !same)
 		Movie_Net_Applied(MOVIE_NET_STATE);
 	Gui_Redraw_Screen();
 	return 0;
@@ -1052,6 +1106,7 @@ static bool connect_to(const char *address, const char *nick, const char *key, c
 	my_ping = -1;
 	was_host = false;
 	dropped_mask = 0;
+	stop_pending = false;
 	// netplay's own SRAM / BRAM (20.12): the game open now writes its own first, then netplay's
 	if (Game && !Save_Netplay)
 	{
@@ -1187,6 +1242,8 @@ static void check_rom_change(void)
 		return;
 	rom_gen_seen = rom_gen;
 	std::string old = my_info.valid ? my_info.rom_md5 : "", now = Game ? rom_id_now() : "";
+	if (now != old)
+		Movie_Net_End();	// another game: the movie recorded ends
 	if (now != old && !old.empty() && last_key.empty())
 	{
 		// without a key the room is the game itself (the MD5 of the ROM)
@@ -1369,6 +1426,25 @@ static void tick(void)
 		}
 		if (r != MNP_FRAME)
 			break;
+		if (stop_pending && (epoch != stop_epoch || net_frame >= stop_frame))
+		{
+			// the pause of the host: before this frame, for everyone the same
+			stop_pending = false;
+			if (epoch == stop_epoch && i_am_host())
+			{
+				stopped = true;
+				send_info();
+				log_line(tr("* You paused the game"));
+			}
+			else if (epoch == stop_epoch)
+			{
+				Net_Player *h = host_player();
+				if (h && !h->self)
+					h->info.stopped = true;
+				log_line(tr("* The host paused the game"));
+			}
+			update_playing();
+		}
 		if (!playing || !Game)
 		{
 			uint8_t zero[CONTROLLERS * 2] = { 0 };
@@ -1756,8 +1832,19 @@ static void cb_start(Fl_Widget *, void *)
 
 static void cb_stop(Fl_Widget *, void *)
 {
-	if (!net || !i_am_host() || stopped)
+	if (!net || !i_am_host() || stopped || stop_pending)
 		return;
+	if (playing)
+	{
+		// at a frame a little ahead: the same for all (20.12)
+		stop_pending = true;
+		stop_epoch = epoch;
+		stop_frame = net_frame + STOP_AHEAD;
+		char b[64];
+		snprintf(b, sizeof(b), "STOP e=%x f=%u", stop_epoch, stop_frame);
+		send_service(b);
+		return;
+	}
 	stopped = true;
 	send_info();
 	send_service("STOP");
@@ -1939,7 +2026,7 @@ void Gui_Netplay_Window(void)
 			"and the host can change the game in the room.\n"
 			"Empty: the room is the game itself (players with other ROMs do not meet; another game ends netplay)."));
 		in_password = new Fl_Secret_Input(330, 40, 120, 25, tr("Password:"));
-		in_password->tooltip(tr("The server's password (and of your own server)"));
+		in_password->tooltip(tr("The server's password, if it asks for one. Starting your own server: the password players will enter (empty: none)"));
 		in_port = new Fl_Int_Input(495, 40, 45, 25, tr("Port:"));
 		b_server = new Fl_Button(545, 40, 145, 25, tr("Start server"));
 		b_server->callback(cb_server);

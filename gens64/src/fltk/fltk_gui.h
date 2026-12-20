@@ -288,7 +288,8 @@ enum { MOVIE_NET_POWER = 1, MOVIE_NET_RESET, MOVIE_NET_STATE, MOVIE_NET_POWER_ON
 bool Netplay_Power_On(void);		// a hard reset for all that is a power-on, the SRAM cleared (Genesis / 32X)
 void Movie_Net_Before(void);		// a reset / a state comes: the part being recorded is closed
 void Movie_Net_Applied(int what);	// ... applied: the next part (or the first one waited for)
-void Movie_Net_End(void);			// the game stopped / netplay ended: the recording ends
+void Movie_Net_End(void);
+bool Movie_Net_Recording(void);	// a movie recorded in netplay (open, or waiting for its start)			// the game stopped / netplay ended: the recording ends
 void Netplay_Rom_Opened(void);		// Gui_Open_Rom: the ROM's id into [ROM MD5], the netplay window
 void Netplay_Load_Config(void);
 void Netplay_Save_Config(void (*set)(const char *section, const char *key, const char *value));

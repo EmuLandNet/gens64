@@ -921,7 +921,7 @@
 { "The router's address on the Internet side, %s, is not a public one: the provider puts the router behind its own NAT, and players from the Internet cannot reach your server even with the port open. Play on a public server, or let a player with a public address run the server.", "Внешний адрес роутера, %s, не публичный: провайдер держит роутер за своим NAT, и игроки из интернета не достанут ваш сервер даже с открытым портом. Играйте на публичном сервере или пусть сервер запустит игрок с публичным адресом." },
 { "The server closed the connection", "Сервер закрыл соединение" },
 { "The server does not answer", "Сервер не отвечает" },
-{ "The server's password (and of your own server)", "Пароль сервера (и вашего собственного)" },
+{ "The server's password, if it asks for one. Starting your own server: the password players will enter (empty: none)", "Пароль сервера, если он его требует. При запуске своего сервера — пароль, который будут вводить игроки (пусто — без пароля)" },
 { "The windows opened before change the language after a restart", "Окна, открытые раньше, сменят язык после перезапуска" },
 { "Toggle Counter Time Unit", "Счётчики: кадры или время" },
 { "Toggle Fast Forward", "Ускорение вкл./выкл." },

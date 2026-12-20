@@ -549,7 +549,7 @@ static void net_start_part(bool power_on = false)
 	MainMovie.TriplePlayerHack = (Controller_1_Type & 0x10) ? 1 : 0;	// a Teamplayer: 1, 1B, 1C
 	MainMovie.StateRequired = power_on ? 0 : 1;	// a power-on: a movie from the start, the SRAM cleared
 	track = MainMovie.TriplePlayerHack ? (TRACK1 | TRACK2 | TRACK3) : (TRACK1 | TRACK2);
-	reset_counters();	// the frame counter is not compared in netplay (cb_md5)
+	FrameCount = 0;	// not compared in netplay (cb_md5); the lag counters are in the state: kept (20.12)
 	std::vector<char> name(gst.begin(), gst.end());
 	name.push_back(0);
 	FILE *f = (power_on || Save_State(&name[0])) ? fopen(gmv.c_str(), "wb") : NULL;
@@ -613,6 +613,8 @@ void Movie_Net_Applied(int what)
 		net_start_part(on);
 	}
 }
+
+bool Movie_Net_Recording(void) { return netrec.on; }
 
 void Movie_Net_End(void)
 {
