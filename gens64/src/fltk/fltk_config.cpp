@@ -81,7 +81,8 @@ void Load_Config_Gui(const char *Conf_File)
 	Ini_Get_String("FLTK", "Scheme", "gleam", scheme, sizeof(scheme));
 	Theme_Set_Scheme(scheme);
 	// Theme: 0 light, 1 dark, 2 the system's ("Dark" of the older versions: 0/1)
-	int theme = Ini_Get_Int("FLTK", "Theme", Ini_Get_Int("FLTK", "Dark", 1) != 0 ? THEME_DARK : THEME_LIGHT);
+	int dark = Ini_Get_Int("FLTK", "Dark", -1);	// none (a new gens.cfg, 20.12): the system's
+	int theme = Ini_Get_Int("FLTK", "Theme", dark < 0 ? THEME_SYSTEM : dark ? THEME_DARK : THEME_LIGHT);
 	Theme_Set_Mode(theme >= THEME_LIGHT && theme <= THEME_SYSTEM ? theme : THEME_DARK);
 	Gui_Window_Scale = Ini_Get_Int("FLTK", "Window Scale", 2);
 	if (Gui_Window_Scale < 1 || Gui_Window_Scale > 4)

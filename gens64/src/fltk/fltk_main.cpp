@@ -27,6 +27,10 @@
 #include <FL/Fl.H>
 #include <FL/Fl_Window.H>
 #include <FL/fl_ask.H>
+#include <FL/Fl_Box.H>
+#include <FL/Fl_Button.H>
+#include <FL/Fl_Return_Button.H>
+#include <FL/fl_draw.H>
 #include <FL/Fl_Native_File_Chooser.H>
 #include <FL/fl_utf8.h>
 
@@ -772,6 +776,73 @@ static void use_config_dir(const std::string &dir)
 	Core_Chdir(Gens_Path);	// the relative paths of gens.cfg ("data/states/") from there
 }
 
+#ifndef _WIN32
+// The first start (20.12): where to keep gens.cfg and the data. 0 beside the program (portable),
+// 1 the home folder (XDG), -1 nothing (the window closed, Exit).
+static std::string home_short(const std::string &path, const std::string &home)
+{
+	if (home.size() > 1 && path.compare(0, home.size() + 1, home + "/") == 0)
+		return "~" + path.substr(home.size());
+	return path;
+}
+
+static int place_result;
+static void place_cb(Fl_Widget *w, void *v)
+{
+	place_result = (int)(intptr_t)v;
+	w->window()->hide();
+}
+
+static int config_place_dialog(const std::string &exe, const std::string &cfg, const std::string &data,
+	const std::string &home)
+{
+	static std::string q, t1, t2;
+	q = tr("Where to keep the settings and data of the emulator?");
+	t1 = tr_fmt("Everything in the folder of the program:\n%s\ngens.cfg and data/ (saves, movies, videos...)",
+		home_short(exe, home).c_str());
+	t2 = tr_fmt("%s - settings\n%s - saves, movies, videos...",
+		home_short(cfg, home).c_str(), home_short(data, home).c_str());
+	const int bw = 170, tx = 15 + bw + 15;
+	int w1 = 0, h1 = 0, w2 = 0, h2 = 0, wq = 0, hq = 0;
+	fl_font(FL_HELVETICA, 14);
+	fl_measure(t1.c_str(), w1, h1, 0);
+	fl_measure(t2.c_str(), w2, h2, 0);
+	fl_font(FL_HELVETICA_BOLD, 15);
+	fl_measure(q.c_str(), wq, hq, 0);
+	int W = tx + (w1 > w2 ? w1 : w2) + 40;
+	if (W < wq + 40) W = wq + 40;
+	if (W < 520) W = 520;
+	int y1 = 55, y2 = y1 + h1 + 25, H = y2 + h2 + 70;
+
+	Fl_Window win(W, H, "Gens64");
+	Fl_Box *bq = new Fl_Box(15, 12, W - 30, 28, q.c_str());
+	bq->labelfont(FL_HELVETICA_BOLD);
+	bq->labelsize(15);
+	bq->align(FL_ALIGN_LEFT | FL_ALIGN_INSIDE);
+	Fl_Button *b1 = new Fl_Button(15, y1 + (h1 - 34) / 2, bw, 34, tr("Portable"));
+	b1->callback(place_cb, (void *)0);
+	Fl_Box *d1 = new Fl_Box(tx, y1, W - tx - 15, h1, t1.c_str());
+	d1->labelsize(14);
+	d1->align(FL_ALIGN_LEFT | FL_ALIGN_TOP | FL_ALIGN_INSIDE);
+	Fl_Return_Button *b2 = new Fl_Return_Button(15, y2 + (h2 - 34) / 2, bw, 34, tr("Home folder"));
+	b2->callback(place_cb, (void *)1);
+	Fl_Box *d2 = new Fl_Box(tx, y2, W - tx - 15, h2, t2.c_str());
+	d2->labelsize(14);
+	d2->align(FL_ALIGN_LEFT | FL_ALIGN_TOP | FL_ALIGN_INSIDE);
+	Fl_Button *bx = new Fl_Button(W - 15 - 100, H - 15 - 30, 100, 30, tr("Exit"));
+	bx->callback(place_cb, (void *)-1);
+	win.callback(place_cb, (void *)-1);	// the close box, Escape
+	win.end();
+	win.set_modal();
+	place_result = -1;
+	win.show();
+	b2->take_focus();
+	while (win.shown())
+		Fl::wait();
+	return place_result;
+}
+#endif
+
 static bool choose_config(void)
 {
 	char cwd_buf[1000];
@@ -809,11 +880,14 @@ static bool choose_config(void)
 	bool beside = false;
 	if (dir_writable(exe))
 	{
-		std::string q = tr_fmt("Where to create the configuration of the emulator?\n\n"
-			"Beside the program: %s (a portable folder)\n"
-			"In the home folder: %s (settings), %s (saves, movies, videos...)",
-			exe.c_str(), user_cfg.c_str(), user_data.c_str());
-		beside = fl_choice("%s", tr("In ~/.config/gens64"), tr("Beside the program"), NULL, q.c_str()) == 1;
+		// gens.cfg not read yet: the system's language and theme for the question (the defaults of a new gens.cfg)
+		Lang_Set(LANG_SYSTEM);
+		Theme_Set_Scheme("gleam");
+		Theme_Set_Mode(THEME_SYSTEM);
+		int r = config_place_dialog(exe, user_cfg, user_data, home_s);
+		if (r < 0)
+			exit(0);
+		beside = r == 0;
 	}
 	if (!beside)
 	{

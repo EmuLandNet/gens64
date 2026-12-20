@@ -76,6 +76,10 @@ void Options_Default_Dirs(const char *data)
 		make_dir(d.dir);
 	}
 	make_dir((std::string(data) + "bios").c_str());
+	// the BIOS files: the folder for now (the file chooser opens there)
+	char *bios[] = { Genesis_Bios, _32X_Genesis_Bios, _32X_Master_Bios, _32X_Slave_Bios, US_CD_Bios, EU_CD_Bios, JA_CD_Bios };
+	for (char *b : bios)
+		snprintf(b, 1024, "%sbios/", data);
 	paths_changed = true;
 }
 
@@ -919,16 +923,15 @@ void Gui_Directories(void)
 		"VIDEO", "PAT PATCH", "IPS PATCH", "MOVIE", "WATCHES", "LUA SCRIPT", "SHADERS" };
 	// SHADERS: [FLTK] Shaders path, shown as the folder used ("shaders" beside the program when empty)
 	static char shaders[1024];
-	snprintf(shaders, sizeof(shaders), "%s", Shader_Folder().c_str());
+	snprintf(shaders, sizeof(shaders), "%s", Shader_Dir[0] ? Shader_Dir : Shader_Folder().c_str());
 	char *values[] = { State_Dir, SRAM_Dir, BRAM_Dir, Dump_Dir, Dump_GYM_Dir, ScrShot_Dir, Video_Dir, Patch_Dir, IPS_Dir,
 		Movie_Dir, Watch_Dir, Lua_Dir, shaders };
 	if (path_dialog(tr("Directories Configuration"), labels, values, 13, true))
 	{
-		std::string def = Shader_Folder();
+		// as written (a relative path stays relative); empty or the built-in folder: none of the user's
 		Shader_Dir[0] = 0;
-		if (Shader_Folder() != shaders)
+		if (shaders[0] && Shader_Folder() != shaders)
 			snprintf(Shader_Dir, sizeof(Shader_Dir), "%s", shaders);
-		(void) def;
 	}
 }
 
