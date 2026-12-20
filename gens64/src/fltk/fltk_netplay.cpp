@@ -528,6 +528,8 @@ static void update_playing(void)
 		Net_Play = playing ? 1 : 0;
 		if (playing)
 			Paused = 0;
+		else
+			Movie_Net_End();
 	}
 	wait_reason = why;
 	update_window();
@@ -749,6 +751,7 @@ static int cb_load(void *, const void *data, size_t size)
 		return -1;	// not for us: we wait
 	state_buf.assign(MAX_STATE_FILE_LENGTH, 0);
 	memcpy(&state_buf[0], data, size);
+	Movie_Net_Before();
 	if (!Load_State_From_Buffer(&state_buf[0]))
 		return -1;
 	mnp_md5 c;
@@ -761,6 +764,8 @@ static int cb_load(void *, const void *data, size_t size)
 	my_hashes.clear();
 	got_state = true;
 	update_playing();
+	if (playing)
+		Movie_Net_Applied(MOVIE_NET_STATE);
 	Gui_Redraw_Screen();
 	return 0;
 }
@@ -769,10 +774,12 @@ static void cb_command(void *, int cmd)
 {
 	if (!playing || !Game)
 		return;
+	Movie_Net_Before();
 	if (cmd == MNP_CMD_RESET)
 		Gui_Reset_CPU(GUI_RESET_68K);	// the reset button
 	else if (cmd == MNP_CMD_POWER)
 		Gui_Hard_Reset();
+	Movie_Net_Applied(cmd == MNP_CMD_POWER ? MOVIE_NET_POWER : MOVIE_NET_RESET);
 }
 
 static int cb_md5(void *, uint8_t md5[16])
@@ -786,6 +793,10 @@ static int cb_md5(void *, uint8_t md5[16])
 	for (int i = 0; i < Gens64_State_Volatile_Count; i++)
 		if (Gens64_State_Volatile[i][0] + Gens64_State_Volatile[i][1] <= len)
 			memset(&state_buf[Gens64_State_Volatile[i][0]], 0, Gens64_State_Volatile[i][1]);
+	// the frame counter of the movies (0x22478): not the emulation; a player recording a movie starts it
+	// from 0 (20.12)
+	if (len >= 0x2247C)
+		memset(&state_buf[0x22478], 0, 4);
 	mnp_md5 c;
 	mnp_md5_init(&c);
 	mnp_md5_update(&c, &state_buf[0], len > 0 ? len : 0);
@@ -816,6 +827,7 @@ static void end_session(const char *why, bool error = false)
 	players.clear();
 	playing = got_state = false;
 	Net_Play = 0;
+	Movie_Net_End();
 	if (settings_saved)
 	{
 		apply_settings(saved_settings);
@@ -1187,6 +1199,19 @@ bool Netplay_Reset(bool hard)
 	mnp_command(net, hard ? MNP_CMD_POWER : MNP_CMD_RESET);
 	log_line(hard ? tr("* Hard reset for all") : tr("* Reset for all"));
 	return true;
+}
+
+bool Netplay_Controller_Used(int c)
+{
+	for (const Net_Player &p : players)
+		if (p.mask & (1u << c))
+			return true;
+	return false;
+}
+
+void Netplay_Log(const char *text, bool error)
+{
+	log_line((std::string("* ") + text).c_str(), error ? LOG_ERROR : LOG_SYSTEM);
 }
 
 // Load State in netplay: the state goes to all (it is loaded when the server sends it back)

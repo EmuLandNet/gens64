@@ -387,7 +387,8 @@ static void build_menu(void)
 		menubar->mode(Lang_Menu_Find(menubar, "&Tools/&Movie/&Movie History")) | D);
 	item("&Tools/&Movie/&Play Movie...", "PlayMovieKey", cb_cmd, GUI_PLAY_MOVIE, T | (MainMovie.Status == MOVIE_PLAYING ? FL_MENU_VALUE : 0) | NL);
 	item("&Tools/&Movie/&Watch From Beginning", "WatchFromBeginningKey", cb_cmd, GUI_WATCH_FROM_BEGINNING, movie | D | NL);
-	item("&Tools/&Movie/Record &New Movie...", "RecordMovieKey", cb_cmd, GUI_RECORD_MOVIE, T | (MainMovie.Status == MOVIE_RECORDING ? FL_MENU_VALUE : 0) | NL);
+	item("&Tools/&Movie/Record &New Movie...", "RecordMovieKey", cb_cmd, GUI_RECORD_MOVIE, T | (MainMovie.Status == MOVIE_RECORDING ? FL_MENU_VALUE : 0)
+		| (Netplay_Active() ? (Netplay_Playing() && Game ? 0 : I) : NL));	// 20.12: recorded in netplay too
 	item("&Tools/&Movie/&Resume Record from Now", "Resume RecordMovieKey", cb_cmd, GUI_RESUME_RECORD, movie | D | NL);
 	item("&Tools/&Movie/&Input Splice", "SpliceInputKey", cb_cmd, GUI_SPLICE, file | T | (SpliceFrame ? FL_MENU_VALUE : 0));
 	item("&Tools/&Movie/Seek to &Frame", "SeekToFrameKey", cb_cmd, GUI_SEEK_FRAME, file | T | (SeekFrame ? FL_MENU_VALUE : 0));

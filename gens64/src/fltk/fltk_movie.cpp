@@ -7,6 +7,8 @@
 #include <stdio.h>
 #include <string.h>
 #include <string>
+#include <vector>
+#include <ctype.h>
 
 #include <FL/Fl.H>
 #include <FL/Fl_Double_Window.H>
@@ -499,8 +501,258 @@ static void reset_counters(void)
 	frameSearchInitialized = false;
 }
 
+// ---------------------------------------------------------------------------------------------------
+// a movie in netplay (20.12): recorded by this player only, from the input of all as the server gave it.
+// Every part starts from a state (.gst beside the movie): "from the start" is the hard reset for all,
+// which is not a power-on (Reset_Genesis keeps the RAM), so a movie from power-on would not play in sync.
+// A reset or a state for all (also the host's state after a desync) ends the part: the next one starts
+// from the new state (name_001.gmv, name_002.gmv...).
+
+static struct
+{
+	bool on;			// recording (a part is open, or between two parts)
+	int pending;		// MOVIE_NET_POWER / MOVIE_NET_STATE: the first part waits for it
+	std::string base;	// the movie's name without .gmv
+	std::string note;
+	int part;
+} netrec;
+
+static void net_close_part(void)
+{
+	if (MainMovie.Status == MOVIE_RECORDING && MainMovie.File)
+	{
+		MovieRecordingStuff();
+		CloseMovieFile(&MainMovie);
+	}
+	else if (MainMovie.File)
+		CloseMovieFile(&MainMovie);
+	MainMovie.Status = 0;
+}
+
+static void reset_counters(void);
+static void stop_movie(void);
+
+static void net_start_part(void)
+{
+	char part[16] = "";
+	if (netrec.part)
+		snprintf(part, sizeof(part), "_%03d", netrec.part);
+	std::string gmv = netrec.base + part + ".gmv", gst = netrec.base + part + ".gst";
+	net_close_part();
+	InitMovie(&MainMovie);
+	MainMovie.ReadOnly = 0;
+	MainMovie.Type = TYPEGMV;
+	MainMovie.Version = 'A' - '0';
+	strncpy(MainMovie.FileName, gmv.c_str(), 512);
+	strncpy(MainMovie.Note, netrec.note.c_str(), 40);
+	MainMovie.Note[40] = 0;
+	strncpy(MainMovie.Header, "Gens Movie TESTA", 17);
+	MainMovie.PlayerConfig[0] = (Controller_1_Type & 1) ? 6 : 3;
+	MainMovie.PlayerConfig[1] = (Controller_2_Type & 1) ? 6 : 3;
+	MainMovie.TriplePlayerHack = (Controller_1_Type & 0x10) ? 1 : 0;	// a Teamplayer: 1, 1B, 1C
+	MainMovie.StateRequired = 1;
+	track = MainMovie.TriplePlayerHack ? (TRACK1 | TRACK2 | TRACK3) : (TRACK1 | TRACK2);
+	reset_counters();	// the frame counter is not compared in netplay (cb_md5)
+	std::vector<char> name(gst.begin(), gst.end());
+	name.push_back(0);
+	FILE *f = Save_State(&name[0]) ? fopen(gmv.c_str(), "wb") : NULL;
+	if (!f)
+	{
+		Netplay_Log(tr_fmt("The movie could not be written: %s", gmv.c_str()).c_str(), true);
+		netrec.on = false;
+		netrec.pending = 0;
+		Gui_Update_Menu();
+		return;
+	}
+	fwrite(MainMovie.Header, 16, 1, f);
+	fseek(f, 24, SEEK_SET);
+	fwrite(MainMovie.Note, 40, 1, f);
+	fclose(f);
+	MainMovie.Status = MOVIE_RECORDING;
+	MainMovie.Ok = 1;
+	if (OpenMovieFile(&MainMovie) == 0)
+	{
+		MainMovie.Status = 0;
+		Netplay_Log(tr_fmt("The movie could not be written: %s", gmv.c_str()).c_str(), true);
+		netrec.on = false;
+		Gui_Update_Menu();
+		return;
+	}
+	MainMovie.NbRerecords = 0;
+	MainMovie.LastFrame = 0;
+	const char *slash = strrchr(gmv.c_str(), '/');
+#ifdef _WIN32
+	const char *bs = strrchr(gmv.c_str(), '\\');
+	if (bs > slash) slash = bs;
+#endif
+	Netplay_Log(tr_fmt("Recording the movie %s (it starts from its savestate .gst)", slash ? slash + 1 : gmv.c_str()).c_str(), false);
+	Core_Info_L("Recording from now", "Recording from now");
+	Gui_Update_Menu();
+}
+
+void Movie_Net_Before(void)
+{
+	if (netrec.on)
+		net_close_part();
+}
+
+void Movie_Net_Applied(int what)
+{
+	if (netrec.pending)
+	{
+		if (what != netrec.pending)
+			return;	// another player's reset or state first: still waiting for ours
+		netrec.pending = 0;
+		netrec.on = true;
+		net_start_part();
+	}
+	else if (netrec.on)
+	{
+		netrec.part++;
+		net_start_part();
+	}
+}
+
+void Movie_Net_End(void)
+{
+	if (!netrec.on && !netrec.pending)
+		return;
+	bool was = netrec.on;
+	netrec.on = false;
+	netrec.pending = 0;
+	net_close_part();
+	if (was)
+		Netplay_Log(tr("The movie recording ended"), false);
+	Gui_Update_Menu();
+}
+
+struct Net_Record_Dialog
+{
+	Fl_Double_Window *win;
+	Fl_Input *movie, *note;
+	Fl_Box *exists;
+	Fl_Round_Button *from[3];
+	Fl_Return_Button *record;
+	bool ok;
+};
+
+static void net_record_changed(Fl_Widget *, void *v)
+{
+	Net_Record_Dialog *d = (Net_Record_Dialog *) v;
+	if (d->movie->value()[0]) d->record->activate(); else d->record->deactivate();
+	FILE *f = fopen(d->movie->value(), "rb");
+	set_text(d->exists, f ? tr("Warning: File already exists") : "");
+	if (f)
+		fclose(f);
+}
+
+static void net_record_browse(Fl_Widget *, void *v)
+{
+	Net_Record_Dialog *d = (Net_Record_Dialog *) v;
+	char name[1024];
+	strncpy(name, Rom_Name, 1023);
+	name[1023] = 0;
+	if (choose_file(name, Movie_Dir, tr("Save Movie"), "GENs Movie\t*.gmv\nAll Files\t*", true))
+	{
+		d->movie->value(name);
+		net_record_changed(NULL, d);
+	}
+}
+
+static void net_record_close(Fl_Widget *w, void *v)
+{
+	Net_Record_Dialog *d = (Net_Record_Dialog *) v;
+	d->ok = w == d->record;
+	d->win->hide();
+}
+
+static void net_record_movie(void)
+{
+	if (!Game || !Netplay_Playing())
+		return;
+	Net_Record_Dialog d;
+	d.win = new Fl_Double_Window(600, 290, tr("Record Movie (netplay)"));
+	d.movie = new Fl_Input(110, 10, 370, 24, tr("Movie:"));
+	d.movie->when(FL_WHEN_CHANGED);
+	d.movie->callback(net_record_changed, &d);
+	(new Fl_Button(490, 10, 100, 24, tr("Browse...")))->callback(net_record_browse, &d);
+	d.exists = field(110, 36, 480, "", 0);
+	d.exists->labelcolor(FL_RED);
+	d.note = new Fl_Input(110, 60, 480, 24, tr("Note:"));
+	d.note->maximum_size(40);
+	d.from[0] = new Fl_Round_Button(10, 96, 580, 22, tr("From the start: hard reset for all"));
+	d.from[1] = new Fl_Round_Button(10, 120, 580, 22, tr("From a savestate: it is loaded for all"));
+	d.from[2] = new Fl_Round_Button(10, 144, 580, 22, tr("From now: nobody notices"));
+	for (Fl_Round_Button *b : d.from)
+		b->type(FL_RADIO_BUTTON);
+	d.from[0]->value(1);
+	Fl_Box *info = new Fl_Box(10, 172, 580, 70, tr("Only you record: the input of all players, as the server gives it. A reset or a "
+		"state for all starts the next part from its savestate (name_001.gmv...)."));
+	info->align(FL_ALIGN_LEFT | FL_ALIGN_TOP | FL_ALIGN_INSIDE | FL_ALIGN_WRAP);
+	info->labelsize(12);
+	d.record = new Fl_Return_Button(340, 252, 140, 28, tr("Record"));
+	d.record->callback(net_record_close, &d);
+	Fl_Button *cancel = new Fl_Button(490, 252, 100, 28, tr("Cancel"));
+	cancel->callback(net_record_close, &d);
+	d.win->callback(net_record_close, &d);
+	d.win->end();
+	char name[1100];
+	snprintf(name, sizeof(name), "%s%s.gmv", Movie_Dir, Rom_Name);
+	d.movie->value(name);
+	net_record_changed(NULL, &d);
+	d.ok = false;
+	run_modal(d.win);
+	std::string movie = d.movie->value(), note = d.note->value();
+	int from = d.from[1]->value() ? 1 : d.from[2]->value() ? 2 : 0;
+	delete d.win;
+	if (!d.ok || movie.empty() || !Netplay_Playing())
+		return;
+	std::string state;
+	if (from == 1)
+	{
+		char s[1024] = "";
+		if (!choose_file(s, State_Dir, tr("Load State"), "State Files\t*.{gs0,gs1,gs2,gs3,gs4,gs5,gs6,gs7,gs8,gs9,gst}\nAll Files\t*", false))
+			return;
+		state = s;
+	}
+	Movie_Net_End();	// a recording before
+	if (MainMovie.File)
+		stop_movie();
+	if (movie.size() > 4 && movie[movie.size() - 4] == '.' && tolower((unsigned char) movie[movie.size() - 3]) == 'g'
+		&& tolower((unsigned char) movie[movie.size() - 2]) == 'm' && tolower((unsigned char) movie[movie.size() - 1]) == 'v')
+		movie.erase(movie.size() - 4);
+	netrec.base = movie;
+	netrec.note = note;
+	netrec.part = 0;
+	// what the movie cannot hold: a 4th player, 6 buttons with a Teamplayer (3 players movies: 3 buttons)
+	if ((Controller_1_Type & 0x10) && Netplay_Controller_Used(3))
+		Netplay_Log(tr("The movie holds 3 players: the 4th one is not recorded"), true);
+	if ((Controller_1_Type & 0x10) && (Controller_1_Type & 1))
+		Netplay_Log(tr("A 3 players movie holds 3 buttons: X, Y, Z and Mode are not recorded"), true);
+	if (from == 2)
+	{
+		netrec.on = true;
+		net_start_part();
+	}
+	else if (from == 0)
+	{
+		netrec.pending = MOVIE_NET_POWER;
+		Netplay_Reset(true);
+	}
+	else
+	{
+		netrec.pending = MOVIE_NET_STATE;
+		Netplay_Load_State_File(state.c_str());
+	}
+}
+
 static void record_movie(void)
 {
+	if (Netplay_Active())
+	{
+		net_record_movie();
+		return;
+	}
 	if (!Game && Gui_Open_Rom(NULL) <= 0)
 		return;
 	Sound_Out_Clear();
@@ -659,6 +911,12 @@ static void stop_movie(void)
 {
 	if (!Game)
 		return;
+	if (netrec.on || netrec.pending)
+	{
+		Movie_Net_End();
+		Core_Info_L("Recording/Playing stop", "Recording/Playing stop");
+		return;
+	}
 	if (MainMovie.Status == MOVIE_RECORDING)
 		MovieRecordingStuff();
 	if (MainMovie.File != NULL)
@@ -753,6 +1011,11 @@ static void step_track(bool next)
 
 void Gui_Movie_Command(int command)
 {
+	// netplay: playing a movie or changing what is recorded would break the sync (the hotkeys too)
+	if (Netplay_Active() && (command == GUI_PLAY_MOVIE || command == GUI_RESUME_RECORD || command == GUI_WATCH_FROM_BEGINNING
+		|| command == GUI_TRACK_ALL || command == GUI_TRACK_1 || command == GUI_TRACK_2 || command == GUI_TRACK_3
+		|| command == GUI_PREV_TRACK || command == GUI_NEXT_TRACK))
+		return;
 	switch (command)
 	{
 	case GUI_PLAY_MOVIE: Gui_Play_Movie(NULL, false); break;

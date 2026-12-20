@@ -271,6 +271,13 @@ void Netplay_Command_Line(const char *server, const char *nick, const char *key,
 void Netplay_Quit(void);
 bool Netplay_Settings_Locked(void);	// in netplay: the settings of the emulation not to be changed
 bool Netplay_Reset(bool hard);		// in netplay: the reset for all; false: not in netplay
+bool Netplay_Controller_Used(int c);	// netplay: a player has controller c (0..3)
+void Netplay_Log(const char *text, bool error);	// a line of the netplay log ("* " added)
+// fltk_movie.cpp, a movie recorded in netplay (20.12): the recorder's only; parts from a state
+enum { MOVIE_NET_POWER = 1, MOVIE_NET_RESET, MOVIE_NET_STATE };
+void Movie_Net_Before(void);		// a reset / a state comes: the part being recorded is closed
+void Movie_Net_Applied(int what);	// ... applied: the next part (or the first one waited for)
+void Movie_Net_End(void);			// the game stopped / netplay ended: the recording ends
 void Netplay_Rom_Opened(void);		// Gui_Open_Rom: the ROM's id into [ROM MD5], the netplay window
 void Netplay_Load_Config(void);
 void Netplay_Save_Config(void (*set)(const char *section, const char *key, const char *value));

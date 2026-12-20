@@ -578,7 +578,7 @@ void Gui_Command(int command)
 		return;	// netplay: for all
 	if (Netplay_Active() && (command == GUI_PAUSE ||
 		(Netplay_Settings_Locked() && (command == GUI_GAME_GENIE || command == GUI_SOUND_ENABLE ||
-		command == GUI_SPRITE_LIMIT || command == GUI_PLAY_MOVIE || command == GUI_RECORD_MOVIE ||
+		command == GUI_SPRITE_LIMIT || command == GUI_PLAY_MOVIE ||	/* recording: fltk_movie.cpp (20.12) */
 		command == GUI_WATCH_FROM_BEGINNING || command == GUI_RESUME_RECORD))))
 	{
 		Gui_Info(command == GUI_PAUSE ? "No pause in netplay" : "Not in netplay (the host: Stop game first)", 2500, false);
