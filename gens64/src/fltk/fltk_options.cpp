@@ -39,7 +39,7 @@
 #include "Mem_M68k.h"
 
 // [Options] of Gens.exe shown by gens-fltk (G_main.cpp: the same defaults)
-int Fast_Blur = 0, Show_FPS = 0, FPS_Style = 0, Show_Message = 1, Message_Style = 0x10, Show_LED = 1, Auto_Pause = 0;
+int Fast_Blur = 0, Show_FPS = 0, FPS_Style = 0, Show_Message = 1, Message_Style = 0, Show_LED = 1, Auto_Pause = 0;
 // the paths of the dumps and of other tools
 char Dump_Dir[1024], Dump_GYM_Dir[1024];	// also the WAV and GYM dumps (fltk_record.cpp)
 char Lua_Dir[1024];	// [General] Lua path (the scripts: fltk_lua.cpp)
@@ -53,7 +53,7 @@ void Options_Load_Config(void)
 	Show_FPS = Ini_Get_Int("Options", "FPS", 0);
 	FPS_Style = Ini_Get_Int("Options", "FPS Style", 0);
 	Show_Message = Ini_Get_Int("Options", "Message", 1);
-	Message_Style = Ini_Get_Int("Options", "Message Style", 0x10);
+	Message_Style = Ini_Get_Int("Options", "Message Style", 0);	// gens64: not double sized by default
 	Show_LED = Ini_Get_Int("Options", "LED", 1);
 	Auto_Pause = Ini_Get_Int("Options", "Auto Pause", 0);
 	Ini_Get_String("General", "Dump path", Rom_Dir, Dump_Dir, sizeof(Dump_Dir));
@@ -512,8 +512,12 @@ static void redefine_keys(int pad, bool six)
 		d.names[b]->align(FL_ALIGN_LEFT | FL_ALIGN_INSIDE | FL_ALIGN_CLIP);
 		kb[i].d = &d;
 		kb[i].b = b;
-		(new Fl_Button(258, y, 70, 24, tr("Set...")))->callback(cb_set_key, &kb[i]);
-		(new Fl_Button(334, y, 76, 24, tr("Clear")))->callback(cb_clear_key, &kb[i]);
+		Fl_Button *set = new Fl_Button(258, y, 70, 24, tr("Set..."));
+		set->callback(cb_set_key, &kb[i]);
+		set->labelsize(11);	// the Russian texts fit
+		Fl_Button *clr = new Fl_Button(334, y, 76, 24, tr("Clear"));
+		clr->callback(cb_clear_key, &kb[i]);
+		clr->labelsize(12);
 	}
 	keys_refresh(&d);
 	Keys_All all = { &d, count };
@@ -722,6 +726,10 @@ void Gui_Input_Options(void)
 	d.revert = new Fl_Button(330 + (bw + 6), 456, bw, 28, tr("Revert"));
 	d.def = new Fl_Button(330 + 2 * (bw + 6), 456, bw, 28, tr("Use Default"));
 	d.disable = new Fl_Button(330 + 3 * (bw + 6), 456, bw, 28, tr("Disable"));
+	d.reassign->labelsize(12);	// the Russian texts fit
+	d.revert->labelsize(12);
+	d.def->labelsize(12);
+	d.disable->labelsize(12);
 	d.reassign->callback(cb_reassign, &d);
 	d.revert->callback(cb_revert, &d);
 	d.def->callback(cb_default, &d);

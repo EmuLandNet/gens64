@@ -270,8 +270,11 @@ void Gui_Color_Adjust(void)
 		d->grey->callback(color_apply);
 		d->invert = new Fl_Check_Button(230, 80, 120, 24, tr("Invert"));
 		d->invert->callback(color_apply);
+		d->grey->labelsize(12);	// the Russian texts fit
+		d->invert->labelsize(12);
 		Fl_Button *def = new Fl_Button(10, 160, 100, 28, tr("Default"));
 		def->callback(color_defaults);
+		def->labelsize(12);
 		Fl_Return_Button *ok = new Fl_Return_Button(190, 160, 85, 28, "OK");
 		ok->callback(color_close);
 		Fl_Button *cancel = new Fl_Button(285, 160, 85, 28, tr("Cancel"));

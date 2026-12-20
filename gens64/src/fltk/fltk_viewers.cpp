@@ -684,13 +684,21 @@ void Gui_Vdp_Ram(void)
 		gp->align(FL_ALIGN_TOP_LEFT);
 		static const char *pal_labels[] = { "Dump Pal", "Load Pal", "YY-CHR Pal", "Copy Pal", "Copy RGB32", "Copy BGR32", "Copy Asm68k" };
 		for (int i = 0; i < 7; i++)
-			(new Fl_Button(bx, 22 + i * 26, bw, 24, tr(pal_labels[i])))->callback(vram_button, (void *) (intptr_t) i);
+		{
+			Fl_Button *b = new Fl_Button(bx, 22 + i * 26, bw, 24, tr(pal_labels[i]));
+			b->callback(vram_button, (void *) (intptr_t) i);
+			b->labelsize(11);	// the Russian texts fit
+		}
 		gp->end();
 		Fl_Group *gv = new Fl_Group(bx - 4, 18 + 7 * 26 + 8 + 20, bw + 8, 2 * 26 + 8, "VRAM");
 		gv->box(FL_ENGRAVED_BOX);
 		gv->align(FL_ALIGN_TOP_LEFT);
-		(new Fl_Button(bx, gv->y() + 4, bw, 24, tr("Dump VRAM")))->callback(vram_button, (void *) V_DUMP_VRAM);
-		(new Fl_Button(bx, gv->y() + 30, bw, 24, tr("Load VRAM")))->callback(vram_button, (void *) V_LOAD_VRAM);
+		Fl_Button *dv = new Fl_Button(bx, gv->y() + 4, bw, 24, tr("Dump VRAM"));
+		dv->callback(vram_button, (void *) V_DUMP_VRAM);
+		dv->labelsize(11);
+		Fl_Button *lv = new Fl_Button(bx, gv->y() + 30, bw, 24, tr("Load VRAM"));
+		lv->callback(vram_button, (void *) V_LOAD_VRAM);
+		lv->labelsize(11);
 		gv->end();
 		vw_zoom = new Zoom_Box(bx + 22, H - 64 - 50, 64, 64);
 		vw_info = new Fl_Box(bx - 4, H - 46, bw + 8, 36);

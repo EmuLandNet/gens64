@@ -467,6 +467,10 @@ static Lua_Window *new_window(void)
 	w->edit = new Fl_Button(86, 52, 70, 24, tr("Edit"));
 	w->stop = new Fl_Button(W - 162, 52, 74, 24, tr("Stop"));
 	w->run = new Fl_Button(W - 84, 52, 74, 24, tr("Run"));
+	w->browse->labelsize(12);	// the Russian texts fit
+	w->edit->labelsize(12);
+	w->stop->labelsize(12);
+	w->run->labelsize(12);
 	w->browse->callback(cb_browse, w);
 	w->edit->callback(cb_edit, w);
 	w->stop->callback(cb_stop, w);

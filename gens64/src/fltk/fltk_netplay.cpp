@@ -1261,8 +1261,6 @@ static void update_window(void)
 		s += ctl.empty() ? " (watching)" : " (" + ctl + ")";
 		if (p.mask & 1)
 			s += tr(" - host");
-		if (p.self)
-			s += tr(" - you");
 		if (p.info.valid && !p.info.rom_name.empty())
 			s += " - " + p.info.rom_name;
 		list->add(s.c_str());
@@ -1516,7 +1514,7 @@ void Gui_Netplay_Window(void)
 		b_stop->callback(cb_stop);
 		b_stop->tooltip(tr("Host: stop the game for all (the connection stays); then open another game (with a key)\n"
 			"or \"Start for all\" to go on. Players who have the game in their ROM history open it by themselves."));
-		b_load = new Fl_Button(440, 405, 250, 25, tr("Load for all..."));
+		b_load = new Fl_Button(440, 405, 250, 25, tr("Load State..."));
 		b_load->callback(cb_load);
 		b_load->tooltip(tr("Load a state for all players (F8 / Load State in netplay does the same)"));
 		status_box = new Fl_Box(10, 435, 680, 45);

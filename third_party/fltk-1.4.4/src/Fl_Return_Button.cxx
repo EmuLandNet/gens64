@@ -41,10 +41,8 @@ void Fl_Return_Button::draw() {
   Fl_Boxtype bt = value() ? (down_box()?down_box():fl_down(box())) : box();
   int dx = Fl::box_dx(bt);
   draw_box(bt, value() ? selection_color() : color());
-  int W = h();
-  if (w()/3 < W) W = w()/3;
-  fl_return_arrow(x()+w()-(W+dx), y(), W, h());
-  draw_label(x()+dx, y(), w()-(dx+W+dx), h());
+  // gens64: no return arrow (Enter still presses the button); the label in the whole button
+  draw_label(x()+dx, y(), w()-2*dx, h());
   if (Fl::focus() == this) draw_focus();
 }
 

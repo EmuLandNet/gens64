@@ -131,7 +131,7 @@ static Hotkey hotkeys[] =
 	// Graphics
 	{ "FullscreenKey", "Fullscreen Mode On/Off", HK_NONE, 0x7A, cmd, GUI_FULL_SCREEN },		// F11
 	{ "FullscreenKey2", "Fullscreen Mode On/Off (key 2)", HK_ALT, 0x0D, cmd, GUI_FULL_SCREEN },	// Alt+Enter
-	{ "StretchKey", "Integer Scaling On/Off", HK_SHIFT, 0x71, cmd, GUI_INTEGER_SCALE },		// Shift+F2
+	{ "StretchKey", "Integer Scaling On/Off", HK_NONE, 0, cmd, GUI_INTEGER_SCALE },	// gens64: no key by default (Gens.exe: Shift+F2)
 	{ "VSyncKey", "VSync On/Off", HK_SHIFT, 0x72, cmd, GUI_VSYNC },				// Shift+F3
 	{ "MotionBlurKey", "Fast Blur On/Off", HK_SHIFT, 0x78, cmd, GUI_FAST_BLUR },			// Shift+F9
 	{ "RamSearchKey", "Ram Search", HK_NONE, 0, cmd, GUI_RAM_SEARCH },

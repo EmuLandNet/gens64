@@ -2207,8 +2207,10 @@ void Fl_WinAPI_Window_Driver::makeWindow() {
       // Thin border and title bar
       case 1:
         style |= WS_DLGFRAME | WS_CAPTION;
+        // gens64: the close button for modal windows too (Windows 11 showed none); minimize: not modal
+        style |= WS_SYSMENU;
         if (!w->modal())
-          style |= WS_SYSMENU | WS_MINIMIZEBOX;
+          style |= WS_MINIMIZEBOX;
         break;
 
       // Thick, resizable border and title bar, with maximize button

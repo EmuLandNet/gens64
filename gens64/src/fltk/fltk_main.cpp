@@ -25,6 +25,7 @@
 #endif
 
 #include <FL/Fl.H>
+#include <FL/Fl_Window.H>
 #include <FL/fl_ask.H>
 #include <FL/Fl_Native_File_Chooser.H>
 #include <FL/fl_utf8.h>
@@ -943,7 +944,7 @@ bool Gui_Main_Loop_Step(bool allow_sleep, bool allow_emulate)
 	return true;
 }
 
-// the command line of Gens.exe (ParseCmdLine.cpp): -rom, -play, -readwrite, -loadstate, -pause, and for
+// the command line of Gens.exe (ParseCmdLine.cpp): -rom, -play, -readwrite, -loadstate, -pause, -lua, and for
 // the sync tests (tools/movietest.py) -hashlog, -moviestate, -stopframe, -batch; a lone name is a ROM
 static const char *arg_value(int argc, char **argv, const char *name)
 {
@@ -973,6 +974,7 @@ int main(int argc, char **argv)
 	const char *rom = arg_value(argc, argv, "-rom"), *movie = arg_value(argc, argv, "-play");
 	const char *hashlog = arg_value(argc, argv, "-hashlog"), *movie_state = arg_value(argc, argv, "-moviestate");
 	const char *stop = arg_value(argc, argv, "-stopframe"), *state = arg_value(argc, argv, "-loadstate");
+	const char *lua = arg_value(argc, argv, "-lua");
 	if (!rom && argc == 2 && argv[1][0] != '-')
 		rom = argv[1];
 	Gui_Batch = arg_flag(argc, argv, "-batch");
@@ -1010,6 +1012,12 @@ int main(int argc, char **argv)
 		MainMovie.ReadOnly = 0;
 	if (state)
 		Load_State((char *) state);
+	if (lua)	// a script window that runs it, as -lua of Gens.exe
+	{
+		const char *error = GensOpenScript(lua, NULL, false);
+		if (error)
+			fprintf(stderr, "gens-fltk: the Lua script \"%s\": %s\n", lua, error);
+	}
 	if (arg_flag(argc, argv, "-pause"))
 		Paused = 1;
 	Gui_Update_Menu();
@@ -1024,6 +1032,11 @@ int main(int argc, char **argv)
 	while (running && Gui_Window_Shown())
 		Gui_Main_Loop_Step(true, true);
 
+	// the windows go first: closing the game below (SRAM, netplay, sound) would otherwise show the idle
+	// intro effect for a moment, and the program is gone at once for the user
+	while (Fl_Window *w = Fl::first_window())
+		w->hide();
+	Fl::flush();
 	if (!Gui_Batch)
 		Save_Config_Gui(cfg_name);
 	if (Game)

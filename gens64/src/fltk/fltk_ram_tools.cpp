@@ -821,6 +821,8 @@ void Gui_Ram_Watch(void)
 			ww_buttons[i] = i < 5 ? new Fl_Button(W - 94, y, 86, 26, tr(labels[i]))
 				: new Fl_Button(W - 94 + (i - 5) * 44, 34 + 5 * 32 + 16, 42, 26, labels[i]);
 			ww_buttons[i]->callback(ww_command, (void *) (intptr_t) cmds[i]);
+			if (i < 5)
+				ww_buttons[i]->labelsize(12);	// the Russian texts fit
 		}
 		Fl_Box *rest = new Fl_Box(W - 94, H - 10, 1, 1);
 		rest->hide();

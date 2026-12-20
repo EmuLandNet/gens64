@@ -863,7 +863,8 @@ void Gui_Draw_Movie_Overlay(int X, int Y, int W, int H, double k)
 	bool right = pos == FRAME_COUNTER_TOP_RIGHT || pos == FRAME_COUNTER_BOTTOM_RIGHT;
 	double sx = W / (IS_FULL_X_RESOLUTION ? 320.0 : 256.0);	// the picture's own pixels to the screen
 	double sy = k;
-	int size = (int) (7 * sy + 0.5);
+	// the size of the messages and the FPS when not double sized (draw_styled, fltk_video.cpp)
+	int size = (int) (4.5 * sy);
 	if (size < 8)
 		size = 8;
 	fl_font(FL_COURIER_BOLD, size);
