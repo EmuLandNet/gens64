@@ -33,6 +33,7 @@
 #include <FL/fl_draw.H>
 #include <FL/Fl_Native_File_Chooser.H>
 #include <FL/fl_utf8.h>
+#include <FL/filename.H>
 
 #include "fltk_gui.h"
 #include "host_temp.h"
@@ -117,11 +118,93 @@ void Gui_Prune_Rom_History(void)
 		Save_Config_Gui(cfg_file_name());
 }
 
+// ---- the BIOS files in a folder (20.12): a BIOS field that names a folder (a new configuration:
+// data/bios/) takes the file found there, by its CRC32 (32X, TMSS) or its header (Sega CD: "SEGA" at
+// 0x100, the region at 0x1F0); the field then names the file (saved in gens.cfg)
+
+static uint32_t crc32_of(const unsigned char *d, size_t n)
+{
+	static uint32_t t[256];
+	if (!t[1])
+		for (uint32_t i = 0; i < 256; i++)
+		{
+			uint32_t c = i;
+			for (int k = 0; k < 8; k++)
+				c = (c & 1) ? 0xEDB88320u ^ (c >> 1) : c >> 1;
+			t[i] = c;
+		}
+	uint32_t c = 0xFFFFFFFFu;
+	for (size_t i = 0; i < n; i++)
+		c = t[(c ^ d[i]) & 0xFF] ^ (c >> 8);
+	return c ^ 0xFFFFFFFFu;
+}
+
+static bool is_folder(const char *path)
+{
+	size_t l = strlen(path);
+	return l && (path[l - 1] == '/' || path[l - 1] == '\\' || fl_filename_isdir(path));
+}
+
+void Gui_Find_Bios(void)
+{
+	enum { B_TMSS, B_32G, B_32M, B_32S, B_US, B_EU, B_JA, B_N };
+	char *field[B_N] = { Genesis_Bios, _32X_Genesis_Bios, _32X_Master_Bios, _32X_Slave_Bios, US_CD_Bios, EU_CD_Bios, JA_CD_Bios };
+	bool changed = false;
+	for (int b = 0; b < B_N; b++)
+	{
+		if (!is_folder(field[b]))
+			continue;
+		std::string dir = field[b];
+		if (dir.back() != '/' && dir.back() != '\\')
+			dir += '/';
+		dirent **list = NULL;
+		int n = fl_filename_list(dir.c_str(), &list, fl_casealphasort);
+		for (int i = 0; i < n; i++)
+		{
+			std::string name = list[i]->d_name;
+			if (name.empty() || name.back() == '/' || name[0] == '.')
+				continue;
+			std::string path = dir + name;
+			FILE *f = fl_fopen(path.c_str(), "rb");
+			if (!f)
+				continue;
+			static unsigned char buf[0x40000];
+			size_t len = fread(buf, 1, sizeof(buf), f);
+			bool more = fgetc(f) != EOF;
+			fclose(f);
+			if (more || !len)
+				continue;
+			uint32_t crc = crc32_of(buf, len);
+			int kind = -1;
+			if (len == 256 && crc == 0x5C12EAE8u) kind = B_32G;
+			else if (len == 2048 && crc == 0xDD9C46B8u) kind = B_32M;
+			else if (len == 1024 && crc == 0xBFDA1FE5u) kind = B_32S;
+			else if (len == 2048 && crc == 0x3F888CF4u) kind = B_TMSS;
+			else if ((len == 0x20000 || len == 0x40000) && !memcmp(buf + 0x100, "SEGA", 4))
+				kind = buf[0x1F0] == 'U' ? B_US : buf[0x1F0] == 'E' ? B_EU : buf[0x1F0] == 'J' ? B_JA : -1;
+			if (kind == b)
+			{
+				snprintf(field[b], 1024, "%s", path.c_str());
+				changed = true;
+				break;
+			}
+		}
+		fl_filename_free_list(&list, n);
+	}
+	if (changed)
+	{
+		Options_Paths_Changed();
+		Init_Genesis_Bios();
+		if (!Gui_Batch)
+			Save_Config_Gui(cfg_file_name());
+	}
+}
+
 // the BIOS files a ROM needs (by its header / extension, without loading it): a missing one is named
 // before anything changes (the game running stays); Yes opens Options > BIOS Files
 static bool bios_missing(const char *what, const char *path)
 {
-	if (path[0] && fl_access(path, 0) == 0)
+	if (path[0] && fl_access(path, 0) == 0 && !is_folder(path))
 		return false;
 	std::string text = tr_fmt("%s not found:\n%s\n\nOpen the BIOS files settings?", tr(what), path[0] ? path : tr("(not set)"));
 	if (Core_Ask("Gens", text.c_str(), 1))
@@ -148,6 +231,7 @@ static bool segacd_bios_ok(void)
 
 static bool bios_ok_for(const char *name)
 {
+	Gui_Find_Bios();	// files put in the BIOS folder since
 	char path[1024];
 	strncpy(path, name, sizeof(path) - 1);
 	path[sizeof(path) - 1] = 0;
@@ -170,6 +254,7 @@ static bool bios_ok_for(const char *name)
 // Sega CD without a disc (G_main.cpp: ID_FILES_BOOTCD, there from a CD drive): the BIOS's screen
 static void boot_segacd(void)
 {
+	Gui_Find_Bios();
 	if (!segacd_bios_ok())
 		return;
 	if (MainMovie.File)
@@ -576,12 +661,18 @@ void Gui_Command(int command)
 {
 	if (command == GUI_HARD_RESET && Netplay_Reset(true))
 		return;	// netplay: for all
-	if (Netplay_Active() && (command == GUI_PAUSE ||
-		(Netplay_Settings_Locked() && (command == GUI_GAME_GENIE || command == GUI_SOUND_ENABLE ||
+	if (command == GUI_PAUSE && Netplay_Active())
+	{
+		// 20.12: the host pauses netplay for all
+		if (!Netplay_Toggle_Pause())
+			Gui_Info("Only the host pauses netplay", 2500, false);
+		return;
+	}
+	if (Netplay_Active() && ((Netplay_Settings_Locked() && (command == GUI_GAME_GENIE || command == GUI_SOUND_ENABLE ||
 		command == GUI_SPRITE_LIMIT || command == GUI_PLAY_MOVIE ||	/* recording: fltk_movie.cpp (20.12) */
 		command == GUI_WATCH_FROM_BEGINNING || command == GUI_RESUME_RECORD))))
 	{
-		Gui_Info(command == GUI_PAUSE ? "No pause in netplay" : "Not in netplay (the host: Stop game first)", 2500, false);
+		Gui_Info("Not in netplay (the host: Pause game first)", 2500, false);
 		return;
 	}
 	if (command == GUI_OPEN_RECENT_MOVIE)
@@ -954,6 +1045,7 @@ static void init_core(void)
 
 	Init_CD_Driver();
 	Init_Tab();
+	Gui_Find_Bios();
 	Init_Genesis_Bios();
 	Gui_Prune_Rom_History();	// gens64: deleted / moved ROMs leave the history (gens.cfg saved)
 }

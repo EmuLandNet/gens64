@@ -49,6 +49,7 @@ char Watch_Dir[1024];	// also RAM Watch (fltk_ram_tools.cpp)
 char ScrShot_Dir[1024];	// fltk_graphics.cpp: screenshots
 char Video_Dir[1024];	// fltk_record.cpp: the video recordings ([General] Video path, 20.12)
 static bool paths_changed = false;	// the directories / BIOS dialogs were confirmed: their keys are written
+void Options_Paths_Changed(void) { paths_changed = true; }	// Gui_Find_Bios too (20.12)
 char Data_Dir[1024];	// [FLTK] Data path: the folder of the data made with a new gens.cfg (20.12; BIOS files open there)
 
 // a new gens.cfg (20.12): a folder for everything of Options > Directories in data (relative to the folder
@@ -972,7 +973,10 @@ void Gui_Bios_Files(void)
 	static const char *groups[] = { "Genesis BIOS file", "32X BIOS files", "SEGA CD BIOS files" };
 	static const int starts[] = { 0, 1, 4 };
 	if (path_dialog(tr("BIOS files configuration"), labels, values, 7, false, groups, starts, 3))
+	{
+		Gui_Find_Bios();	// a folder given: the files in it (20.12)
 		Init_Genesis_Bios();
+	}
 }
 
 // ---------------------------------------------------------------------------------------------------

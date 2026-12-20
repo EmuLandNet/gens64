@@ -271,6 +271,10 @@ void Netplay_Command_Line(const char *server, const char *nick, const char *key,
 void Netplay_Quit(void);
 bool Netplay_Settings_Locked(void);	// in netplay: the settings of the emulation not to be changed
 bool Netplay_Reset(bool hard);		// in netplay: the reset for all; false: not in netplay
+void Gui_Find_Bios(void);
+void Options_Paths_Changed(void);	// fltk_options.cpp: the paths and BIOS fields are written to gens.cfg	// fltk_main.cpp: BIOS fields naming a folder take the file found there
+bool Netplay_Toggle_Pause(void);	// the host: pause / go on for all; false: not the host
+std::string Netplay_Pause_Text(void);	// "Netplay paused: why" over the picture; "" when playing
 bool Netplay_Controller_Used(int c);	// netplay: a player has controller c (0..3)
 void Netplay_Log(const char *text, bool error);	// a line of the netplay log ("* " added)
 // fltk_movie.cpp, a movie recorded in netplay (20.12): the recorder's only; parts from a state

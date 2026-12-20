@@ -539,6 +539,8 @@ static void process(mnp *m, int cmd, uint32_t len, const uint8_t *p, uint32_t pl
 		if (a < 32 && b < 32)
 			for (int i = 0; i < m->nplayers; i++)
 			{
+				if (m->players[i].self)
+					continue;	/* ours came with CTRL_CHANGE already (swapped twice before) */
 				uint32_t v = m->players[i].mask, ba = (v >> a) & 1, bb = (v >> b) & 1;
 				v &= ~((1u << a) | (1u << b));
 				m->players[i].mask = v | (ba << b) | (bb << a);

@@ -165,6 +165,22 @@ static void draw_overlays(const Pic_Rect &r)
 		draw_styled(info_text, Message_Style, r.x, r.y, r.w, r.h, r.k);
 	if (Game && Show_FPS)
 		draw_fps(r.x, r.y, r.w, r.h, r.k);
+	// netplay paused (20.12): shown as long as it lasts, in the middle
+	std::string np = Netplay_Pause_Text();
+	if (!np.empty())
+	{
+		int size = (int) (7 * r.k + 0.5);
+		if (size < 12)
+			size = 12;
+		fl_font(FL_HELVETICA_BOLD, size);
+		int lw = r.w - 2 * size, tw = 0, th = 0;
+		fl_measure(np.c_str(), tw = lw, th, 0);
+		int bw = tw + size, bh = th + size / 2;
+		int bx = r.x + (r.w - bw) / 2, by = r.y + (r.h - bh) / 2;
+		fl_rectf(bx, by, bw, bh, fl_rgb_color(0x20, 0x20, 0x20));
+		fl_color(FL_WHITE);
+		fl_draw(np.c_str(), bx + size / 2, by + size / 4, tw, th, FL_ALIGN_CENTER | FL_ALIGN_WRAP);
+	}
 }
 
 // ---------------------------------------------------------------------------------------------------
