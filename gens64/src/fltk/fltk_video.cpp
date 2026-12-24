@@ -924,10 +924,11 @@ void Video_Intro_Seed(void)
 }
 
 // the intro effect when no game runs (Intro_Style 2, Update_Crazy_Effect every 20 ms, as Gens.exe);
-// stops with a game, without the focus and without OpenGL
+// stops with a game, without the focus of Gens64 and without OpenGL
 static void intro_tick(void *)
 {
-	if (!Game && Intro_Style == 2 && use_gl() && Gui_Window_Active())
+	// 24.12: also with another window of Gens64 active (netplay, volume...), not under a modal dialog
+	if (!Game && Intro_Style == 2 && use_gl() && Gui_App_Active() && !Fl::modal())
 	{
 		gl_screen->intro_step = true;
 		gl_screen->redraw();

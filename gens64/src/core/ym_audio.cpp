@@ -168,11 +168,31 @@ extern "C" void YM_Audio_Resync(void)
 				continue;	// timers' values, key on/off, DAC data: not kept
 			if ((r & 3) == 3 && r >= 0x30)
 				continue;	// no channel / operator 4 in a group of 4
+			if (r >= 0xA0 && r <= 0xAF)
+				continue;	// the frequencies: in pairs below
 			int v = YM2612.REG[part][r];
 			if (r == 0x27)
 				v &= 0xC0;	// the mode of channel 3, not the timers
 			chip_write(part * 2, r);
 			chip_write(part * 2 + 1, v);
+		}
+	// the frequencies (24.12): A4-A6 (block, high bits) only latch, A0-A2 apply the latch, so the high
+	// register first; channel 3's special mode (part 0): AC-AE then A8-AA. In address order the latch was
+	// empty when A0 was written: every note several octaves down until the game wrote it again
+	for (int part = 0; part < 2; part++)
+		for (int c = 0; c < 3; c++)
+		{
+			chip_write(part * 2, 0xA4 + c);
+			chip_write(part * 2 + 1, YM2612.REG[part][0xA4 + c]);
+			chip_write(part * 2, 0xA0 + c);
+			chip_write(part * 2 + 1, YM2612.REG[part][0xA0 + c]);
+			if (part == 0)
+			{
+				chip_write(0, 0xAC + c);
+				chip_write(1, YM2612.REG[0][0xAC + c]);
+				chip_write(0, 0xA8 + c);
+				chip_write(1, YM2612.REG[0][0xA8 + c]);
+			}
 		}
 	chip_write(0, 0x2A);
 	chip_write(1, ((YM2612.DACdata >> 7) + 0x80) & 0xFF);
