@@ -562,7 +562,7 @@ static void power_on(void)
 		Pre_Load_Rom(NULL, rom.c_str());
 		Gens64_Clear_SRAM();
 	}
-	else if (_32X_Started)
+	else if (_32X_Started && !SegaCD_Started)
 	{
 		Pre_Load_Rom(NULL, rom.c_str());
 		memset(SRAM, 0, sizeof(SRAM));

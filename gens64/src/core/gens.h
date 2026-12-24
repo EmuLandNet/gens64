@@ -75,6 +75,10 @@ int Do_Genesis_Frame(void);
 int Init_32X(struct Rom *MD_Rom);
 void Reset_32X();
 int Do_32X_Frame_No_VDP(void);
+int Do_CD32X_Frame(void);	// gens64: Sega CD + 32X (24.12)
+int Do_CD32X_Frame_No_VDP(void);
+int Init_SegaCD_Or_CD32X(char *iso_name);	// Init_SegaCD, and the 32X if the disc is for it (CD32X_Force)
+extern int CD32X_Force;	// the next Sega CD opened: -1 by the disc, 0 without the 32X, 1 with it
 int Do_32X_Frame(void);
 
 int Init_SegaCD(char *iso_name);

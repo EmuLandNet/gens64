@@ -515,7 +515,7 @@ void Gui_Hard_Reset(void)
 		MainMovie.Status = MOVIE_PLAYING;
 	if (Genesis_Started)
 		Reset_Genesis();
-	else if (_32X_Started)
+	else if (_32X_Started && !SegaCD_Started)
 		Reset_32X();
 	else if (SegaCD_Started)
 		Reset_SegaCD();
@@ -526,7 +526,7 @@ void Gui_Hard_Reset(void)
 	frameSearchInitialized = false;
 	if (Genesis_Started)
 		Core_Info_L("Genesis reseted", "Genesis reset");
-	else if (_32X_Started)
+	else if (_32X_Started && !SegaCD_Started)
 		Core_Info_L("32X reseted", "32X reset");
 	else if (SegaCD_Started)
 		Core_Info_L("SegaCD reseted", "SegaCD reset");

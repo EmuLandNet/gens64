@@ -187,7 +187,7 @@ void BeginMoviePlayback()
 			Core_Info_L("Genesis reseted", "Genesis reset");
             if(MainMovie.ClearSRAM) Gens64_Clear_SRAM(); // gens64: FF for flash/EEPROM saves
 		}
-		else if (_32X_Started)
+		else if (_32X_Started && !SegaCD_Started)
 		{
 			Pre_Load_Rom(NULL, Recent_Rom[0]);
 			Core_Info_L("32X reseted", "32X reset");
@@ -204,7 +204,10 @@ void BeginMoviePlayback()
 				Reset_SegaCD();
 			}
 			else
+			{
+				CD32X_Force = CD32X_Mode;	// gens64: the 32X as it was (24.12)
 				Pre_Load_Rom(NULL, Recent_Rom[0]);
+			}
 			g_dontResetAudioCache = 0;
 			Core_Info_L("SegaCD reseted", "SegaCD reset");
             if(MainMovie.ClearSRAM) { if (SegaCD_Mode1) Gens64_Clear_SRAM(); else memset(SRAM, 0, sizeof(SRAM)); }

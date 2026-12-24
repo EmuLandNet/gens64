@@ -500,7 +500,7 @@ int Open_Rom(const char *NameTemp, int type_index)
 			break;
 
 		case 3:		// Sega CD image
-			SegaCD_Started = Init_SegaCD(PhysicalName);
+			SegaCD_Started = Init_SegaCD_Or_CD32X(PhysicalName);	// gens64: a disc for the 32X too (24.12)
 			Core_Menu_Changed();
 			return SegaCD_Started ? 1 : -1;
 			break;
@@ -782,6 +782,7 @@ void Free_Rom(Rom *Rom_MD)
 	_32X_Started = 0;
 	SegaCD_Started = 0;
 	SegaCD_Mode1 = 0;	// gens64
+	CD32X_Mode = 0;
 	Game = NULL;
 	
 	if (Rom_MD)

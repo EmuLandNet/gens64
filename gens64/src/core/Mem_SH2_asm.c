@@ -94,13 +94,17 @@ static u32 pwm_full(const u8 *rp, const u8 *wp)
 {
 	return PWM_FULL_TAB[RD32(rp) * PWM_BUF_SIZE + RD32(wp)];
 }
+/* gens64 (24.12): bit 8 of 4000 (CART): 0 = a cartridge, 1 = none (Sega CD + 32X: the BIOS boots the
+   SH2s from the CD's program) */
+extern int CD32X_Mode;
+#define CART ((u8)(CD32X_Mode ? 1 : 0))
 static u32 reg_rb(u32 a, int slave, SH2_CONTEXT *ctx)
 {
 	u32 r = a & 0x3F;
 	IO(ctx, 10);
 	switch (r)
 	{
-	case 0x00: return (u8)((u8)(M[O_ADEN] + M[O_ADEN]) | FM);
+	case 0x00: return (u8)((u8)(M[O_ADEN] + M[O_ADEN]) | FM | CART);
 	case 0x01: return M[slave ? O_SINT : O_MINT];
 	case 0x05: return M[O_HIC];
 	case 0x06: return M[O_DREQ_ST + 1];
@@ -155,7 +159,7 @@ static u32 reg_rw(u32 a, u32 eax, int slave, SH2_CONTEXT *ctx)
 	IO(ctx, slave ? 14 : 16);
 	switch (r)
 	{
-	case 0x00: return (u32)(u8)(FM | (u8)(M[O_ADEN] + M[O_ADEN])) << 8 | M[slave ? O_SINT : O_MINT];
+	case 0x00: return (u32)(u8)(FM | CART | (u8)(M[O_ADEN] + M[O_ADEN])) << 8 | M[slave ? O_SINT : O_MINT];
 	case 0x04: return M[O_HIC];
 	case 0x06: return (u32)M[O_DREQ_ST + 1] << 8 | (u8)(M[O_RV] | M[O_DREQ_ST]);
 	case 0x08: return RD16(M + O_DREQ_SRC + 2);

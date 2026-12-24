@@ -1134,6 +1134,7 @@ H(SH2_Write_Word_FF)
 	return 0;
 }
 
+extern int CD32X_Mode;	/* Mem_M68k_asm.c */
 /* DMA: transfer through the context's handlers (asm convention: eax = the handler's own address) */
 static void dma_xfer(SH2_CONTEXT *c, void *rf, void *wf, u32 src, u32 dst)
 {
@@ -1184,8 +1185,11 @@ static void chcr_write(SH2_CONTEXT *c, int ch, u32 d)
 		dreq_mode = 0;
 	}
 	unit = size[ts >> 2];
-	if (unit & 8)
-		count *= 4;	/* 16 byte unit: 4 longs */
+	if ((unit & 8) && !CD32X_Mode)
+		count *= 4;	/* 16 byte unit: 4 longs (sic: the SH2 counts longs, TCR - 4 per unit: 4 times too many;
+			   kept for the 32X's movies; gens64 24.12: Sega CD + 32X as the SH2, as PicoDrive: Night
+			   Trap 32X copies its line table and picture to the frame buffer this way, and the 4 times
+			   longer copy ran over the overwrite image, the line table among it) */
 	unit &= 7;
 	esi = *sar;
 	edi = *dar;
@@ -1209,6 +1213,12 @@ static void chcr_write(SH2_CONTEXT *c, int ch, u32 d)
 		{
 			/* sic: goes on while DREQ is set, whatever the count */
 			if (!(ch ? c->DREQ1 : c->DREQ0))
+				break;
+			/* gens64 (24.12): Sega CD + 32X: up to the count, as the SH2 (Night Trap 32X streams its
+			   video through the FIFO in pieces longer than a transfer: going on wrote past the frame
+			   buffer into its overwrite image, over the line table). Not for the 32X alone: its movies
+			   keep r341's emulation */
+			if (CD32X_Mode && !count)
 				break;
 		}
 		else if (!count)

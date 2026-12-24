@@ -257,10 +257,10 @@ int Load_State(char *Name)
 	int len;
 
 	len = GENESIS_STATE_LENGTH;
-	if (Genesis_Started); //So it doesn't return zero if the SegaCD and 32X aren't running
-	else if (SegaCD_Started) len += SEGACD_LENGTH_EX;
-	else if (_32X_Started) len += G32X_LENGTH_EX;
-	else return 0;
+	if (!Genesis_Started && !SegaCD_Started && !_32X_Started)
+		return 0;
+	if (SegaCD_Started) len += SEGACD_LENGTH_EX;
+	if (_32X_Started) len += G32X_LENGTH_EX;	// gens64: both with the Sega CD + 32X (24.12)
 
 	frameadvSkipLag_Rewind_State_Buffer_Valid = false;
 	s_nextInputCondensedSet = false;
@@ -535,7 +535,7 @@ int Save_State_To_Buffer_ (unsigned char *buf)
 
 	len = GENESIS_STATE_LENGTH; //Upthmodif - tweaked the length determination system;Modif N - used to be GENESIS_STATE_FILE_LENGTH, which I think is a major bug because then the amount written and the amount read are different - this change was necessary to append anything to the save (i.e. for bulletproof re-recording)
 	if (SegaCD_Started) len += SEGACD_LENGTH_EX; //upthmodif - fixed for new, additive, length determination
-	else if (_32X_Started) len += G32X_LENGTH_EX; //upthmodif - fixed for new, additive, length determination
+	if (_32X_Started) len += G32X_LENGTH_EX; // gens64: both with the Sega CD + 32X (24.12)
 
 	if (Ram_68k_2MB) len += RAM_EXT_SIZE; // gens64
 	if (Rom_Mapper == ROM_MAPPER_PAPRIUM && (!SegaCD_Started || SegaCD_Mode1) && !_32X_Started) len += PAPRIUM_STATE_SIZE; // gens64

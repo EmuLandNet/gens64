@@ -853,7 +853,7 @@ static void record_movie(void)
 			Core_Info_L("Genesis reseted", "Genesis reset");
 			Gens64_Clear_SRAM();
 		}
-		else if (_32X_Started)
+		else if (_32X_Started && !SegaCD_Started)
 		{
 			Pre_Load_Rom(NULL, Recent_Rom[0]);
 			Core_Info_L("32X reseted", "32X reset");
@@ -867,7 +867,10 @@ static void record_movie(void)
 			else if (CD_Load_System == CDROM_)
 				Reset_SegaCD();
 			else
+			{
+				CD32X_Force = CD32X_Mode;	// gens64: the 32X as it was (24.12)
 				Pre_Load_Rom(NULL, Recent_Rom[0]);
+			}
 			g_dontResetAudioCache = 0;
 			Core_Info_L("SegaCD reseted", "SegaCD reset");
 			if (SegaCD_Mode1)

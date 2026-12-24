@@ -76,10 +76,10 @@ void Gui_Set_Window_Title_Game(void)
 	char title[1100];
 	if (Genesis_Started)
 		snprintf(title, sizeof(title), GENS_NAME " - %s : %s", (CPU_Mode == 1 || Game_Mode == 0) ? "Megadrive" : "Genesis", Game->Rom_Name_W);
-	else if (_32X_Started)
+	else if (_32X_Started && !SegaCD_Started)
 		snprintf(title, sizeof(title), GENS_NAME " - 32X (%s) : %s", CPU_Mode == 1 ? "PAL" : "NTSC", Game->Rom_Name_W);
 	else if (SegaCD_Started)
-		snprintf(title, sizeof(title), GENS_NAME " - %s : %s", (CPU_Mode == 1 || Game_Mode == 0) ? "MegaCD" : "SegaCD", Rom_Name);
+		snprintf(title, sizeof(title), GENS_NAME " - %s%s : %s", (CPU_Mode == 1 || Game_Mode == 0) ? "MegaCD" : "SegaCD", _32X_Started ? " 32X" : "", Rom_Name);
 	else
 		return;
 	for (int i = 0; title[i] && title[i + 1]; i++)	// no double spaces (Gens.exe)
@@ -95,7 +95,7 @@ void Gui_Change_Country(int num)
 	{
 	default:
 	case -1:
-		if (Genesis_Started || _32X_Started)
+		if ((Genesis_Started || _32X_Started) && !SegaCD_Started)
 			Detect_Country_Genesis();
 		else if (SegaCD_Started)
 			Detect_Country_SegaCD();

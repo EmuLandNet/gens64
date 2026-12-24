@@ -2023,6 +2023,351 @@ DO_FRAME_HEADER(Do_32X_Frame_No_VDP, Do_32X_Frame_No_VDP)
 	return Do_32X_Frame(true);
 }
 
+// gens64 (24.12): Sega CD + 32X: Do_32X_Frame with the Sega CD's parts of Do_SegaCD_Frame (the sub
+// 68000 at the end of each line, the CDC, its timer, PCM and the CD audio)
+int Do_CD32X_Frame(bool fast)
+{
+	struct Scope { Scope(){Inside_Frame=1;} ~Scope(){Inside_Frame=0;}} scope;	
+
+	int i, j, k, l, p_i, p_j, p_k, p_l, *buf[2];
+	int HInt_Counter, HInt_Counter_32X;
+	int CPL_PWM;
+
+	if ((CPU_Mode) && (VDP_Reg.Set2 & 0x8))	VDP_Num_Vis_Lines = 240;
+	else VDP_Num_Vis_Lines = 224;
+
+	if(!disableSound)
+	{
+		YM_Buf[0] = PSG_Buf[0] = LeftAudioBuffer();
+		YM_Buf[1] = PSG_Buf[1] = RightAudioBuffer();
+	}
+	YM_Len = PSG_Len = 0;
+
+	CPL_PWM = CPL_M68K * 3;
+	CPL_S68K = 795;
+
+	PWM_Cycles = Cycles_SSH2 = Cycles_MSH2 = Cycles_M68K = Cycles_Z80 = Cycles_S68K = 0;
+	Last_BUS_REQ_Cnt = -1000;
+
+	main68k_tripOdometer();
+	sub68k_tripOdometer();
+	z80_Clear_Odo(&M_Z80);
+	SH2_Clear_Odo(&M_SH2);
+	SH2_Clear_Odo(&S_SH2);
+	PWM_Clear_Timer();
+
+	Patch_Codes();
+
+	VRam_Flag = 1;
+
+	VDP_Status &= 0xFFF7;							// Clear V Blank
+	if (VDP_Reg.Set4 & 0x2) VDP_Status ^= 0x0010;
+	VDP_Reg_Set2_Current = VDP_Reg.Set2;
+	VDP_Reg_Set4_Current = VDP_Reg.Set4;
+	_32X_VDP.State &= ~0x8000;
+
+	HInt_Counter = VDP_Reg.H_Int;					// Hint_Counter = step d'interruption H
+	HInt_Counter_32X = _32X_HIC;
+
+	p_i = 84;
+	p_j = (p_i * CPL_MSH2) / CPL_M68K;
+	p_k = (p_i * CPL_SSH2) / CPL_M68K;
+	p_l = p_i * 3;
+
+	if (fast)
+		FakeVDPScreen = true;
+
+	for(VDP_Current_Line = 0; VDP_Current_Line < VDP_Num_Vis_Lines; VDP_Current_Line++)
+	{
+		if(!disableSound)
+		{
+			buf[0] = LeftAudioBuffer() + Sound_Extrapol[VDP_Current_Line][0];
+			buf[1] = RightAudioBuffer() + Sound_Extrapol[VDP_Current_Line][0];
+			if (PCM_Enable) Update_PCM(buf, Sound_Extrapol[VDP_Current_Line][1]);
+			YM2612_DacAndTimers_Update(buf, Sound_Extrapol[VDP_Current_Line][1]);
+			PWM_Update(buf, Sound_Extrapol[VDP_Current_Line][1]);
+			YM_Len += Sound_Extrapol[VDP_Current_Line][1];
+			PSG_Len += Sound_Extrapol[VDP_Current_Line][1];
+		}
+
+		i = Cycles_M68K + (p_i * 2);
+		j = Cycles_MSH2 + (p_j * 2);
+		k = Cycles_SSH2 + (p_k * 2);
+		l = PWM_Cycles + (p_l * 2);
+
+		Fix_Controllers();
+		Cycles_M68K += CPL_M68K;
+		Cycles_MSH2 += CPL_MSH2;
+		Cycles_SSH2 += CPL_SSH2;
+		Cycles_Z80 += CPL_Z80;
+		if (S68K_State == 1) Cycles_S68K += CPL_S68K;
+		Update_CDC_TRansfert();
+		PWM_Cycles += CPL_PWM;
+		if (DMAT_Length) main68k_addCycles(Update_DMA());
+		VDP_Status |= 0x0004;			// HBlank = 1
+		_32X_VDP.State |= 0x6000;
+
+		main68k_exec(i - p_i);
+		SH2_Exec(&M_SH2, j - p_j);
+		SH2_Exec(&S_SH2, k - p_k);
+		PWM_Update_Timer(l - p_l);
+
+		VDP_Status &= ~0x0004;			// HBlank = 0
+		_32X_VDP.State &= ~0x6000;
+
+		if (--HInt_Counter < 0)
+		{
+			HInt_Counter = VDP_Reg.H_Int;
+			VDP_Int |= 0x4;
+			Update_IRQ_Line();
+		}
+
+		if (--HInt_Counter_32X < 0)
+		{
+			HInt_Counter_32X = _32X_HIC;
+			if (_32X_MINT & 0x04) SH2_Interrupt(&M_SH2, 10);
+			if (_32X_SINT & 0x04) SH2_Interrupt(&S_SH2, 10);
+		}
+
+		if (!fast)
+			Render_Line_32X();
+
+#ifdef _DEBUG
+		static int _32X_Prev_Rend_Mode = -1;
+		if (_32X_Rend_Mode != _32X_Prev_Rend_Mode)
+		{
+			char temp[20];
+			sprintf(temp,"32X Video Mode: %d",_32X_Rend_Mode);
+			Core_Set_Title(temp);
+			_32X_Prev_Rend_Mode = _32X_Rend_Mode;
+		}
+#endif
+
+		/* instruction by instruction execution */
+		
+		while (i < Cycles_M68K)
+		{
+			main68k_exec(i);
+			SH2_Exec(&M_SH2, j);
+			SH2_Exec(&S_SH2, k);
+			PWM_Update_Timer(l);
+			i += p_i;
+			j += p_j;
+			k += p_k;
+			l += p_l;
+		}
+
+		main68k_exec(Cycles_M68K);
+		SH2_Exec(&M_SH2, Cycles_MSH2);
+		SH2_Exec(&S_SH2, Cycles_SSH2);
+		PWM_Update_Timer(PWM_Cycles);
+		sub68k_exec(Cycles_S68K);
+		if (Z80_State == 3) z80_Exec(&M_Z80, Cycles_Z80);
+		else z80_Set_Odo(&M_Z80, Cycles_Z80);
+		Update_SegaCD_Timer();
+	}
+
+	if (!fast)
+	{
+		FakeVDPScreen = false;
+		Render_MD_Screen32X();
+	}
+
+	if(!disableSound)
+	{
+		buf[0] = LeftAudioBuffer() + Sound_Extrapol[VDP_Current_Line][0];
+		buf[1] = RightAudioBuffer() + Sound_Extrapol[VDP_Current_Line][0];
+		if (PCM_Enable) Update_PCM(buf, Sound_Extrapol[VDP_Current_Line][1]);
+		YM2612_DacAndTimers_Update(buf, Sound_Extrapol[VDP_Current_Line][1]);
+		PWM_Update(buf, Sound_Extrapol[VDP_Current_Line][1]);
+		YM_Len += Sound_Extrapol[VDP_Current_Line][1];
+		PSG_Len += Sound_Extrapol[VDP_Current_Line][1];
+	}
+
+	i = Cycles_M68K + p_i;
+	j = Cycles_MSH2 + p_j;
+	k = Cycles_SSH2 + p_k;
+	l = PWM_Cycles + p_l;
+
+	Fix_Controllers();
+	Cycles_M68K += CPL_M68K;
+	Cycles_MSH2 += CPL_MSH2;
+	Cycles_SSH2 += CPL_SSH2;
+	Cycles_Z80 += CPL_Z80;
+	if (S68K_State == 1) Cycles_S68K += CPL_S68K;
+	Update_CDC_TRansfert();
+	PWM_Cycles += CPL_PWM;
+	if (DMAT_Length) main68k_addCycles(Update_DMA());
+	if (--HInt_Counter < 0)
+	{
+		VDP_Int |= 0x4;
+		Update_IRQ_Line();
+	}
+
+	if (--HInt_Counter_32X < 0)
+	{
+		HInt_Counter_32X = _32X_HIC;
+		if (_32X_MINT & 0x04) SH2_Interrupt(&M_SH2, 10);
+		if (_32X_SINT & 0x04) SH2_Interrupt(&S_SH2, 10);
+	}
+
+	VDP_Status |= 0x000C;			// VBlank = 1 et HBlank = 1 (retour de balayage vertical en cours)
+	_32X_VDP.State |= 0xE000;		// VBlank = 1, HBlank = 1, PEN = 1
+
+	if (_32X_VDP.State & 0x10000) _32X_VDP.State |= 1;
+	else _32X_VDP.State &= ~1;
+
+	_32X_Set_FB();
+
+	while (i < (Cycles_M68K - 360))
+	{
+		main68k_exec(i);
+		SH2_Exec(&M_SH2, j);
+		SH2_Exec(&S_SH2, k);
+		PWM_Update_Timer(l);
+		i += p_i;
+		j += p_j;
+		k += p_k;
+		l += p_l;
+	}
+
+	main68k_exec(Cycles_M68K - 360);
+	sub68k_exec(Cycles_S68K - 586);
+	if (Z80_State == 3) z80_Exec(&M_Z80, Cycles_Z80 - 168);
+	else z80_Set_Odo(&M_Z80, Cycles_Z80 - 168);
+
+	VDP_Status &= ~0x0004;			// HBlank = 0
+	_32X_VDP.State &= ~0x4000;
+	VDP_Status |= 0x0080;			// V Int happened
+
+	VDP_Int |= 0x8;
+	Update_IRQ_Line();
+	if (_32X_MINT & 0x08) SH2_Interrupt(&M_SH2, 12);
+	if (_32X_SINT & 0x08) SH2_Interrupt(&S_SH2, 12);
+	z80_Interrupt(&M_Z80, 0xFF);
+
+	while (i < Cycles_M68K)
+	{
+		main68k_exec(i);
+		SH2_Exec(&M_SH2, j);
+		SH2_Exec(&S_SH2, k);
+		PWM_Update_Timer(l);
+		i += p_i;
+		j += p_j;
+		k += p_k;
+		l += p_l;
+	}
+
+	main68k_exec(Cycles_M68K);
+	SH2_Exec(&M_SH2, Cycles_MSH2);
+	SH2_Exec(&S_SH2, Cycles_SSH2);
+	PWM_Update_Timer(PWM_Cycles);
+	sub68k_exec(Cycles_S68K);
+	if (Z80_State == 3) z80_Exec(&M_Z80, Cycles_Z80);
+	else z80_Set_Odo(&M_Z80, Cycles_Z80);
+	Update_SegaCD_Timer();
+
+	for(VDP_Current_Line++; VDP_Current_Line < VDP_Num_Lines; VDP_Current_Line++)
+	{
+		if(!disableSound)
+		{
+			buf[0] = LeftAudioBuffer() + Sound_Extrapol[VDP_Current_Line][0];
+			buf[1] = RightAudioBuffer() + Sound_Extrapol[VDP_Current_Line][0];
+			if (PCM_Enable) Update_PCM(buf, Sound_Extrapol[VDP_Current_Line][1]);
+			YM2612_DacAndTimers_Update(buf, Sound_Extrapol[VDP_Current_Line][1]);
+			PWM_Update(buf, Sound_Extrapol[VDP_Current_Line][1]);
+			YM_Len += Sound_Extrapol[VDP_Current_Line][1];
+			PSG_Len += Sound_Extrapol[VDP_Current_Line][1];
+		}
+
+		i = Cycles_M68K + (p_i * 2);
+		j = Cycles_MSH2 + (p_j * 2);
+		k = Cycles_SSH2 + (p_k * 2);
+		l = PWM_Cycles + (p_l * 2);
+
+		Fix_Controllers();
+		Cycles_M68K += CPL_M68K;
+		Cycles_MSH2 += CPL_MSH2;
+		Cycles_SSH2 += CPL_SSH2;
+		Cycles_Z80 += CPL_Z80;
+		if (S68K_State == 1) Cycles_S68K += CPL_S68K;
+		Update_CDC_TRansfert();
+		PWM_Cycles += CPL_PWM;
+		if (DMAT_Length) main68k_addCycles(Update_DMA());
+		VDP_Status |= 0x0004;			// HBlank = 1
+		_32X_VDP.State |= 0x6000;
+
+		main68k_exec(i - p_i);
+		SH2_Exec(&M_SH2, j - p_j);
+		SH2_Exec(&S_SH2, k - p_k);
+		PWM_Update_Timer(l - p_l);
+
+		VDP_Status &= ~0x0004;			// HBlank = 0
+		_32X_VDP.State &= ~0x6000;
+
+		if (--HInt_Counter_32X < 0)
+		{
+			HInt_Counter_32X = _32X_HIC;
+			if ((_32X_MINT & 0x04) && (_32X_MINT & 0x80)) SH2_Interrupt(&M_SH2, 10);
+			if ((_32X_SINT & 0x04) && (_32X_SINT & 0x80)) SH2_Interrupt(&S_SH2, 10);
+		}
+
+		/* instruction by instruction execution */
+		
+		while (i < Cycles_M68K)
+		{
+			main68k_exec(i);
+			SH2_Exec(&M_SH2, j);
+			SH2_Exec(&S_SH2, k);
+			PWM_Update_Timer(l);
+			i += p_i;
+			j += p_j;
+			k += p_k;
+			l += p_l;
+		}
+
+		main68k_exec(Cycles_M68K);
+		SH2_Exec(&M_SH2, Cycles_MSH2);
+		SH2_Exec(&S_SH2, Cycles_SSH2);
+		PWM_Update_Timer(PWM_Cycles);
+		sub68k_exec(Cycles_S68K);
+		if (Z80_State == 3) z80_Exec(&M_Z80, Cycles_Z80);
+		else z80_Set_Odo(&M_Z80, Cycles_Z80);
+		Update_SegaCD_Timer();
+	}
+
+	if(!disableSound)
+	{
+		PSG_Special_Update();
+		YM2612_Special_Update();
+		int *cdbuf[2] = { LeftAudioBuffer(), RightAudioBuffer() };
+		Update_CD_Audio(cdbuf, Seg_Length);
+	}
+	YM_Audio_Frame(LeftAudioBuffer(), RightAudioBuffer(), Seg_Length, !disableSound);	// gens64: the YM2612 heard (ym_audio.h)
+	PSG_Audio_Frame(LeftAudioBuffer(), RightAudioBuffer(), Seg_Length, !disableSound);	// gens64: the PSG heard (psg_audio.h)
+	CD32X_Audio_Frame(LeftAudioBuffer(), RightAudioBuffer(), Seg_Length, !disableSound);	// gens64: PCM, PWM (cd32x_audio.h)
+	if(!disableSound && !disableSound2)
+	{
+		Core_Sound_Frame_Done();	// gens64: WAV and AVI dumps (interface)
+		if (GYM_Dumping) Core_GYM_Write((unsigned char) 0, (unsigned char) 0, (unsigned char) 0);
+	}
+
+	if (!fast)
+		Core_Ram_Search_Update();
+
+	return 1;
+}
+
+DO_FRAME_HEADER(Do_CD32X_Frame, Do_CD32X_Frame_No_VDP)
+{
+	return Do_CD32X_Frame(false);
+}
+
+DO_FRAME_HEADER(Do_CD32X_Frame_No_VDP, Do_CD32X_Frame_No_VDP)
+{
+	return Do_CD32X_Frame(true);
+}
+
 /*************************************/
 /*              SEGA CD              */
 /*************************************/
@@ -2225,6 +2570,123 @@ int Reload_SegaCD(char *iso_name)
 }
 
 
+// gens64: Sega CD + 32X (24.12, docs/cd-modes.md): a disc with "SEGA 32X" at 0x100 of its header
+// (Night Trap 32X...) on a Sega CD with the 32X and no cartridge. The Sega CD runs as in Init_SegaCD;
+// the 32X as in Init_32X without a cartridge: the SH2s read 4000 bit 8 = 1 (no cartridge, Mem_SH2_asm.c)
+// and their BIOS boots from what the disc's program gives them; the main 68000's map: CD32X_Map
+// (Mem_M68k_asm.c). The frame: Do_CD32X_Frame (Do_32X_Frame with the sub 68000, the CD drive and PCM).
+int CD32X_Force = -1;	// the next Sega CD opened: -1 by the disc's header, 0 without the 32X, 1 with it
+
+static int cd32x_load_bios(void)
+{
+	FILE *f;
+	if (!(f = fopen(_32X_Genesis_Bios, "rb")))
+	{
+		Core_Message("Error", "Your 32X bios files aren't correctly configured :\nGenesis 32X bios not found.\nGo to menu 'Option -> Bios/Misc Files' to set up them");
+		return 0;
+	}
+	fread(&_32X_Genesis_Rom[0], 1, 256, f);
+	Byte_Swap(&_32X_Genesis_Rom[0], 256);
+	fclose(f);
+	if (!(f = fopen(_32X_Master_Bios, "rb")))
+	{
+		Core_Message("Error", "Your 32X bios files aren't correctly configured :\nMaster SH2 bios not found.\nGo to menu 'Option -> Bios/Misc Files' to set up them");
+		return 0;
+	}
+	fread(&_32X_MSH2_Rom[0], 1, 2 * 1024, f);
+	fclose(f);
+	if (!(f = fopen(_32X_Slave_Bios, "rb")))
+	{
+		Core_Message("Error", "Your 32X bios files aren't correctly configured :\nSlave SH2 bios not found.\nGo to menu 'Option -> Bios/Misc Files' to set up them");
+		return 0;
+	}
+	fread(&_32X_SSH2_Rom[0], 1, 1 * 1024, f);
+	fclose(f);
+	return 1;
+}
+
+// the 32X's state at power on (Init_32X), without the cartridge's
+static void cd32x_hw_init(void)
+{
+	memset(_32X_Rom, 0, 4 * 1024 * 1024);	// no cartridge (the SH2s' 02000000)
+	for (int contextNum = 0; contextNum < 2; contextNum++)
+	{
+		SH2_CONTEXT* context = (contextNum == 0) ? &M_SH2 : &S_SH2;
+		memset(&context->IO_Reg, 0, sizeof(context->IO_Reg));
+		memset(&context->DVCR, 0, sizeof(context->BCR1) + ((char*)&context->BCR1 - (char*)&context->DVCR));
+		context->BCR1 = 0x03F0 | (contextNum ? 0x8000 : 0);
+		static const unsigned char wdt[8] = {16 - 1, 16 - 6, 16 - 7, 16 - 8, 16 - 9, 16 - 10, 16 - 12, 16 - 13};
+		static const unsigned char frt[4] = {8 - 3, 8 - 5, 8 - 7, 0};
+		memcpy(context->WDT_Tab, wdt, 8);
+		memcpy(context->FRT_Tab, frt, 4);
+	}
+	memset(_32X_Ram, 0, sizeof(_32X_Ram));
+	memset(_MSH2_Reg, 0, sizeof(_MSH2_Reg));
+	memset(_SSH2_Reg, 0, sizeof(_SSH2_Reg));
+	memset(_SH2_VDP_Reg, 0, sizeof(_SH2_VDP_Reg));
+	memset(_32X_VDP_CRam, 0, sizeof(_32X_VDP_CRam));
+	memset(_32X_Comm, 0, sizeof(_32X_Comm));
+	Cycles_MSH2 = 0;
+	Cycles_SSH2 = 0;
+	volatile unsigned int *pwmEnable = &PWM_Enable;	// (Init_32X: the store kept)
+	unsigned int pwmEnabled = *pwmEnable;
+	memset(&PWM_FIFO_R, 0, sizeof(PWM_Out_R_Tmp) + ((char*)&PWM_Out_R_Tmp - (char*)&PWM_FIFO_R));
+	*pwmEnable = pwmEnabled;
+}
+
+// the 32X at a reset (Reset_32X without the cartridge's parts; the 68000 is reset by Reset_SegaCD)
+static void cd32x_reset(void)
+{
+	_32X_ADEN = _32X_RES = _32X_FM = _32X_RV = 0;
+	MSH2_Reset();
+	SSH2_Reset();
+	_32X_VDP_Reset();
+	CD32X_Map();
+	PWM_Init();
+	if (CPU_Mode)
+		_32X_VDP.Mode &= ~0x8000;
+	else
+		_32X_VDP.Mode |= 0x8000;
+	_32X_VDP.State |= 0x2000;
+}
+
+// after Init_SegaCD: the 32X too (1), none (0: the Sega CD alone), failed (-1)
+static int cd32x_attach(void)
+{
+	int want = CD32X_Force;
+	CD32X_Force = -1;
+	if (want < 0)
+		want = !memcmp(CD_Data, "SEGA 32X", 8);	// (CD_Data: the disc from 0x100)
+	if (!want)
+		return 0;
+	if (!cd32x_load_bios())
+		return -1;
+	cd32x_hw_init();
+	CD32X_Mode = 1;
+	cd32x_reset();
+	Cycles_MSH2 = Cycles_SSH2 = 0;
+	_32X_Started = 1;
+	Update_Frame = Do_CD32X_Frame;
+	Update_Frame_Fast = Do_CD32X_Frame_No_VDP;
+	char title[300];
+	snprintf(title, sizeof(title), GENS_NAME " - Sega CD 32X : %s", CD_Title);
+	Core_Set_Title(title);
+	Core_Menu_Changed();
+	return 1;
+}
+
+int Init_SegaCD_Or_CD32X(char *iso_name)
+{
+	if (!Init_SegaCD(iso_name))
+		return 0;
+	if (cd32x_attach() < 0)
+	{
+		SegaCD_Started = 0;
+		return 0;
+	}
+	return 1;
+}
+
 void Reset_SegaCD()
 {
 	char *Bios_To_Use;
@@ -2287,6 +2749,8 @@ void Reset_SegaCD()
 	if (CPU_Mode) VDP_Status |= 1;
 	else VDP_Status &= ~1;
 
+	if (CD32X_Mode)
+		cd32x_reset();	// gens64: the 32X beside it
 }
 
 // gens64: Sega CD mode 1 (24.12, docs/cd-modes.md): the cartridge open (Init_Genesis) and the Sega CD

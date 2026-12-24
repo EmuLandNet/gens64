@@ -669,6 +669,7 @@ static void M68K_Write_Word_VDP(u32 a, u32 d)
    word RAM at 600000, mirrored up to 7FFFFF), its registers at A12000. The BIOS is kept apart (the
    cartridge is in Rom_Data); the level 4 vector (A12006) is that of the BIOS area. */
 int SegaCD_Mode1 = 0;
+int CD32X_Mode = 0;	/* gens64: Sega CD + 32X (24.12, docs/cd-modes.md): CD32X_Map */
 u8 Mode1_Bios[0x20000];	/* byte swapped as Rom_Data */
 #define CD_VEC (SegaCD_Mode1 ? Mode1_Bios : Rom_Data)
 
@@ -1725,6 +1726,55 @@ void Mode1_Map(void)
 	D.RW[20] = (void *)m1_rw_misc;
 	D.WB[10] = D.WBC[10] = (void *)m1_wb_misc;
 	D.WW[10] = (void *)m1_ww_misc;
+}
+
+/* ======================= gens64: Sega CD + 32X (24.12) ======================= */
+/* The 32X with the Sega CD and no cartridge (ares: bus/inline.hpp, the 32X cartridge board): the main
+   68000 sees the Sega CD at 000000-3FFFFF as without the 32X (the 32X's vectors at 000000-0000FF show
+   only over a cartridge), the 32X's frame buffer at 840000-87FFFF (_32X_Set_FB sets entry 16), nothing
+   at 880000-9FFFFF (no cartridge), and both register sets at A00000-A7FFFF: the Sega CD's at
+   A12000-A1202F, the 32X's (A130EC "MARS", A15100-A151FF). */
+/* below A13000 (the Z80, the I/O, A11100/A11200, the Sega CD's registers) as the Sega CD (with the
+   Genesis' Z80 bus timing S1MMU hung at its loading screen), from A13000 the 32X's */
+static u32 cdx_rb_misc(u32 a)
+{
+	return a < 0xA13000 ? M68K_Read_Byte_Misc_CD(a) : M68K_Read_Byte_Misc_32X(a);
+}
+static u32 cdx_rw_misc(u32 a)
+{
+	return a < 0xA13000 ? M68K_Read_Word_Misc_CD(a) : M68K_Read_Word_Misc_32X(a);
+}
+static void cdx_wb_misc(u32 a, u32 d)
+{
+	if (a < 0xA13000)
+		M68K_Write_Byte_Misc_CD(a, d);
+	else
+		M68K_Write_Byte_Misc_32X(a, d);
+}
+static void cdx_ww_misc(u32 a, u32 d)
+{
+	if (a < 0xA13000)
+		M68K_Write_Word_Misc_CD(a, d);
+	else
+		M68K_Write_Word_Misc_32X(a, d);
+}
+/* after Init_Memory_M68K (SEGACD) */
+void CD32X_Map(void)
+{
+	int i;
+	if (!CD32X_Mode)
+		return;
+	for (i = 16; i < 20; i++)
+	{
+		D.RB[i] = BAD_RB;
+		D.RW[i] = BAD_RW;
+	}
+	D.WB[8] = D.WBC[8] = D.WB[9] = D.WBC[9] = D.WW[8] = D.WW[9] = BAD_W;
+	D.RB[20] = (void *)cdx_rb_misc;
+	D.RW[20] = (void *)cdx_rw_misc;
+	D.WB[10] = D.WBC[10] = (void *)cdx_wb_misc;
+	D.WW[10] = (void *)cdx_ww_misc;
+	_32X_Set_FB();	/* the frame buffer at 840000 (entry 16) */
 }
 
 /* ======================= gens64: TMSS (24.12) ======================= */

@@ -36,6 +36,8 @@ void TMSS_Power_On(const char *bios, int allowed);
 void TMSS_Off(void);
 void TMSS_Map(void);
 void Mode1_Map(void);	/* gens64: Sega CD mode 1 */
+void CD32X_Map(void);	/* gens64: Sega CD + 32X */
+extern int CD32X_Mode;
 const char *Gens64_TMSS_Bios(void);	/* Gens.cpp: NULL in a movie */
 
 struct STARSCREAM_PROGRAMREGION M68K_Fetch[32] =	/* gens64: 32 entries (r341: 7), for M68K_Set_Rom_Fetch */
@@ -401,6 +403,8 @@ void M68K_Reset(int System_ID, char Hard)
 	TMSS_Map();
 	if (System_ID == GENESIS)
 		Mode1_Map();	/* gens64: Sega CD mode 1: the Sega CD at 400000 (Mem_M68k_asm.c) */
+	if (System_ID == SEGACD)
+		CD32X_Map();	/* gens64: Sega CD + 32X: the 32X at 800000 and A15100 */
 	{
 		/* gens64: Escape 2042: RAM writes through M68K_WB for the prefetch hack (Mem_M68k_asm.c) */
 		extern int Gens64_Prefetch_Hack;
@@ -440,6 +444,8 @@ void S68K_Reset(void)
 
 void M68K_32X_Mode()
 {
+	if (CD32X_Mode)
+		return;	/* gens64: Sega CD + 32X: no cartridge, the Sega CD's map stays (CD32X_Map) */
 //	if (_32X_ADEN && !_32X_RV)			// 32X ON
 	if (_32X_ADEN)			// 32X ON
 	{
@@ -539,6 +545,8 @@ void M68K_32X_Mode()
 
 void M68K_Set_32X_Rom_Bank()
 {
+	if (CD32X_Mode)
+		return;
 	if (_32X_ADEN && !_32X_RV)
 	{
 		M68K_Fetch[1].offset = GA(&Rom_Data[Bank_SH2 << 20]) - 0x900000;

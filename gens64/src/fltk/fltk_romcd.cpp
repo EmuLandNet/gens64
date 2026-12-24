@@ -5,8 +5,8 @@
 //   - a 32X ROM + CD: CD32X from the cartridge (Doom CD32X, KOBO) — not yet;
 //   - the RAM cartridge + CD: CD32X from the disc, the 32X program loaded into the cartridge (OpenLara)
 //     — not yet;
-//   - no cartridge + a disc with "SEGA 32X" at 0x100 of its header: CD32X from the disc (Night Trap
-//     32X...) — not yet; any other disc: the Sega CD as Open ROM.
+//   - no cartridge: the Sega CD, with the 32X if the disc has "SEGA 32X" at 0x100 of its header (Night
+//     Trap 32X...; Auto) or as chosen.
 // "No" 32X with a 32X ROM: its 68000 part on a Mega Drive with the Sega CD (mode 1). Images: .cue (with
 // its data file) or .chd; no MP3 tracks. The pairs opened go into File > History (fltk_history.cpp).
 #include <stdio.h>
@@ -176,11 +176,11 @@ Mode decide(const Pair &p)
 	}
 	else if (p.cart == CART_RAM)
 		m.text = m.x32 ? tr("Sega CD + 32X + RAM cartridge: not supported yet") : tr("The RAM cartridge works only with the 32X");
-	else if (m.x32)
-		m.text = tr("Sega CD + 32X: not supported yet");
+	else if (p.cart == CART_ROM)
+		m.text = tr("Sega CD + 32X with a cartridge: not supported yet");
 	else
 	{
-		m.text = tr("Sega CD");
+		m.text = m.x32 ? tr("Sega CD + 32X") : tr("Sega CD");	// 24.12: from the disc (CD32X_Force)
 		m.ok = m.sega_cd_only = true;
 	}
 	return m;
@@ -353,7 +353,9 @@ void Gui_Open_Rom_CD(void)
 		return;
 	if (m.sega_cd_only)
 	{
+		CD32X_Force = m.x32 ? 1 : 0;	// the 32X as chosen (Init_SegaCD_Or_CD32X)
 		Gui_Open_Rom(p.cd.c_str());	// the Sega CD as Open ROM
+		CD32X_Force = -1;
 		return;
 	}
 	Gui_Open_Rom_CD_Pair(p.rom.c_str(), p.cd.c_str(), p.cart, p.x32);

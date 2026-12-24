@@ -339,6 +339,11 @@ static void build_menu(void)
 	{
 		item("&CPU/Reset &main 68000", NULL, cb_reset, GUI_RESET_68K, game);
 		item("&CPU/Reset &sub 68000", NULL, cb_reset, GUI_RESET_SUB68K, game | NL);
+		if (_32X_Started)	// 24.12: Sega CD + 32X
+		{
+			item("&CPU/Reset master SH2", NULL, cb_reset, GUI_RESET_MSH2, game | NL);
+			item("&CPU/Reset slave SH2", NULL, cb_reset, GUI_RESET_SSH2, game | NL);
+		}
 	}
 	else if (_32X_Started)
 	{
@@ -348,7 +353,7 @@ static void build_menu(void)
 	}
 	else
 		item("&CPU/Reset &68000", NULL, cb_reset, GUI_RESET_68K, game);
-	bool cd_menu = !Genesis_Started && !_32X_Started;
+	bool cd_menu = !Genesis_Started && (!_32X_Started || SegaCD_Started);
 	item("&CPU/Reset &Z80", NULL, cb_reset, GUI_RESET_Z80, game | (cd_menu ? D : 0) | NL);
 	if (cd_menu)
 		item("&CPU/&Perfect SegaCD Synchro", NULL, cb_segacd_synchro, 0, T | (SegaCD_Accurate ? FL_MENU_VALUE : 0) | D | NL);
@@ -370,12 +375,12 @@ static void build_menu(void)
 	item("&Sound/&YM2612", NULL, cb_chip, GUI_SOUND_YM2612, T | (YM2612_Enable ? FL_MENU_VALUE : 0) | NL);
 	item("&Sound/&PSG", NULL, cb_chip, GUI_SOUND_PSG, T | (PSG_Enable ? FL_MENU_VALUE : 0) | NL);
 	int last_chip = item("&Sound/&DAC", NULL, cb_chip, GUI_SOUND_DAC, T | (DAC_Enable ? FL_MENU_VALUE : 0) | NL);
-	if (!Genesis_Started && !_32X_Started)
+	if (!Genesis_Started && (!_32X_Started || SegaCD_Started))
 	{
 		item("&Sound/P&CM", NULL, cb_chip, GUI_SOUND_PCM, T | (PCM_Enable ? FL_MENU_VALUE : 0) | NL);
 		last_chip = item("&Sound/CDD&A", NULL, cb_chip, GUI_SOUND_CDDA, T | (CDDA_Enable ? FL_MENU_VALUE : 0) | NL);
 	}
-	if (!Genesis_Started && !SegaCD_Started)
+	if ((!Genesis_Started && !SegaCD_Started) || _32X_Started)
 		last_chip = item("&Sound/P&WM", NULL, cb_chip, GUI_SOUND_PWM, T | (PWM_Enable ? FL_MENU_VALUE : 0) | NL);
 	menubar->mode(last_chip, menubar->mode(last_chip) | D);
 	// the YM2612 heard (ym_audio.h): not the emulation, free in netplay

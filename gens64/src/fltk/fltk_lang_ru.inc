@@ -818,7 +818,7 @@
 { "Seeking to frame %u", "Переход к кадру %u" },
 { "Sega CD &SRAM Size", "Размер &SRAM Sega CD" },
 { "Sega CD + 32X + RAM cartridge: not supported yet", "Sega CD + 32X + RAM-картридж: ещё не поддерживается" },
-{ "Sega CD + 32X: not supported yet", "Sega CD + 32X: ещё не поддерживается" },
+{ "Sega CD + 32X with a cartridge: not supported yet", "Sega CD + 32X с картриджем: ещё не поддерживается" },
 { "Sega CD BIOS (Europe)", "BIOS Sega CD (Европа)" },
 { "Sega CD BIOS (Japan)", "BIOS Sega CD (Япония)" },
 { "Sega CD BIOS (Japan) / Sega CD BIOS (USA) / Sega CD BIOS (Europe)", "BIOS Sega CD (Япония) / BIOS Sega CD (США) / BIOS Sega CD (Европа)" },
