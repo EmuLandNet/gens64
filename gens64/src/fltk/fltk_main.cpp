@@ -87,35 +87,12 @@ static bool rom_file_exists(const char *name)
 	return path[0] && fl_access(path, 0) == 0;
 }
 
-static bool remove_from_history(const char *name)
-{
-	for (int i = 0; i < MAX_RECENT_ROMS; i++)
-	{
-		if (!Recent_Rom[i][0] || strcmp(Recent_Rom[i], name))
-			continue;
-		for (int j = i; j < MAX_RECENT_ROMS - 1; j++)
-			strcpy(Recent_Rom[j], Recent_Rom[j + 1]);
-		Recent_Rom[MAX_RECENT_ROMS - 1][0] = 0;
-		return true;
-	}
-	return false;
-}
-
 static const char *cfg_file_name(void);
 
 // at the start: the entries whose file was deleted or moved leave the history, and gens.cfg is saved
 void Gui_Prune_Rom_History(void)
 {
-	bool changed = false;
-	for (int i = 0; i < MAX_RECENT_ROMS; )
-	{
-		if (Recent_Rom[i][0] && !rom_file_exists(Recent_Rom[i]))
-		{
-			changed |= remove_from_history(Recent_Rom[i]);
-			continue;	// the next entry moved here
-		}
-		i++;
-	}
+	bool changed = History_Prune();	// fltk_history.cpp
 	if (changed && !Gui_Batch)
 		Save_Config_Gui(cfg_file_name());
 }
@@ -273,6 +250,12 @@ static bool segacd_bios_ok(void)
 			return true;
 		return !bios_missing("Sega CD BIOS (USA)", US_CD_Bios);
 	}
+}
+
+bool Gui_Segacd_Bios_Ok(void)
+{
+	Gui_Find_Bios();
+	return segacd_bios_ok();
 }
 
 static bool bios_ok_for(const char *name)
@@ -434,15 +417,20 @@ static void autoplay_movie(void)
 	Gui_Update_Menu();
 }
 
-int Gui_Open_Rom(const char *name)
+int Gui_Open_Rom(const char *name) { return Gui_Open_Rom_Ex(name, 0); }
+
+int Gui_Open_Rom_Ex(const char *name, int which)
 {
 	char chosen[1024];
 	if (!name)
 	{
 		Fl_Native_File_Chooser fc;
-		fc.title(tr("Open ROM"));
+		// 24.12: Open ROM - Mega Drive and 32X ROMs, Open Sega CD Image - the discs; the file opens by
+		// what it is (as a dropped one)
+		fc.title(which ? tr("Open Sega CD Image") : tr("Open ROM"));
 		fc.type(Fl_Native_File_Chooser::BROWSE_FILE);
-		fc.filter(tr_filter("Genesis / 32X / Sega CD\t*.{bin,smd,gen,md,32x,iso,cue,chd,raw,zip,7z}\nAll files\t*").c_str());
+		fc.filter(tr_filter(which ? "Sega CD\t*.{cue,chd,iso,raw}\nAll files\t*" :
+			"Genesis / 32X\t*.{bin,smd,gen,md,32x,zip,7z}\nAll files\t*").c_str());
 		Gui_Chooser_Start(fc, Rom_Dir, NULL);
 		if (fc.show() != 0)
 			return 0;
@@ -454,7 +442,7 @@ int Gui_Open_Rom(const char *name)
 	{
 		// gens64: a deleted / moved file (the history, a script, a dropped name): said, and out of the history
 		Gui_Info(tr_fmt("File not found: %s", name).c_str(), 5000, true);
-		if (remove_from_history(name))
+		if (History_Remove(name))
 		{
 			if (!Gui_Batch)
 				Save_Config_Gui(cfg_file_name());
@@ -485,9 +473,10 @@ int Gui_Rom_Opened(int loaded, bool autoplay)
 	if (loaded > 0)
 	{
 		Ram_Tools_Rom_Loaded();
+		History_Add_Current();	// before Netplay_Rom_Opened: the netplay window shows it
 		Netplay_Rom_Opened();
 	}
-		Debugger_New_Game();
+	Debugger_New_Game();
 	if (loaded > 0 && autoplay)
 		autoplay_movie();
 	return loaded;
@@ -741,17 +730,6 @@ static void sound_stereo(void)
 	Gui_Update_Menu();
 }
 
-// ---- ROM history ----
-
-void Gui_Open_Recent_Rom(int n)
-{
-	if (n < 0 || n >= MAX_RECENT_ROMS || !Recent_Rom[n][0])
-		return;
-	char name[1024];
-	strcpy(name, Recent_Rom[n]);	// Pre_Load_Rom reorders the list
-	Gui_Open_Rom(name);
-}
-
 bool Gui_Running(void) { return running; }
 
 void Gui_Command(int command)
@@ -830,14 +808,14 @@ void Gui_Command(int command)
 	switch (command)
 	{
 	case GUI_OPEN_ROM: Gui_Open_Rom(NULL); break;
+	case GUI_OPEN_CD_IMAGE: Gui_Open_Rom_Ex(NULL, 1); break;
 	case GUI_CLOSE_ROM: Gui_Close_Rom(); break;
 	case GUI_BOOT_SEGACD: boot_segacd(); break;
 	case GUI_LOAD_BRAM: bram_file(false); break;
 	case GUI_SAVE_BRAM_AS: bram_file(true); break;
-	case GUI_OPEN_RECENT_ROM: Gui_Open_Recent_Rom(0); break;
+	case GUI_OPEN_RECENT_ROM: History_Open(0); break;
 	case GUI_CLEAR_ROM_HISTORY:
-		for (int i = 0; i < MAX_RECENT_ROMS; i++)
-			Recent_Rom[i][0] = 0;
+		History_Clear();	// netplay's ids too
 		Gui_Update_Menu();
 		break;
 	case GUI_QUIT:

@@ -51,12 +51,7 @@ void Load_Config_Gui(const char *Conf_File)
 		Frame_Advance_Delay = 1;
 	Disable_Blue_Screen = Ini_Get_Int("Options", "Disable Blue Screen", 0);	// gens64: the blue screen of the pause by default
 	Intro_Style = Ini_Get_Int("General", "Intro Style", 2);	// gens64: gens-fltk with the intro effect by default (Gens.exe: none)
-	for (int i = 0; i < MAX_RECENT_ROMS; i++)
-	{
-		char key[16];
-		sprintf(key, "Rom %d", i + 1);
-		Ini_Get_String("General", key, "", Recent_Rom[i], 1024);
-	}
+	// 24.12: [General] Rom N (Gens.exe's ROM history) is not read nor written: File > History is [History]
 
 	// the movies (Load_Config of win32_config.cpp)
 	for (int i = 0; i < MAX_RECENT_MOVIES; i++)
@@ -98,7 +93,7 @@ void Load_Config_Gui(const char *Conf_File)
 	Tas_Load_Config();
 	Lua_Load_Config();
 	Record_Load_Config();
-	Netplay_Load_Config();
+	History_Load_Config();
 }
 
 // ---------------------------------------------------------------------------------------------------
@@ -232,19 +227,13 @@ void Save_Config_Gui(const char *Conf_File)
 	Tas_Save_Config(ini_set);
 	Lua_Save_Config(ini_set);
 	Record_Save_Config(ini_set);
-	Netplay_Save_Config(ini_set);
+	History_Save_Config(ini_set);
 	Hotkeys_Save(ini_set);
 
 #ifdef GENS64_REV
 	ini.set("General", "Gens64 Version", GENS_NAME ", build " GENS64_REV ", gens-fltk");	// which program wrote this file
 #endif
 	ini.set("General", "Rom path", Rom_Dir);
-	for (int i = 0; i < MAX_RECENT_ROMS; i++)
-	{
-		char key[16];
-		sprintf(key, "Rom %d", i + 1);
-		ini.set("General", key, Recent_Rom[i]);
-	}
 	ini.set("General", "State Number", Current_State);
 	for (int i = 0; i < MAX_RECENT_MOVIES; i++)
 	{

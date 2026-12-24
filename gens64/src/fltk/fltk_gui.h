@@ -17,6 +17,7 @@ enum Gui_Commands
 	GUI_HARD_RESET, GUI_PAUSE, GUI_TOGGLE_FAST_FORWARD,
 	GUI_SAVE_STATE_AS, GUI_LOAD_STATE_AS, GUI_NEXT_SLOT, GUI_PREVIOUS_SLOT,
 	GUI_SOUND_ENABLE, GUI_SOUND_STEREO, GUI_SOUND_MUTE,
+	GUI_OPEN_CD_IMAGE,	// File > Open Sega CD Image (24.12)
 	// the movies (fltk_movie.cpp: Gui_Movie_Command)
 	GUI_MOVIE_FIRST = 100,
 	GUI_PLAY_MOVIE = GUI_MOVIE_FIRST, GUI_RECORD_MOVIE, GUI_RESUME_RECORD, GUI_STOP_MOVIE,
@@ -28,7 +29,7 @@ enum Gui_Commands
 void Gui_Command(int command);
 extern int Current_State;		// the savestate slot (save.cpp)
 int Gui_Open_Rom(const char *name);	// NULL: ask for the file; > 0 loaded, 0 cancelled, < 0 failed
-void Gui_Open_Recent_Rom(int n);	// Recent_Rom[n]
+int Gui_Open_Rom_Ex(const char *name, int which);	// NULL: ask: which 0 a ROM, 1 a Sega CD image (24.12)
 void Gui_Save_State(int slot);		// slot -1: the current one
 void Gui_Load_State(int slot);
 void Gui_Set_State_Slot(int slot, bool message);
@@ -114,6 +115,8 @@ void Video_Flush(void);			// the picture drawn now
 Fl_Window *Gui_Main_Window(void);
 int Gui_Rom_Opened(int loaded, bool autoplay);	// fltk_main.cpp: after Pre_Load_Rom / Open_Rom_CD
 void Gui_Open_Rom_CD(void);	// fltk_romcd.cpp: File > Open ROM + CD (24.12)
+void Gui_Open_Rom_CD_Pair(const char *rom, const char *cd, int cart, int x32);	// ... a pair of the history
+bool Gui_Segacd_Bios_Ok(void);	// fltk_main.cpp: a Sega CD BIOS is set (else said)
 void Idle_Inhibit_Update(bool running);	// fltk_idle.cpp: the screen stays on while a game runs (24.12)
 void Idle_Inhibit_Quit(void);
 void Gui_Main_Window_Focus(void);	// the main window to the front, with the keys
@@ -215,6 +218,29 @@ void Gui_Update_Menu(void);	// the menu from the emulator's state (checked, acti
 // a message over the picture (Put_Info of Gens.exe): ms long; immediate: drawn now, else with the next frame
 void Gui_Info(const char *text, int ms, bool immediate);
 void Gui_Prune_Rom_History(void);	// fltk_main.cpp: the entries whose file is gone (at the start)
+// fltk_history.cpp (24.12): File > History: ROMs, Sega CD images, ROM + CD pairs, the latest first;
+// netplay finds the host's game in it by its id
+struct History_Entry
+{
+	char kind = 'R';	// 'R' a ROM, 'C' a Sega CD image, 'P' a ROM + CD pair
+	std::string md5, path, cd;	// the id (Netplay_Game_Id), the file, the image of a pair
+	long long size = 0, mtime = 0, size2 = 0, mtime2 = 0;
+	int cart = 1, x32 = 0;	// a pair: the dialog's cartridge and 32X
+};
+enum { HISTORY_MAX = 200, HISTORY_MENU = 10 };
+void History_Load_Config(void);
+void History_Save_Config(void (*set)(const char *section, const char *key, const char *value));
+void History_Pair_Options(int cart, int x32);	// before Open_Rom_CD: kept with the pair
+void History_Add_Current(void);	// a game was opened: first in the history
+int History_Count(void);
+const History_Entry &History_Get(int i);
+std::string History_Label(int i);
+void History_Open(int i);
+bool History_Remove(const char *path);	// a file not found: its entries out
+bool History_Prune(void);	// the entries whose files are gone out (true: changed)
+void History_Clear(void);
+std::string History_Path_For_Id(const std::string &md5);	// a ROM / image with this id, still the same file
+bool History_Is_Id(int i, const std::string &md5);
 // the controllers of the players from the keyboard (Update_Controllers of Gens.exe)
 void Gui_Read_Keyboard(void);
 void Input_Check_Autos(void);		// auto fire / auto hold toggles (Check_Misc_Key)
@@ -296,9 +322,8 @@ void Movie_Net_Before(void);		// a reset / a state comes: the part being recorde
 void Movie_Net_Applied(int what);	// ... applied: the next part (or the first one waited for)
 void Movie_Net_End(void);
 bool Movie_Net_Recording(void);	// a movie recorded in netplay (open, or waiting for its start)			// the game stopped / netplay ended: the recording ends
-void Netplay_Rom_Opened(void);		// Gui_Open_Rom: the ROM's id into [ROM MD5], the netplay window
-void Netplay_Load_Config(void);
-void Netplay_Save_Config(void (*set)(const char *section, const char *key, const char *value));
+void Netplay_Rom_Opened(void);		// Gui_Open_Rom: a game opened (the netplay window)
+std::string Netplay_Game_Id(void);	// the MD5 of the game now (the ROM; Sega CD: BIOS, disc header, tracks)
 std::string Gui_History_Label(const char *path);	// a short name for a ROM history entry (fltk_window.cpp)
 void Gui_Hard_Reset(void);
 

@@ -8,7 +8,7 @@
 //   - no cartridge + a disc with "SEGA 32X" at 0x100 of its header: CD32X from the disc (Night Trap
 //     32X...) — not yet; any other disc: the Sega CD as Open ROM.
 // "No" 32X with a 32X ROM: its 68000 part on a Mega Drive with the Sega CD (mode 1). Images: .cue (with
-// its data file) or .chd; no MP3 tracks. The last pairs: [ROM CD] Pair 1..10 of gens.cfg.
+// its data file) or .chd; no MP3 tracks. The pairs opened go into File > History (fltk_history.cpp).
 #include <stdio.h>
 #include <string.h>
 #include <string>
@@ -22,7 +22,6 @@
 #include <FL/Fl_Round_Button.H>
 #include <FL/Fl_Input.H>
 #include <FL/Fl_Choice.H>
-#include <FL/Fl_Hold_Browser.H>
 #include <FL/Fl_Native_File_Chooser.H>
 #include <FL/fl_utf8.h>
 #include <FL/filename.H>
@@ -40,7 +39,6 @@ namespace {
 
 enum Cart { CART_NONE, CART_ROM, CART_RAM };
 enum X32 { X32_AUTO, X32_YES, X32_NO };
-enum { MAX_PAIRS = 10 };
 
 struct Pair
 {
@@ -194,66 +192,6 @@ Mode decide(const Pair &p)
 	return m;
 }
 
-// [ROM CD] Pair N: cart <TAB> 32X <TAB> ROM <TAB> CD (names may have "|" of archives)
-std::vector<Pair> load_pairs(void)
-{
-	std::vector<Pair> v;
-	for (int i = 1; i <= MAX_PAIRS; i++)
-	{
-		char key[32], val[4096];
-		snprintf(key, sizeof(key), "Pair %d", i);
-		Ini_Get_String("ROM CD", key, "", val, sizeof(val));
-		std::string s = val;
-		size_t a = s.find('\t'), b = a == std::string::npos ? a : s.find('\t', a + 1), c = b == std::string::npos ? b : s.find('\t', b + 1);
-		if (c == std::string::npos)
-			continue;
-		Pair p;
-		p.cart = atoi(s.substr(0, a).c_str());
-		p.x32 = atoi(s.substr(a + 1, b - a - 1).c_str());
-		p.rom = s.substr(b + 1, c - b - 1);
-		p.cd = s.substr(c + 1);
-		if (p.cart < 0 || p.cart > 2 || p.x32 < 0 || p.x32 > 2 || p.cd.empty())
-			continue;
-		v.push_back(p);
-	}
-	return v;
-}
-
-void save_pairs(const std::vector<Pair> &v)
-{
-	for (int i = 0; i < MAX_PAIRS; i++)
-	{
-		char key[32];
-		snprintf(key, sizeof(key), "Pair %d", i + 1);
-		std::string s;
-		if (i < (int) v.size())
-			s = std::to_string(v[i].cart) + "\t" + std::to_string(v[i].x32) + "\t" + v[i].rom + "\t" + v[i].cd;
-		Gui_Config_Set_Now("ROM CD", key, s.c_str());
-	}
-}
-
-std::string base_name(const std::string &n)
-{
-	size_t s = n.find_last_of("/\\|");
-	return s == std::string::npos ? n : n.substr(s + 1);
-}
-
-std::string pair_label(const Pair &p)
-{
-	static const char *x[3] = { "", " [32X]", " [no 32X]" };
-	std::string c = p.cart == CART_ROM ? base_name(p.rom) : p.cart == CART_RAM ? tr("RAM cartridge") : tr("no cartridge");
-	std::string s = c + "  +  " + base_name(p.cd) + x[p.x32];
-	// @ starts a format in Fl_Browser
-	std::string r;
-	for (char ch : s)
-	{
-		if (ch == '@')
-			r += '@';
-		r += ch;
-	}
-	return r;
-}
-
 struct Dialog
 {
 	Fl_Double_Window *win;
@@ -261,10 +199,8 @@ struct Dialog
 	Fl_Input *rom, *cd;
 	Fl_Button *rom_pick;
 	Fl_Choice *x32;
-	Fl_Hold_Browser *list;
 	Fl_Box *mode;
 	Fl_Return_Button *ok;
-	std::vector<Pair> pairs;
 	bool done = false, go = false;
 
 	Pair current(void)
@@ -336,19 +272,6 @@ void cb_pick_rom(Fl_Widget *, void *)
 }
 void cb_pick_cd(Fl_Widget *, void *) { pick(dlg->cd, tr("Choose a CD image"), "Sega CD (cue, chd)\t*.{cue,chd}\nAll files\t*"); }
 
-void cb_list(Fl_Widget *, void *)
-{
-	int i = dlg->list->value() - 1;
-	if (i < 0 || i >= (int) dlg->pairs.size())
-		return;
-	dlg->show(dlg->pairs[i]);
-	if (Fl::event_clicks() && dlg->ok->active())
-	{
-		dlg->go = dlg->done = true;
-		dlg->win->hide();
-	}
-}
-
 void cb_ok(Fl_Widget *, void *)
 {
 	dlg->go = dlg->done = true;
@@ -369,10 +292,20 @@ void Gui_Open_Rom_CD(void)
 		return;
 	Dialog d;
 	dlg = &d;
-	d.pairs = load_pairs();
+	Pair last;	// the latest pair of the history
+	for (int i = 0; i < History_Count(); i++)
+		if (History_Get(i).kind == 'P')
+		{
+			const History_Entry &e = History_Get(i);
+			last.cart = e.cart;
+			last.x32 = e.x32;
+			last.rom = e.path;
+			last.cd = e.cd;
+			break;
+		}
 	const int W = 640, M = 10, LW = 110;
 	int y = M;
-	d.win = new Fl_Double_Window(W, 420, tr("Open ROM + CD"));
+	d.win = new Fl_Double_Window(W, 220, tr("Open ROM + CD"));
 	d.win->set_modal();
 	Fl_Box *l1 = new Fl_Box(M, y, LW, 25, tr("Cartridge:"));
 	l1->align(FL_ALIGN_INSIDE | FL_ALIGN_LEFT);
@@ -403,14 +336,6 @@ void Gui_Open_Rom_CD(void)
 	d.x32->add(tr("No"));
 	d.x32->callback(cb_changed);
 	y += 35;
-	Fl_Box *l2 = new Fl_Box(M, y, W - 2 * M, 20, tr("Last pairs (a double click opens):"));
-	l2->align(FL_ALIGN_INSIDE | FL_ALIGN_LEFT);
-	y += 22;
-	d.list = new Fl_Hold_Browser(M, y, W - 2 * M, 170);
-	for (const Pair &p : d.pairs)
-		d.list->add(pair_label(p).c_str());
-	d.list->callback(cb_list);
-	y += 178;
 	d.mode = new Fl_Box(M, y, W - 2 * M, 25);
 	d.mode->align(FL_ALIGN_INSIDE | FL_ALIGN_LEFT | FL_ALIGN_CLIP);
 	d.mode->labelfont(FL_BOLD);
@@ -422,9 +347,7 @@ void Gui_Open_Rom_CD(void)
 	d.win->end();
 	d.win->size(W, y + 28 + M);
 	d.win->callback(cb_cancel);
-	d.show(d.pairs.empty() ? Pair() : d.pairs[0]);
-	if (!d.pairs.empty())
-		d.list->select(1);
+	d.show(last);
 	d.win->show();
 	while (!d.done && d.win->shown())
 		Fl::wait();
@@ -434,20 +357,35 @@ void Gui_Open_Rom_CD(void)
 	dlg = NULL;
 	if (!d.go || !m.ok)
 		return;
-	// the pair first in the history
-	std::vector<Pair> v;
-	v.push_back(p);
-	for (const Pair &q : d.pairs)
-		if (q.cart != p.cart || q.x32 != p.x32 || q.rom != p.rom || q.cd != p.cd)
-			if (v.size() < MAX_PAIRS)
-				v.push_back(q);
-	save_pairs(v);
 	if (m.sega_cd_only)
 	{
 		Gui_Open_Rom(p.cd.c_str());	// the Sega CD as Open ROM
 		return;
 	}
-	int r = Gui_Rom_Opened(Open_Rom_CD(p.rom.c_str(), p.cd.c_str()), false);
-	if (r < 0)
+	Gui_Open_Rom_CD_Pair(p.rom.c_str(), p.cd.c_str(), p.cart, p.x32);
+}
+
+// the dialog's Open, a pair of File > History: mode 1 (the only pair played yet)
+void Gui_Open_Rom_CD_Pair(const char *rom, const char *cd, int cart, int x32)
+{
+	if (Netplay_Active())
+		return;
+	for (const char *f : { rom, cd })
+	{
+		std::string n = f;
+		n = n.substr(0, n.find('|'));
+		if (n.empty() || fl_access(n.c_str(), 0) != 0)
+		{
+			Gui_Info(tr_fmt("File not found: %s", f).c_str(), 5000, true);
+			if (History_Remove(f))
+				Gui_Update_Menu();
+			return;
+		}
+	}
+	if (!Gui_Segacd_Bios_Ok())
+		return;
+	std::string r = rom, c = cd;	// the names may be the history's, which opening reorders
+	History_Pair_Options(cart, x32);
+	if (Gui_Rom_Opened(Open_Rom_CD(r.c_str(), c.c_str()), false) < 0)
 		Gui_Info(tr("The ROM + CD could not be opened"), 4000, true);
 }

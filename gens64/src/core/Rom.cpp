@@ -533,6 +533,7 @@ int Open_Rom_CD(const char *rom, const char *iso)
 		return -1;	// a cartridge (a 32X ROM: its 68000 part, the 32X not emulated here yet)
 	}
 	Free_Rom(Game);
+	Update_Recent_Rom(LogicalName);	// Recent_Rom[0]: the file now (Paprium, YX5200: files beside it)
 	Update_Rom_Dir(LogicalName);
 	snprintf(Rom_Logical_Name, sizeof(Rom_Logical_Name), "%s", LogicalName);
 	Update_Rom_Name(LogicalName);

@@ -55,7 +55,7 @@ static Fl_Double_Window *main_win;
 // ROM history, the checked items and the shortcuts of the hotkeys (labels only: the hotkeys run them).
 
 static void cb_cmd(Fl_Widget *, void *v) { Gui_Command((int) (intptr_t) v); }
-static void cb_recent(Fl_Widget *, void *v) { Gui_Open_Recent_Rom((int) (intptr_t) v); }
+static void cb_recent(Fl_Widget *, void *v) { History_Open((int) (intptr_t) v); }
 static void cb_recent_movie(Fl_Widget *, void *v) { Gui_Open_Recent_Movie((int) (intptr_t) v); }
 static void cb_counter_pos(Fl_Widget *, void *v) { FrameCounterPosition = (int) (intptr_t) v; Gui_Update_Menu(); Gui_Redraw_Screen(); }
 static void cb_slot(Fl_Widget *, void *v) { Gui_Set_State_Slot((int) (intptr_t) v, false); }
@@ -200,24 +200,24 @@ static void build_menu(void)
 	menubar->clear();
 
 	item("&File/&Open ROM...", "OpenROMKey", cb_cmd, GUI_OPEN_ROM);
+	item("&File/Open Sega CD &Image...", "OpenCDImageKey", cb_cmd, GUI_OPEN_CD_IMAGE);	// 24.12
 	item("&File/Open ROM + &CD...", NULL, cb_romcd, 0, Netplay_Active() ? FL_MENU_INACTIVE : 0);	// 24.12 (fltk_romcd.cpp)
-	// the ROM history: short names (Gui_History_Label)
+	// the history (fltk_history.cpp): ROMs, images, ROM + CD pairs, short names (Gui_History_Label)
 	int n = 0, last = -1;
-	for (int i = 0; i < MAX_RECENT_ROMS; i++)
+	for (int i = 0; i < History_Count() && i < HISTORY_MENU; i++)
 	{
-		if (!Recent_Rom[i][0])
-			continue;
-		menu_label(label, "&File/ROM &History/", Gui_History_Label(Recent_Rom[i]).c_str());
-		last = item(label, i == 0 ? "OpenMostRecentROM" : NULL, cb_recent, i);
+		menu_label(label, "&File/&History/", History_Label(i).c_str());
+		int pair_off = History_Get(i).kind == 'P' && Netplay_Active() ? I : 0;	// a pair: not in netplay yet
+		last = item(label, i == 0 ? "OpenMostRecentROM" : NULL, cb_recent, i, pair_off);
 		n++;
 	}
 	if (n)
 	{
 		menubar->mode(last, menubar->mode(last) | D);
-		item("&File/ROM &History/&Clear History", NULL, cb_cmd, GUI_CLEAR_ROM_HISTORY);
+		item("&File/&History/&Clear History", NULL, cb_cmd, GUI_CLEAR_ROM_HISTORY);
 	}
 	else
-		item("&File/ROM &History", NULL, NULL, 0, I);
+		item("&File/&History", NULL, NULL, 0, I);
 	item("&File/&Boot Sega CD", "BootCDKey", cb_cmd, GUI_BOOT_SEGACD, NL);
 	item("&File/&Close ROM", "CloseROMKey", cb_cmd, GUI_CLOSE_ROM, game | D);
 	// the Backup RAM of the Sega CD (20.12): in the BIOS's menu (Boot Sega CD) the saves of any game
@@ -921,8 +921,9 @@ void Gui_Context_Menu(void)
 	auto divider = [&]() { if (!m.empty()) m.back().flags |= FL_MENU_DIVIDER; };
 	if (!Game)
 	{
-		add("&Load Last ROM", GUI_OPEN_RECENT_ROM, Recent_Rom[0][0] ? 0 : FL_MENU_INACTIVE);
+		add("&Load Last ROM", GUI_OPEN_RECENT_ROM, History_Count() ? 0 : FL_MENU_INACTIVE);
 		add("&Open ROM...", GUI_OPEN_ROM);
+		add("Open Sega CD &Image...", GUI_OPEN_CD_IMAGE);
 	}
 	else
 	{

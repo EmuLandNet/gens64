@@ -382,108 +382,19 @@ static std::string rom_id_now(void)
 	return hex(m, 16);
 }
 
-// ---------------------------------------------------------------------------------------------------
-// [ROM MD5]: the ids of the ROMs opened (path, file size and time: a file changed since is not trusted),
-// so that a client opens the host's game from its ROM history by itself. Kept apart from Rom 1-20,
-// which Gens.exe rewrites in its own order.
+std::string Netplay_Game_Id(void) { return rom_id_now(); }
 
-struct Rom_Md5 { std::string md5, path; long long size, mtime; };
-static std::vector<Rom_Md5> rom_md5s;	// the latest first
-static const size_t ROM_MD5_MAX = 200;
-
-static bool file_sig(const std::string &path, long long &size, long long &mtime)
-{
-	std::string f = path.substr(0, path.find('|'));	// an archive: archive|file
-	struct stat st;
-	if (fl_stat(f.c_str(), &st))
-		return false;
-	size = (long long) st.st_size;
-	mtime = (long long) st.st_mtime;
-	return true;
-}
-
-// a ROM of the history (or opened before) with this id, still the same file
-static std::string rom_for_id(const std::string &md5)
-{
-	for (auto &e : rom_md5s)
-	{
-		long long sz, mt;
-		if (e.md5 == md5 && file_sig(e.path, sz, mt) && sz == e.size && mt == e.mtime)
-			return e.path;
-	}
-	return "";
-}
-
-static bool history_has(const std::string &path, const std::string &md5)
-{
-	for (auto &e : rom_md5s)
-		if (e.path == path)
-		{
-			long long sz, mt;
-			return e.md5 == md5 && file_sig(e.path, sz, mt) && sz == e.size && mt == e.mtime;
-		}
-	return false;
-}
+// the games opened: File > History (fltk_history.cpp) keeps their ids, so that a client opens the host's
+// game from it by itself
+static std::string rom_for_id(const std::string &md5) { return History_Path_For_Id(md5); }
 
 void Netplay_Rom_Opened(void)
 {
-	if (!Game || !Recent_Rom[0][0])
+	if (!Game)
 		return;
-	Rom_Md5 e;
-	e.path = Recent_Rom[0];	// Pre_Load_Rom put it first
 	rom_gen++;
-	if (!file_sig(e.path, e.size, e.mtime))
-		return;
-	e.md5 = rom_id_now();
-	for (size_t i = 0; i < rom_md5s.size(); i++)
-		if (rom_md5s[i].path == e.path)
-		{
-			rom_md5s.erase(rom_md5s.begin() + i);
-			break;
-		}
-	rom_md5s.insert(rom_md5s.begin(), e);
-	if (rom_md5s.size() > ROM_MD5_MAX)
-		rom_md5s.resize(ROM_MD5_MAX);
 	if (win)
 		update_window();
-}
-
-void Netplay_Load_Config(void)
-{
-	rom_md5s.clear();
-	for (size_t i = 1; i <= ROM_MD5_MAX; i++)
-	{
-		char key[16], v[1200];
-		sprintf(key, "%d", (int) i);
-		Ini_Get_String("ROM MD5", key, "", v, sizeof(v));
-		if (!v[0])
-			break;
-		char md5[40];
-		long long sz, mt;
-		int n = 0;
-		if (sscanf(v, "%32[0-9a-f],%lld,%lld,%n", md5, &sz, &mt, &n) == 3 && n && strlen(md5) == 32)
-			rom_md5s.push_back({ md5, v + n, sz, mt });
-	}
-}
-
-void Netplay_Save_Config(void (*set)(const char *section, const char *key, const char *value))
-{
-	for (size_t i = 0; i < ROM_MD5_MAX; i++)
-	{
-		char key[16], v[1200] = "";
-		sprintf(key, "%d", (int) i + 1);
-		if (i < rom_md5s.size())
-			snprintf(v, sizeof(v), "%s,%lld,%lld,%s", rom_md5s[i].md5.c_str(), rom_md5s[i].size, rom_md5s[i].mtime,
-				rom_md5s[i].path.c_str());
-		else
-		{
-			char old[8];
-			Ini_Get_String("ROM MD5", key, "", old, sizeof(old));
-			if (!old[0])
-				break;	// nothing more in gens.cfg
-		}
-		set("ROM MD5", key, v);
-	}
 }
 
 static void make_my_info(void)
@@ -1686,7 +1597,7 @@ static void update_window(void)
 	}
 	if (top > 0 && top <= list->size())
 		list->topline(top);
-	if (Recent_Rom[0][0])
+	if (History_Count())
 		b_hist->activate();
 	else
 		b_hist->deactivate();
@@ -1938,27 +1849,32 @@ static void cb_open(Fl_Widget *, void *)
 	Gui_Open_Rom(NULL);
 }
 
-// the ROM history as in File > ROM History, a smaller font; the host's game in bold
+// the history as in File > History (its ROMs and images: a pair is not played in netplay yet), a smaller
+// font; the host's game in bold
 static void cb_hist(Fl_Widget *w, void *)
 {
 	Net_Player *hp = host_player();
 	std::string want = hp && !hp->self && hp->info.valid ? hp->info.rom_md5 : "";
 	std::vector<std::string> labels;
-	std::vector<Fl_Menu_Item> m;
-	for (int i = 0; i < MAX_RECENT_ROMS && Recent_Rom[i][0]; i++)
+	std::vector<int> at;
+	for (int i = 0; i < History_Count() && (int) at.size() < HISTORY_MENU; i++)
 	{
+		if (History_Get(i).kind == 'P')
+			continue;
 		std::string l;
-		for (char c : Gui_History_Label(Recent_Rom[i]))
+		for (char c : History_Label(i))
 		{
 			if (c == '&')
 				l += '&';	// not the underlined key
 			l += c;
 		}
 		labels.push_back(l);
+		at.push_back(i);
 	}
+	std::vector<Fl_Menu_Item> m;
 	for (int i = 0; i < (int) labels.size(); i++)
 	{
-		bool host = !want.empty() && history_has(Recent_Rom[i], want);
+		bool host = !want.empty() && History_Is_Id(at[i], want);
 		Fl_Menu_Item it = { labels[i].c_str(), 0, NULL, (void *) (intptr_t) (i + 1), 0, FL_NORMAL_LABEL,
 			host ? FL_HELVETICA_BOLD : FL_HELVETICA, 12, FL_FOREGROUND_COLOR };
 		m.push_back(it);
@@ -1969,10 +1885,7 @@ static void cb_hist(Fl_Widget *w, void *)
 	m.push_back(end);
 	const Fl_Menu_Item *r = m[0].popup(b_open->x(), w->y() + w->h());	// under "Open ROM..."
 	if (r)
-	{
-		std::string p = Recent_Rom[(intptr_t) r->user_data() - 1];	// Gui_Open_Rom reorders Recent_Rom
-		Gui_Open_Rom(p.c_str());
-	}
+		History_Open(at[(intptr_t) r->user_data() - 1]);
 }
 
 static void cb_load(Fl_Widget *, void *)

@@ -35,6 +35,7 @@ static void cmd(int c) { Gui_Command(c); }
 static Hotkey hotkeys[] =
 {
 	{ "OpenROMKey", "Open ROM", HK_CTRL, 'O', cmd, GUI_OPEN_ROM },
+	{ "OpenCDImageKey", "Open Sega CD Image", HK_NONE, 0, cmd, GUI_OPEN_CD_IMAGE },	// 24.12
 	{ "CloseROMKey", "Close ROM", HK_CTRL, 'C', cmd, GUI_CLOSE_ROM },
 	{ "GameGenieKey", "Game Genie Setup", HK_CTRL, 'G', cmd, GUI_GAME_GENIE },
 	{ "PauseKey0", "Pause/Unpause", HK_NONE, 0x70, cmd, GUI_PAUSE },	// VK_F1 (24.12; Gens.exe: Escape, which leaves the full screen here)
