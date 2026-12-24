@@ -506,12 +506,12 @@ void Gui_Hard_Reset(void)
 {
 	if (!Game)
 		return;
-	if (MainMovie.File && AutoCloseMovie)
+	if (MainMovie.File && AutoCloseMovieReset)	// 24.12: its own option (was AutoCloseMovie, also at the end)
 	{
 		CloseMovieFile(&MainMovie);
 		MainMovie.Status = 0;
 	}
-	if (MainMovie.Status == MOVIE_RECORDING && !AutoCloseMovie && MainMovie.ReadOnly)
+	if (MainMovie.Status == MOVIE_RECORDING && !AutoCloseMovieReset && MainMovie.ReadOnly)
 		MainMovie.Status = MOVIE_PLAYING;
 	if (Genesis_Started)
 		Reset_Genesis();

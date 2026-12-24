@@ -418,7 +418,9 @@ static void build_menu(void)
 	item("&Tools/&Movie/&Tracks/Player &3", "Track3Key", cb_cmd, GUI_TRACK_3,
 		T | ((track & 4) ? FL_MENU_VALUE : 0) | (MainMovie.TriplePlayerHack ? 0 : M));
 	menubar->mode(Lang_Menu_Find(menubar, "&Tools/&Movie/&Tracks"), FL_SUBMENU | movie | D);
-	item("&Tools/&Movie/&Stop Movie", "StopMovieKey", cb_cmd, GUI_STOP_MOVIE, file);
+	// 24.12: by the state: the recording stopped, or the playback (also after the end)
+	item(MainMovie.Status == MOVIE_RECORDING ? "&Tools/&Movie/&Stop Movie Recording" : "&Tools/&Movie/&Stop Movie Playback",
+		"StopMovieKey", cb_cmd, GUI_STOP_MOVIE, file);
 	menubar->mode(Lang_Menu_Find(menubar, "&Tools/&Movie"), FL_SUBMENU);
 	// Tools > AVI (Tools_AVI of Gens.exe): the video recording (fltk_record.cpp)
 	item(Record_Active() ? "&Tools/&Video/&Stop Recording" : "&Tools/&Video/&Start Recording...", "AVIKey", cb_cmd,
@@ -939,7 +941,8 @@ void Gui_Context_Menu(void)
 		{
 			add("&Watch Movie From Beginning", GUI_WATCH_FROM_BEGINNING);
 			add("&Resume Record from Now", GUI_RESUME_RECORD);
-			add("&Stop Movie", GUI_STOP_MOVIE, MainMovie.File ? 0 : FL_MENU_INACTIVE);
+			add(MainMovie.Status == MOVIE_RECORDING ? "&Stop Movie Recording" : "&Stop Movie Playback", GUI_STOP_MOVIE,
+				MainMovie.File ? 0 : FL_MENU_INACTIVE);
 			add("Record &New Movie...", GUI_RECORD_MOVIE,
 				FL_MENU_TOGGLE | (MainMovie.Status == MOVIE_RECORDING ? FL_MENU_VALUE : 0));
 			divider();

@@ -60,6 +60,7 @@ struct typeMovie
 };
 
 extern bool AutoCloseMovie; //Upth-Add - So these flags
+extern bool AutoCloseMovieReset; // gens64: on a reset (gens-fltk)
 extern bool Def_Read_Only;  //Upth-Add - are externally accessible
 extern bool UseMovieStates; //Upth-Add - save.h doesn't like bools
 void InitMovie(typeMovie * aMovie);

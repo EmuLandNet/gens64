@@ -139,7 +139,8 @@ void Options_Save_Config(void (*set)(const char *section, const char *key, const
 	SET_INT("Options", "Disable Blue Screen", Disable_Blue_Screen);
 	SET_INT("Options", "Ram Cart Size", (BRAM_Ex_State & 0x100) ? BRAM_Ex_Size : -1);
 	SET_INT("General", "Movie Default Read Only", Def_Read_Only);
-	SET_INT("General", "Movie Auto Close", AutoCloseMovie);
+	SET_INT("General", "Movie Close At End", AutoCloseMovie);
+	SET_INT("General", "Movie Close On Reset", AutoCloseMovieReset);
 	SET_INT("General", "Movie Based State Names", UseMovieStates);
 	SET_INT("General", "Frame Advance Delay Factor", Frame_Advance_Delay);
 
@@ -298,7 +299,8 @@ void Gui_General_Options(void)
 	Fl_Check_Button *input = check(20, 426, 190, tr("Show Input"), ShowInputEnabled);
 	Fl_Check_Button *backup = check(20, 448, 190, tr("Automatic backup"), AutoBackupEnabled);
 	Fl_Check_Button *ro = check(20, 470, 190, tr("Default Read Only"), Def_Read_Only);
-	Fl_Check_Button *close = check(20, 492, 400, tr("Automatic Close Movie (On Reset/Movie End)"), AutoCloseMovie);
+	Fl_Check_Button *close = check(20, 492, 210, tr("Close the movie at its end"), AutoCloseMovie);
+	Fl_Check_Button *close_reset = check(240, 492, 210, tr("Close the movie on reset"), AutoCloseMovieReset);
 	Fl_Check_Button *bind = check(20, 514, 250, tr("Bind QuickSave to Movie"), UseMovieStates);
 	// a movie beside the ROM (fltk_main.cpp, autoplay_movie)
 	Fl_Choice *beside = new Fl_Choice(300, 540, 220, 22, tr("Movie beside the ROM:"));
@@ -349,6 +351,7 @@ void Gui_General_Options(void)
 		AutoBackupEnabled = backup->value();
 		Def_Read_Only = ro->value() != 0;
 		AutoCloseMovie = close->value() != 0;
+		AutoCloseMovieReset = close_reset->value() != 0;
 		UseMovieStates = bind->value() != 0;
 		Movie_Beside_Rom = beside->value();
 		int d = atoi(delay->value());

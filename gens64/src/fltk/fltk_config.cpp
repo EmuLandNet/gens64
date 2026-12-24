@@ -61,7 +61,9 @@ void Load_Config_Gui(const char *Conf_File)
 		Ini_Get_String("General", key, "", Recent_Movie[i], 1024);
 	}
 	Def_Read_Only = Ini_Get_Int("General", "Movie Default Read Only", 1) > 0;
-	AutoCloseMovie = Ini_Get_Int("General", "Movie Auto Close", 0) > 0;
+	// 24.12: two options (the old "Movie Auto Close", both at once, is not read)
+	AutoCloseMovie = Ini_Get_Int("General", "Movie Close At End", 1) > 0;
+	AutoCloseMovieReset = Ini_Get_Int("General", "Movie Close On Reset", 0) > 0;
 	FrameCounterEnabled = Ini_Get_Int("Options", "FrameCounterEnabled", 0);
 	FrameCounterFrames = Ini_Get_Int("Options", "FrameCounterFrames", 1);
 	FrameCounterPosition = Ini_Get_Int("Options", "FrameCounterPosition", FRAME_COUNTER_TOP_LEFT);
