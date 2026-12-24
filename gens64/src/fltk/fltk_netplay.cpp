@@ -1092,6 +1092,13 @@ static bool connect_to(const char *address, const char *nick, const char *key, c
 	mnp_callbacks cb = { NULL, cb_text, cb_players, cb_save, cb_load, cb_command, cb_md5, cb_ping };
 	char err[256];
 	Gens64_TMSS_Block = 1;	// TMSS: the game starts at once in netplay (24.12)
+	if (Game && TMSS_Used())
+	{
+		// the game was started with TMSS: a hard reset without it, so that everyone has the same machine
+		// (the BIOS may still run, the A14101 / A14000 registers would differ)
+		Gui_Hard_Reset();
+		log_line(tr("* TMSS is off in netplay: the game was reset"), LOG_SYSTEM);
+	}
 	net = mnp_connect(host.c_str(), port, &l, &cb, err, sizeof(err));
 	if (!net)
 	{

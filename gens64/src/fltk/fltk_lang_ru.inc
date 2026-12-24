@@ -156,6 +156,7 @@
 { "* Server started on port %d. Opening the port on the router...", "* Сервер запущен на порту %d. Открываю порт на роутере..." },
 { "* Server stopped", "* Сервер остановлен" },
 { "* State sent to all", "* Сохранение отправлено всем" },
+{ "* TMSS is off in netplay: the game was reset", "* В сетевой игре TMSS выключен: игра сброшена" },
 { "* The game goes on", "* Игра продолжена" },
 { "* The host made you the host (controller 1)", "* Хост сделал хостом вас (контроллер 1)" },
 { "* The host paused the game", "* Хост приостановил игру" },

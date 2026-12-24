@@ -1788,6 +1788,11 @@ void TMSS_Off(void)
 	WR8(&B.Gen_Version, RD8(&B.Gen_Version) & 0xF0);
 	memset(tmss_reg, 0, 4);
 }
+/* TMSS at this power-on (the BIOS ran): netplay starts the game again without it */
+int TMSS_Used(void)
+{
+	return tmss_on;
+}
 /* A14101 (byte) */
 static int TMSS_Bank_Write(u32 d)
 {
