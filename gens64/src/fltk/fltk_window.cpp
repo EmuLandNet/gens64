@@ -93,6 +93,7 @@ static void cb_reset(Fl_Widget *, void *v)
 	Gui_Reset_CPU((int) (intptr_t) v);
 }
 static void cb_segacd_synchro(Fl_Widget *, void *) { Gui_SegaCD_Synchro(); }
+static void cb_romcd(Fl_Widget *, void *) { Gui_Open_Rom_CD(); }
 static void cb_vgm(Fl_Widget *, void *) { if (Gui_Vgm_Playing()) Gui_Stop_Vgm(false); else Gui_Choose_Vgm(); }
 static void cb_chip(Fl_Widget *, void *v) { Gui_Sound_Chip((int) (intptr_t) v); }
 static void cb_volume(Fl_Widget *, void *) { Gui_Volume_Control(); }
@@ -199,6 +200,7 @@ static void build_menu(void)
 	menubar->clear();
 
 	item("&File/&Open ROM...", "OpenROMKey", cb_cmd, GUI_OPEN_ROM);
+	item("&File/Open ROM + &CD...", NULL, cb_romcd, 0, Netplay_Active() ? FL_MENU_INACTIVE : 0);	// 24.12 (fltk_romcd.cpp)
 	// the ROM history: short names (Gui_History_Label)
 	int n = 0, last = -1;
 	for (int i = 0; i < MAX_RECENT_ROMS; i++)

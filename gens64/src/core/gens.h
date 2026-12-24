@@ -80,6 +80,8 @@ int Do_32X_Frame(void);
 int Init_SegaCD(char *iso_name);
 int Reload_SegaCD(char *iso_name);
 void Reset_SegaCD(void);
+int Mode1_Attach_CD(char *iso_name);	/* gens64: Sega CD mode 1 (cartridge + Sega CD) */
+void Reset_Mode1(void);
 int Do_SegaCD_Frame_No_VDP(void);
 int Do_SegaCD_Frame(void);
 int Do_SegaCD_Frame_Cycle_Accurate(void);

@@ -2229,6 +2229,12 @@ void Reset_SegaCD()
 {
 	char *Bios_To_Use;
 
+	if (SegaCD_Mode1)
+	{
+		Reset_Mode1();	// gens64: a cartridge with the Sega CD
+		return;
+	}
+
 	if (CPU_Mode) Bios_To_Use = EU_CD_Bios;
 	else if (Game_Mode) Bios_To_Use = US_CD_Bios;
 	else Bios_To_Use = JA_CD_Bios;
@@ -2281,6 +2287,89 @@ void Reset_SegaCD()
 	if (CPU_Mode) VDP_Status |= 1;
 	else VDP_Status &= ~1;
 
+}
+
+// gens64: Sega CD mode 1 (24.12, docs/cd-modes.md): the cartridge open (Init_Genesis) and the Sega CD
+// beside it, at 400000-7FFFFF (Mode1_Map, Mem_M68k_asm.c). The Sega CD runs as in Init_SegaCD (sub
+// 68000, CD drive, PCM; Do_SegaCD_Frame); the BIOS of the region (only its main CPU part is seen at
+// 400000, the program on the cartridge loads the sub CPU's) is kept in Mode1_Bios.
+static void mode1_cd_reset(void)
+{
+	S68K_Reset();
+	LC89510_Reset();
+	Init_RS_GFX();
+	Reset_PCM();
+	File_Add_Delay = 0;
+	CD_Audio_Buffer_Read_Pos = 0;
+	CD_Audio_Buffer_Write_Pos = 2000;
+	CD_Timer_Counter = 0;
+	track_number = 0;
+}
+
+int Mode1_Attach_CD(char *iso_name)
+{
+	char *bios = CPU_Mode ? EU_CD_Bios : Game_Mode ? US_CD_Bios : JA_CD_Bios;
+	FILE *f = fopen(bios, "rb");
+	size_t n = 0;
+	if (f)
+	{
+		n = fread(Mode1_Bios, 1, sizeof(Mode1_Bios), f);
+		fclose(f);
+	}
+	if (n != sizeof(Mode1_Bios))
+	{
+		Core_Message("Warning", "Your BIOS files aren't correctly configured, do it with 'Option -> Directories/Files...' menu.");
+		return 0;
+	}
+	Mode1_Bios[0x72] = 0xFF;
+	Mode1_Bios[0x73] = 0xFF;
+	Byte_Swap(Mode1_Bios, sizeof(Mode1_Bios));
+	if (Reset_CD((char *) CD_Data, iso_name))
+		return 0;
+	if (CPU_Mode)
+	{
+		CD_Access_Timer = 2080;
+		Timer_Step = 136752;
+	}
+	else
+	{
+		CD_Access_Timer = 2096;
+		Timer_Step = 135708;
+	}
+	BRAM_Ex_State &= 0x100;
+	SegaCD_Mode1 = 1;
+	Gen_Version &= ~0x20;	// the version register's bit 5: 0 = an expansion unit (the Sega CD) is attached (Pier Solar checks it)
+	S68K_Init();
+	Init_PCM(Sound_Rate);
+	mode1_cd_reset();
+	M68K_Reset(0, 1);	// the tables with the Sega CD (Mode1_Map)
+	Load_BRAM();
+	Genesis_Started = 0;	// the system is a Sega CD (frames, states, menus) with a cartridge
+	SegaCD_Started = 1;
+	_32X_Started = 0;
+	if (SegaCD_Accurate)
+	{
+		Update_Frame = Do_SegaCD_Frame_Cycle_Accurate;
+		Update_Frame_Fast = Do_SegaCD_Frame_No_VDP_Cycle_Accurate;
+	}
+	else
+	{
+		Update_Frame = Do_SegaCD_Frame;
+		Update_Frame_Fast = Do_SegaCD_Frame_No_VDP;
+	}
+	char title[512];
+	snprintf(title, sizeof(title), GENS_NAME " - %s + Sega CD", Rom_Name);
+	Core_Set_Title(title);
+	Core_Menu_Changed();
+	Core_Ram_Search_Reset();
+	return 1;
+}
+
+// the hard reset: the cartridge as Reset_Genesis, the Sega CD as Reset_SegaCD
+void Reset_Mode1(void)
+{
+	Reset_Genesis();
+	mode1_cd_reset();
 }
 
 int Do_SegaCD_Frame(bool fast)

@@ -513,6 +513,49 @@ int Open_Rom(const char *NameTemp, int type_index)
 }
 
 
+// gens64: a cartridge with a Sega CD image (24.12, docs/cd-modes.md): mode 1 - the cartridge is the
+// game (Init_Genesis), the Sega CD at 400000. A 32X ROM: not yet. 1: started, 0: nothing done, -1: error.
+char Mode1_Rom[1024], Mode1_Iso[1024];
+
+int Open_Rom_CD(const char *rom, const char *iso)
+{
+	char Name[1024], isoname[1024];
+	snprintf(Name, sizeof(Name), "%s", rom);
+	snprintf(isoname, sizeof(isoname), "%s", iso);	// (the names may be Mode1_Rom / Mode1_Iso)
+	Core_Chdir(Gens_Path);
+	char LogicalName[1024], PhysicalName[1024];
+	if (!Core_Obtain_File(Name, LogicalName, PhysicalName, "rom", s_nonRomExtensions, sizeof(s_nonRomExtensions)/sizeof(*s_nonRomExtensions)))
+		return 0;
+	int sys = Detect_Format(PhysicalName);
+	if (sys < 1 || ((sys >> 1) != 1 && (sys >> 1) != 2))
+	{
+		Core_Release_Temp_Files("rom", NULL);
+		return -1;	// a cartridge (a 32X ROM: its 68000 part, the 32X not emulated here yet)
+	}
+	Free_Rom(Game);
+	Update_Rom_Dir(LogicalName);
+	snprintf(Rom_Logical_Name, sizeof(Rom_Logical_Name), "%s", LogicalName);
+	Update_Rom_Name(LogicalName);
+	Game = Load_Rom(NULL, PhysicalName, sys & 1);
+	Core_Release_Temp_Files("rom", NULL);
+	if (!Game || !(Genesis_Started = Init_Genesis(Game)))
+		return -1;
+	if (!Mode1_Attach_CD(isoname))
+	{
+		Free_Rom(Game);
+		return -1;
+	}
+	snprintf(Mode1_Rom, sizeof(Mode1_Rom), "%s", Name);
+	snprintf(Mode1_Iso, sizeof(Mode1_Iso), "%s", isoname);
+	return 1;
+}
+
+int Reload_Rom_CD(void)
+{
+	return Open_Rom_CD(Mode1_Rom, Mode1_Iso);
+}
+
+
 // Rom is already in buffer, we just need to fill rom structure
 // and do init stuff...
 int Load_Rom_CC(char *Name, int Size)
@@ -737,6 +780,7 @@ void Free_Rom(Rom *Rom_MD)
 	Genesis_Started = 0;
 	_32X_Started = 0;
 	SegaCD_Started = 0;
+	SegaCD_Mode1 = 0;	// gens64
 	Game = NULL;
 	
 	if (Rom_MD)

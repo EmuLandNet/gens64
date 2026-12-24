@@ -442,6 +442,14 @@ static bool record_movie_dialog(void)
 	d.exists->labelcolor(FL_RED);
 	d.note = new Fl_Input(110, 60, 480, 24, tr("Note:"));
 	d.note->maximum_size(40);
+	if (SegaCD_Mode1) {	// docs/cd-modes.md: the movie keeps only the system, the disc goes into the note
+		const char *n = Mode1_Iso, *p;
+		for (p = Mode1_Iso; *p; p++) if (*p == '/' || *p == '\\') n = p + 1;
+		char m1[64];
+		snprintf(m1, sizeof(m1), "CD mode 1: %s", n);
+		m1[40] = 0;
+		d.note->value(m1);
+	}
 	char text[64];
 	sprintf(text, "%s", (Controller_1_Type & 1) ? tr("6 BUTTONS") : tr("3 BUTTONS"));
 	set_text(field(10, 92, 400, tr("Controller 1:")), text);
@@ -854,13 +862,18 @@ static void record_movie(void)
 		else if (SegaCD_Started)
 		{
 			g_dontResetAudioCache = 1;
-			if (CD_Load_System == CDROM_)
+			if (SegaCD_Mode1)
+				Reload_Rom_CD();	// 24.12: a cartridge with the Sega CD (mode 1)
+			else if (CD_Load_System == CDROM_)
 				Reset_SegaCD();
 			else
 				Pre_Load_Rom(NULL, Recent_Rom[0]);
 			g_dontResetAudioCache = 0;
 			Core_Info_L("SegaCD reseted", "SegaCD reset");
-			memset(SRAM, 0, 64 * 1024);
+			if (SegaCD_Mode1)
+				Gens64_Clear_SRAM();
+			else
+				memset(SRAM, 0, 64 * 1024);
 			Format_Backup_Ram();
 		}
 		Core_Info_L("Recording from start", "Recording from start");

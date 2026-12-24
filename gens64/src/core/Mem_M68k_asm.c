@@ -664,6 +664,14 @@ static void M68K_Write_Word_VDP(u32 a, u32 d)
 
 /* ======================= Sega CD ======================= */
 
+/* gens64: Sega CD mode 1 (24.12, docs/cd-modes.md): a cartridge at 000000-3FFFFF, the Sega CD at
+   400000-7FFFFF (its BIOS and the PRG RAM window at 400000, mirrored every 40000 up to 5FFFFF; the
+   word RAM at 600000, mirrored up to 7FFFFF), its registers at A12000. The BIOS is kept apart (the
+   cartridge is in Rom_Data); the level 4 vector (A12006) is that of the BIOS area. */
+int SegaCD_Mode1 = 0;
+u8 Mode1_Bios[0x20000];	/* byte swapped as Rom_Data */
+#define CD_VEC (SegaCD_Mode1 ? Mode1_Bios : Rom_Data)
+
 static u32 M68K_Read_Byte_Bios_CD(u32 a)
 {
 	if (a <= 0x1FFFF)
@@ -724,8 +732,8 @@ static u32 cd_reg_read_byte(u32 a)
 	case 0x03: return (u8)(B.Bank_M68K >> 11) | Memory_Control_Status[Ram_Word_State & 3];
 	case 0x04: return CDC_RS0[1];
 	case 0x05: return 0;
-	case 0x06: return Rom_Data[0x73];
-	case 0x07: return Rom_Data[0x72];
+	case 0x06: return CD_VEC[0x73];
+	case 0x07: return CD_VEC[0x72];
 	case 0x08: case 0x09: case 0x0A: case 0x0B: return 0;
 	case 0x0C: return CDC_Stop_Watch[3];
 	case 0x0D: return CDC_Stop_Watch[2];
@@ -799,7 +807,7 @@ static u32 cd_reg_read_word(u32 a)
 	case 0x00: return (u32)((Int_Mask_S68K[0] & 4) << 5) << 8 | RD8(&B.S68K_State);
 	case 0x02: return (u32)S68K_Mem_WP[0] << 8 | (u8)((u8)(B.Bank_M68K >> 11) | Memory_Control_Status[Ram_Word_State & 3]);
 	case 0x04: return (u32)CDC_RS0[1] << 8;
-	case 0x06: return RD16(Rom_Data + 0x72);
+	case 0x06: return RD16(CD_VEC + 0x72);
 	case 0x08: return Read_CDC_Host_MAIN();
 	case 0x0A: return 0;
 	case 0x0C: return RD16(CDC_Stop_Watch + 2);
@@ -936,8 +944,8 @@ static void M68K_Write_Byte_Misc_CD(u32 a, u32 d)
 	case 0x01: s68k_ctrl_low(d); return;
 	case 0x02: WR8(S68K_Mem_WP, d); return;
 	case 0x03: memory_ctrl_low(d); return;
-	case 0x06: Rom_Data[0x73] = (u8)d; return;
-	case 0x07: Rom_Data[0x72] = (u8)d; return;
+	case 0x06: CD_VEC[0x73] = (u8)d; return;
+	case 0x07: CD_VEC[0x72] = (u8)d; return;
 	case 0x0E: COMM_Flag[1] = (u8)d; return;
 	case 0x0F: COMM_Flag[1] = (u8)((u8)d << 1 | (u8)d >> 7); return;	/* sic: rol al, 1 into the high byte */
 	}
@@ -1025,7 +1033,7 @@ static void M68K_Write_Word_Misc_CD(u32 a, u32 d)
 		WR8(S68K_Mem_WP, d >> 8);
 		memory_ctrl_low(d);
 		return;
-	case 0x06: WR16(Rom_Data + 0x72, d); return;
+	case 0x06: WR16(CD_VEC + 0x72, d); return;
 	case 0x0E: COMM_Flag[1] = (u8)(d >> 8); return;
 	}
 	if (r >= 0x10 && r < 0x20)
@@ -1656,6 +1664,68 @@ static void bank_write(u32 a, u32 d)
 	D.RW[slot] = Genesis_RW_Table(b);
 }
 
+
+/* ======================= gens64: Sega CD mode 1 (24.12) ======================= */
+static u32 m1_rb_low(u32 a)
+{
+	a &= 0x3FFFF;
+	return a <= 0x1FFFF ? Mode1_Bios[a ^ 1] : M68K_Read_Byte_Bios_CD(a);
+}
+static u32 m1_rw_low(u32 a)
+{
+	a &= 0x3FFFF;
+	return a <= 0x1FFFF ? RD16(Mode1_Bios + a) : M68K_Read_Word_Bios_CD(a);
+}
+static void m1_wb_low(u32 a, u32 d) { M68K_Write_Byte_Bios_CD(a & 0x3FFFF, d); }
+static void m1_ww_low(u32 a, u32 d) { M68K_Write_Word_Bios_CD(a & 0x3FFFF, d); }
+static u32 m1_rb_wram(u32 a) { return M68K_Read_Byte_WRam(0x200000 | (a & 0x3FFFF)); }
+static u32 m1_rw_wram(u32 a) { return M68K_Read_Word_WRam(0x200000 | (a & 0x3FFFF)); }
+static void m1_wb_wram(u32 a, u32 d) { M68K_Write_Byte_WRam(0x200000 | (a & 0x3FFFF), d); }
+static void m1_ww_wram(u32 a, u32 d) { M68K_Write_Word_WRam(0x200000 | (a & 0x3FFFF), d); }
+/* A00000-A7FFFF: the Sega CD's registers, the rest as the Genesis (mappers, SRAM, Z80, I/O) */
+static u32 m1_rb_misc(u32 a)
+{
+	return a >= 0xA12000 && a <= 0xA1202F ? M68K_Read_Byte_Misc_CD(a) : M68K_Read_Byte_Misc(a);
+}
+static u32 m1_rw_misc(u32 a)
+{
+	return a >= 0xA12000 && a <= 0xA1202F ? M68K_Read_Word_Misc_CD(a) : M68K_Read_Word_Misc(a);
+}
+static void m1_wb_misc(u32 a, u32 d)
+{
+	if (a >= 0xA12000 && a <= 0xA1202F)
+		M68K_Write_Byte_Misc_CD(a, d);
+	else
+		M68K_Write_Byte_Misc(a, d);
+}
+static void m1_ww_misc(u32 a, u32 d)
+{
+	if (a >= 0xA12000 && a <= 0xA1202F)
+		M68K_Write_Word_Misc_CD(a, d);
+	else
+		M68K_Write_Word_Misc(a, d);
+}
+/* after Init_Memory_M68K (GENESIS) */
+void Mode1_Map(void)
+{
+	int i;
+	if (!SegaCD_Mode1)
+		return;
+	for (i = 8; i < 16; i++)
+	{
+		D.RB[i] = i < 12 ? (void *)m1_rb_low : (void *)m1_rb_wram;
+		D.RW[i] = i < 12 ? (void *)m1_rw_low : (void *)m1_rw_wram;
+	}
+	for (i = 4; i < 8; i++)
+	{
+		D.WB[i] = D.WBC[i] = i < 6 ? (void *)m1_wb_low : (void *)m1_wb_wram;
+		D.WW[i] = i < 6 ? (void *)m1_ww_low : (void *)m1_ww_wram;
+	}
+	D.RB[20] = (void *)m1_rb_misc;
+	D.RW[20] = (void *)m1_rw_misc;
+	D.WB[10] = D.WBC[10] = (void *)m1_wb_misc;
+	D.WW[10] = (void *)m1_ww_misc;
+}
 
 /* ======================= gens64: TMSS (24.12) ======================= */
 /* As in Genesis Plus GX (genesis.c gen_reset/gen_tmss_w/gen_bankswitch_w, mem68k.c) and the console:

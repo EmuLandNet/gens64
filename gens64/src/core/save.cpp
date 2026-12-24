@@ -174,33 +174,33 @@ int Load_State_From_Buffer(unsigned char *buf)
 		memcpy(Ram_Ext, buf, RAM_EXT_SIZE);
 		buf += RAM_EXT_SIZE;
 	}
-	if (Rom_Mapper == ROM_MAPPER_PAPRIUM && !SegaCD_Started && !_32X_Started) // gens64: Paprium
+	if (Rom_Mapper == ROM_MAPPER_PAPRIUM && (!SegaCD_Started || SegaCD_Mode1) && !_32X_Started) // gens64: Paprium
 	{
 		Paprium_Load(buf);
 		buf += PAPRIUM_STATE_SIZE;
 	}
-	if (Rom_Mapper == ROM_MAPPER_T5740 && !SegaCD_Started && !_32X_Started) // gens64: Pier Solar's EEPROM
+	if (Rom_Mapper == ROM_MAPPER_T5740 && (!SegaCD_Started || SegaCD_Mode1) && !_32X_Started) // gens64: Pier Solar's EEPROM
 	{
 		EEPROM_SPI_Load(buf);
 		buf += EEPROM_SPI_STATE_SIZE;
 	}
-	if (Flash_CFI_On && !SegaCD_Started && !_32X_Started) // gens64: flash save
+	if (Flash_CFI_On && (!SegaCD_Started || SegaCD_Mode1) && !_32X_Started) // gens64: flash save
 	{
 		Flash_CFI_Load(buf);
 		buf += Flash_CFI_State_Size();
 	}
-	if (SVP_On && !SegaCD_Started && !_32X_Started) // gens64: Virtua Racing's DSP
+	if (SVP_On && (!SegaCD_Started || SegaCD_Mode1) && !_32X_Started) // gens64: Virtua Racing's DSP
 	{
 		SVP_Load(buf);
 		buf += SVP_STATE_SIZE;
 	}
-	if (SF_Type && !SegaCD_Started && !_32X_Started) // gens64: Super Fighter Team boards
+	if (SF_Type && (!SegaCD_Started || SegaCD_Mode1) && !_32X_Started) // gens64: Super Fighter Team boards
 	{
 		SF_Load(buf);
 		buf += SF_STATE_SIZE;
 		M68K_Update_Fetch();
 	}
-	if (Rom_Mapper == ROM_MAPPER_MEGASD && !SegaCD_Started && !_32X_Started) // gens64: MegaSD cartridge area
+	if (Rom_Mapper == ROM_MAPPER_MEGASD && (!SegaCD_Started || SegaCD_Mode1) && !_32X_Started) // gens64: MegaSD cartridge area
 	{
 		MegaSD_Load(buf);
 		buf += MEGASD_STATE_SIZE;
@@ -538,12 +538,12 @@ int Save_State_To_Buffer_ (unsigned char *buf)
 	else if (_32X_Started) len += G32X_LENGTH_EX; //upthmodif - fixed for new, additive, length determination
 
 	if (Ram_68k_2MB) len += RAM_EXT_SIZE; // gens64
-	if (Rom_Mapper == ROM_MAPPER_PAPRIUM && !SegaCD_Started && !_32X_Started) len += PAPRIUM_STATE_SIZE; // gens64
-	if (Rom_Mapper == ROM_MAPPER_T5740 && !SegaCD_Started && !_32X_Started) len += EEPROM_SPI_STATE_SIZE; // gens64
-	if (Flash_CFI_On && !SegaCD_Started && !_32X_Started) len += Flash_CFI_State_Size(); // gens64
-	if (SVP_On && !SegaCD_Started && !_32X_Started) len += SVP_STATE_SIZE; // gens64
-	if (SF_Type && !SegaCD_Started && !_32X_Started) len += SF_STATE_SIZE; // gens64
-	if (Rom_Mapper == ROM_MAPPER_MEGASD && !SegaCD_Started && !_32X_Started) len += MEGASD_STATE_SIZE; // gens64
+	if (Rom_Mapper == ROM_MAPPER_PAPRIUM && (!SegaCD_Started || SegaCD_Mode1) && !_32X_Started) len += PAPRIUM_STATE_SIZE; // gens64
+	if (Rom_Mapper == ROM_MAPPER_T5740 && (!SegaCD_Started || SegaCD_Mode1) && !_32X_Started) len += EEPROM_SPI_STATE_SIZE; // gens64
+	if (Flash_CFI_On && (!SegaCD_Started || SegaCD_Mode1) && !_32X_Started) len += Flash_CFI_State_Size(); // gens64
+	if (SVP_On && (!SegaCD_Started || SegaCD_Mode1) && !_32X_Started) len += SVP_STATE_SIZE; // gens64
+	if (SF_Type && (!SegaCD_Started || SegaCD_Mode1) && !_32X_Started) len += SF_STATE_SIZE; // gens64
+	if (Rom_Mapper == ROM_MAPPER_MEGASD && (!SegaCD_Started || SegaCD_Mode1) && !_32X_Started) len += MEGASD_STATE_SIZE; // gens64
 
 	memset(buf, 0, len);
 
@@ -555,32 +555,32 @@ int Save_State_To_Buffer_ (unsigned char *buf)
 		memcpy(buf, Ram_Ext, RAM_EXT_SIZE);
 		buf += RAM_EXT_SIZE;
 	}
-	if (Rom_Mapper == ROM_MAPPER_PAPRIUM && !SegaCD_Started && !_32X_Started)
+	if (Rom_Mapper == ROM_MAPPER_PAPRIUM && (!SegaCD_Started || SegaCD_Mode1) && !_32X_Started)
 	{
 		Paprium_Save(buf);
 		buf += PAPRIUM_STATE_SIZE;
 	}
-	if (Rom_Mapper == ROM_MAPPER_T5740 && !SegaCD_Started && !_32X_Started)
+	if (Rom_Mapper == ROM_MAPPER_T5740 && (!SegaCD_Started || SegaCD_Mode1) && !_32X_Started)
 	{
 		EEPROM_SPI_Save(buf);
 		buf += EEPROM_SPI_STATE_SIZE;
 	}
-	if (Flash_CFI_On && !SegaCD_Started && !_32X_Started)
+	if (Flash_CFI_On && (!SegaCD_Started || SegaCD_Mode1) && !_32X_Started)
 	{
 		Flash_CFI_Save(buf);
 		buf += Flash_CFI_State_Size();
 	}
-	if (SVP_On && !SegaCD_Started && !_32X_Started)
+	if (SVP_On && (!SegaCD_Started || SegaCD_Mode1) && !_32X_Started)
 	{
 		SVP_Save(buf);
 		buf += SVP_STATE_SIZE;
 	}
-	if (SF_Type && !SegaCD_Started && !_32X_Started)
+	if (SF_Type && (!SegaCD_Started || SegaCD_Mode1) && !_32X_Started)
 	{
 		SF_Save(buf);
 		buf += SF_STATE_SIZE;
 	}
-	if (Rom_Mapper == ROM_MAPPER_MEGASD && !SegaCD_Started && !_32X_Started)
+	if (Rom_Mapper == ROM_MAPPER_MEGASD && (!SegaCD_Started || SegaCD_Mode1) && !_32X_Started)
 	{
 		MegaSD_Save(buf);
 		buf += MEGASD_STATE_SIZE;

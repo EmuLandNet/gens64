@@ -464,7 +464,12 @@ int Gui_Open_Rom(const char *name)
 	}
 	if (!bios_ok_for(name))
 		return 0;
-	int loaded = Pre_Load_Rom(NULL, name);
+	return Gui_Rom_Opened(Pre_Load_Rom(NULL, name), true);
+}
+
+// after a ROM / CD was loaded (Open ROM, Open ROM + CD): the counters, the menu, the tools
+int Gui_Rom_Opened(int loaded, bool autoplay)
+{
 	if (loaded == 0)
 		return 0;	// cancelled safely: nothing changed
 	if (MainMovie.File)
@@ -483,7 +488,7 @@ int Gui_Open_Rom(const char *name)
 		Netplay_Rom_Opened();
 	}
 		Debugger_New_Game();
-	if (loaded > 0)
+	if (loaded > 0 && autoplay)
 		autoplay_movie();
 	return loaded;
 }
@@ -1464,13 +1469,14 @@ int main(int argc, char **argv)
 	const char *hashlog = arg_value(argc, argv, "-hashlog"), *movie_state = arg_value(argc, argv, "-moviestate");
 	const char *stop = arg_value(argc, argv, "-stopframe"), *state = arg_value(argc, argv, "-loadstate");
 	const char *lua = arg_value(argc, argv, "-lua");
+	const char *cd = arg_value(argc, argv, "-cd");	// 24.12: -rom <cartridge> -cd <image>: mode 1 (Open ROM + CD)
 	if (!rom && argc == 2 && argv[1][0] != '-')
 		rom = argv[1];
 	// the program works in the folder of gens.cfg (choose_config): the names of the command line from
 	// the current folder, made absolute first
-	static std::string abs_names[7];
-	const char **named[] = { &rom, &movie, &hashlog, &movie_state, &stop, &state, &lua };
-	for (int i = 0; i < 7; i++)
+	static std::string abs_names[8];
+	const char **named[] = { &rom, &movie, &hashlog, &movie_state, &stop, &state, &lua, &cd };
+	for (int i = 0; i < 8; i++)
 		if (*named[i] && named[i] != &stop)
 		{
 			char out[2048];
@@ -1506,6 +1512,8 @@ int main(int argc, char **argv)
 	size_t rl = rom ? strlen(rom) : 0;
 	if (rom && argc == 2 && rl > 4 && (!strcasecmp_ascii(rom + rl - 4, ".vgm") || !strcasecmp_ascii(rom + rl - 4, ".vgz") || !strcasecmp_ascii(rom + rl - 4, ".gym")))
 		Gui_Open_File(rom);	// a .vgm / .vgz given alone (a file association): played (24.12; .gym: a message)
+	else if (rom && cd)
+		Gui_Rom_Opened(Open_Rom_CD(rom, cd), false);
 	else if (rom)
 		Gui_Open_Rom(rom);
 	Gui_No_Autoplay = false;

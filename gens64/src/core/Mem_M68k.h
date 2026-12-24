@@ -28,6 +28,8 @@ extern unsigned char SRAM[64 * 1024];
 extern unsigned char Ram_Backup_Ex[64 * 1024];
 extern unsigned char Genesis_Rom[2 * 1024];
 extern unsigned char _32X_Genesis_Rom[256];
+extern int SegaCD_Mode1;	/* gens64: Sega CD mode 1: a cartridge with the Sega CD (Mem_M68k_asm.c) */
+extern unsigned char Mode1_Bios[0x20000];
 int TMSS_Used(void);	/* gens64: the BIOS ran at this power-on */
 extern int Gens64_TMSS, Gens64_TMSS_Block;	/* gens64: CPU > TMSS; off in netplay (Mem_M68k_asm.c) */
 

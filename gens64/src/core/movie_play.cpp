@@ -196,7 +196,9 @@ void BeginMoviePlayback()
 		else if (SegaCD_Started)
 		{
 			g_dontResetAudioCache = 1;
-			if(CD_Load_System == CDROM_)
+			if (SegaCD_Mode1)
+				Reload_Rom_CD();	// gens64: the cartridge with its Sega CD image again
+			else if(CD_Load_System == CDROM_)
 			{
 				Core_Message("Playback Warning", "Warning: You are running from a mounted CD. To prevent desyncs, it is recommended you run the game from a CUE or ISO file instead.");
 				Reset_SegaCD();
@@ -205,7 +207,7 @@ void BeginMoviePlayback()
 				Pre_Load_Rom(NULL, Recent_Rom[0]);
 			g_dontResetAudioCache = 0;
 			Core_Info_L("SegaCD reseted", "SegaCD reset");
-            if(MainMovie.ClearSRAM) memset(SRAM, 0, sizeof(SRAM));
+            if(MainMovie.ClearSRAM) { if (SegaCD_Mode1) Gens64_Clear_SRAM(); else memset(SRAM, 0, sizeof(SRAM)); }
 			if(MainMovie.ClearSRAM) Format_Backup_Ram();
 		}
 		Paused = wasPaused; 

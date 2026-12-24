@@ -61,7 +61,7 @@ set(GENS_FLTK_HOSTLIB src/hostlib/host_threads.cpp src/hostlib/host_archives.cpp
 	src/hostlib/host_temp.cpp)
 
 set(GENS_FLTK_SOURCES src/fltk/fltk_main.cpp src/fltk/fltk_window.cpp src/fltk/fltk_host.cpp
-  src/fltk/fltk_theme.cpp src/fltk/fltk_lang.cpp src/fltk/fltk_config.cpp src/fltk/fltk_sound.cpp src/fltk/fltk_hotkeys.cpp src/fltk/fltk_movie.cpp src/fltk/fltk_files.cpp src/fltk/fltk_input.cpp src/fltk/fltk_options.cpp src/fltk/fltk_cpu_sound.cpp src/fltk/fltk_video.cpp src/fltk/fltk_graphics.cpp src/fltk/fltk_shaders.cpp src/fltk/ram_search_engine.cpp src/fltk/fltk_ram_tools.cpp src/fltk/fltk_viewers.cpp src/fltk/fltk_debugger.cpp src/fltk/fltk_tas.cpp src/fltk/fltk_tracer.cpp src/fltk/fltk_ggenie.cpp src/fltk/fltk_lua.cpp src/fltk/fltk_record.cpp src/fltk/fltk_idle.cpp src/fltk/fltk_vgm.cpp src/fltk/fltk_about.cpp src/fltk/fltk_netplay.cpp src/fltk/fltk_netplay_nat.cpp src/fltk/gens_lua_win32.cpp src/fltk/gens_tracer_win32.cpp src/fltk/gens_tracer_cd_win32.cpp src/win32/sprite_boxing.cpp
+  src/fltk/fltk_theme.cpp src/fltk/fltk_lang.cpp src/fltk/fltk_config.cpp src/fltk/fltk_sound.cpp src/fltk/fltk_hotkeys.cpp src/fltk/fltk_movie.cpp src/fltk/fltk_files.cpp src/fltk/fltk_input.cpp src/fltk/fltk_options.cpp src/fltk/fltk_cpu_sound.cpp src/fltk/fltk_video.cpp src/fltk/fltk_graphics.cpp src/fltk/fltk_shaders.cpp src/fltk/ram_search_engine.cpp src/fltk/fltk_ram_tools.cpp src/fltk/fltk_viewers.cpp src/fltk/fltk_debugger.cpp src/fltk/fltk_tas.cpp src/fltk/fltk_tracer.cpp src/fltk/fltk_ggenie.cpp src/fltk/fltk_lua.cpp src/fltk/fltk_record.cpp src/fltk/fltk_idle.cpp src/fltk/fltk_vgm.cpp src/fltk/fltk_romcd.cpp src/fltk/fltk_about.cpp src/fltk/fltk_netplay.cpp src/fltk/fltk_netplay_nat.cpp src/fltk/gens_lua_win32.cpp src/fltk/gens_tracer_win32.cpp src/fltk/gens_tracer_cd_win32.cpp src/win32/sprite_boxing.cpp
   ${GENS_DARK_BOXES} ${GENS_FLTK_HOSTLIB})
 if(WIN32)
   # the icon of the .exe: Gens.exe's (IDI_GENS, Gens2.ico); the windows and the taskbar have Sonic
@@ -97,7 +97,8 @@ else()
   target_link_options(gens-fltk PRIVATE -Wl,--as-needed)	# no libGLU (fltk_video.cpp has gluUnProject)
   target_link_libraries(gens-fltk PRIVATE gens_core gens_lua gens_7z gens_zlib fltk::gl fltk::images fltk::fltk SDL3::SDL3-static Threads::Threads ${CMAKE_DL_LIBS})
 endif()
-target_include_directories(gens-fltk PRIVATE ${R}/src/fltk ${R}/src/hostlib)
+target_include_directories(gens-fltk PRIVATE ${R}/src/fltk ${R}/src/hostlib
+  ${PROJECT_SOURCE_DIR}/third_party/libchdr/include ${PROJECT_SOURCE_DIR}/third_party/libchdr/compat)
 # netplay (fltk_netplay.cpp): the Mednafen protocol client (libmnp, LGPL) and mednafen-server (GPL) in a thread
 set(MNP_ZLIB_TARGET gens_zlib)
 add_subdirectory(${PROJECT_SOURCE_DIR}/libmnp ${CMAKE_BINARY_DIR}/libmnp EXCLUDE_FROM_ALL)

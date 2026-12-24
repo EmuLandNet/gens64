@@ -35,6 +35,7 @@ extern int TMSS_Active;	/* gens64: TMSS (Mem_M68k_asm.c) */
 void TMSS_Power_On(const char *bios, int allowed);
 void TMSS_Off(void);
 void TMSS_Map(void);
+void Mode1_Map(void);	/* gens64: Sega CD mode 1 */
 const char *Gens64_TMSS_Bios(void);	/* Gens.cpp: NULL in a movie */
 
 struct STARSCREAM_PROGRAMREGION M68K_Fetch[32] =	/* gens64: 32 entries (r341: 7), for M68K_Set_Rom_Fetch */
@@ -398,6 +399,8 @@ void M68K_Reset(int System_ID, char Hard)
  
  	Init_Memory_M68K(System_ID);
 	TMSS_Map();
+	if (System_ID == GENESIS)
+		Mode1_Map();	/* gens64: Sega CD mode 1: the Sega CD at 400000 (Mem_M68k_asm.c) */
 	{
 		/* gens64: Escape 2042: RAM writes through M68K_WB for the prefetch hack (Mem_M68k_asm.c) */
 		extern int Gens64_Prefetch_Hack;

@@ -124,6 +124,7 @@ extern u8 Rom_Data[];
 extern unsigned char SRAM[64 * 1024];
 extern int SRAM_Start, SRAM_End, SRAM_ON, SRAM_Custom;
 extern u32 Rom_Size;
+extern int SegaCD_Mode1;	/* gens64: Sega CD mode 1 (Mem_M68k_asm.c) */
 extern u32 Rom_Mapper, Rom_Page[32];	/* gens64: mapper for ROMs over 6 MB (Mem_M68k_asm.c) */
 extern u32 M68K_Speed;	/* gens64: 68000 speed in % and 2 MB RAM (Mem_M68k_asm.c) */
 extern u8 Ram_68k_2MB, Ram_Ext[];
@@ -468,7 +469,14 @@ static void do_dma(u32 t)
 		goto no_dma;
 	type = t & 3;
 	sel = 0;
-	if (Rom_Mapper)
+	if (SegaCD_Mode1 && src >= 0x600000 && src < 0x640000)
+	{
+		/* gens64: Sega CD mode 1 (24.12): the word RAM at 600000 */
+		sel = 3 + (Ram_Word_State & 3);
+		if (sel >= 5 && src >= 0x620000)
+			sel += 2;
+	}
+	else if (Rom_Mapper)
 	{
 		/* gens64: ROMs over 6 MB: 000000-9FFFFF is the ROM through the mapper, the rest RAM */
 		sel = (src < 0xA00000) ? 9 : 1;
@@ -478,7 +486,7 @@ static void do_dma(u32 t)
 	else if (src >= Rom_Size)
 	{
 		sel = 1;
-		if (B0(gens64_vdp_data.SegaCD_Started) && src < 0x00240000)
+		if (B0(gens64_vdp_data.SegaCD_Started) && !SegaCD_Mode1 && src < 0x00240000)
 		{
 			if (src < 0x00040000)
 				sel = 2;
@@ -501,7 +509,7 @@ static void do_dma(u32 t)
 		sel = 10;
 	/* gens64: DMA from the cartridge's SRAM (Dread MD draws its 3D view in the 16-bit SRAM at
 	   200000 and copies it to VRAM): r341 read the 68000 RAM there. Bytes as the 68000 sees them. */
-	if ((sel == 1 || sel == 9) && !B0(gens64_vdp_data.SegaCD_Started) && (SRAM_ON & 1) && !(SRAM_Custom & 1) &&
+	if ((sel == 1 || sel == 9) && (!B0(gens64_vdp_data.SegaCD_Started) || SegaCD_Mode1) && (SRAM_ON & 1) && !(SRAM_Custom & 1) &&
 		src >= (u32)SRAM_Start && src <= (u32)SRAM_End)
 		sel = 14;
 	if (type & 2)
