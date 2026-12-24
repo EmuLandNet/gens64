@@ -46,6 +46,7 @@
 #define LIBRA_RUNTIME_OPENGL
 #include "librashader_ld.h"
 #include "host_temp.h"
+#include "host_win_utf8.h"
 
 #include "fltk_gui.h"
 #include "core_config.h"
@@ -61,7 +62,9 @@ static std::string program_dir(void)
 {
 	char path[2048] = "";
 #ifdef _WIN32
-	GetModuleFileNameA(NULL, path, sizeof(path) - 1);
+	wchar_t wpath[2048] = L"";
+	GetModuleFileNameW(NULL, wpath, 2047);
+	Host_Wide_To_Utf8(wpath, path, sizeof(path));	// UTF-8 (24.12)
 #else
 	ssize_t n = readlink("/proc/self/exe", path, sizeof(path) - 1);
 	path[n > 0 ? n : 0] = 0;
@@ -107,7 +110,7 @@ static bool load_library(void)
 				// there, but not loaded: what it needs is missing (the GitHub release of librashader links
 				// D3DX9_43.dll, d3dcompiler_47.dll and the Visual C++ runtime at load time)
 				std::string f = program_dir() + name;
-				if (GetFileAttributesA(f.c_str()) != INVALID_FILE_ATTRIBUTES)
+				if (fl_access(f.c_str(), 0) == 0)
 					lib_why = tr("librashader.dll could not be loaded: it needs the Visual C++ 2015-2022 Redistributable "
 						"(x64), D3DX9_43.dll (DirectX End-User Runtime, June 2010) and d3dcompiler_47.dll");
 #endif

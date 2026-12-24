@@ -79,6 +79,13 @@ static void cb_country(Fl_Widget *, void *v) { Gui_Change_Country((int) (intptr_
 static void cb_country_order(Fl_Widget *, void *v) { Gui_Change_Country_Order((int) (intptr_t) v); }
 static void cb_m68k_speed(Fl_Widget *, void *v) { if (v) Gui_M68K_Speed((int) (intptr_t) v); else Gui_M68K_Speed_Custom(); }
 static void cb_m68k_ram(Fl_Widget *, void *) { Gui_M68K_Ram_2MB(); }
+static void cb_tmss(Fl_Widget *, void *)
+{
+	// TMSS (24.12): the BIOS at a hard reset, from the next one on (off in a movie and in netplay)
+	Gens64_TMSS = !Gens64_TMSS;
+	Gui_Info(Gens64_TMSS ? tr("TMSS on (at the next hard reset)") : tr("TMSS off"), 2000, true);
+	Gui_Update_Menu();
+}
 static void cb_reset(Fl_Widget *, void *v)
 {
 	if ((intptr_t) v == GUI_RESET_68K && Netplay_Reset(false))
@@ -86,6 +93,7 @@ static void cb_reset(Fl_Widget *, void *v)
 	Gui_Reset_CPU((int) (intptr_t) v);
 }
 static void cb_segacd_synchro(Fl_Widget *, void *) { Gui_SegaCD_Synchro(); }
+static void cb_gym(Fl_Widget *, void *) { if (Gui_Gym_Playing()) Gui_Stop_Gym(false); else Gui_Play_Gym(NULL); }
 static void cb_chip(Fl_Widget *, void *v) { Gui_Sound_Chip((int) (intptr_t) v); }
 static void cb_volume(Fl_Widget *, void *) { Gui_Volume_Control(); }
 static void cb_color(Fl_Widget *, void *) { Gui_Color_Adjust(); }
@@ -316,6 +324,12 @@ static void build_menu(void)
 	else
 		sprintf(label, "&CPU/68000 &Speed/&Custom: %d%% (%.2f MHz)...", M68K_Speed_Setting, M68K_MHz(M68K_Speed_Setting));
 	item(label, NULL, cb_m68k_speed, 0, R | (!preset ? FL_MENU_VALUE : 0) | NL);
+	{
+		FILE *bf = Genesis_Bios[0] ? fl_fopen(Genesis_Bios, "rb") : NULL;	// TMSS: the BIOS file is needed
+		if (bf)
+			fclose(bf);
+		item("&CPU/&TMSS", NULL, cb_tmss, 0, T | (Gens64_TMSS ? FL_MENU_VALUE : 0) | (bf ? 0 : I));
+	}
 	item("&CPU/68000 RAM &2 MB (debug)", NULL, cb_m68k_ram, 0, T | (Ram_2MB_Setting ? FL_MENU_VALUE : 0) | D | NL);
 	item("&CPU/&Hard Reset", "ResetKey", cb_cmd, GUI_HARD_RESET, game);
 	if (SegaCD_Started)
@@ -367,6 +381,8 @@ static void build_menu(void)
 	menubar->mode(Lang_Menu_Find(menubar, "&Sound/YM2612 c&ore"), FL_SUBMENU | D);
 	item(WAV_Dumping ? "&Sound/Stop &WAV Dump" : "&Sound/Start &WAV Dump", "WAVKey", cb_cmd, GUI_WAV_DUMP, WAV_Dumping ? 0 : game);
 	item(GYM_Dumping ? "&Sound/Stop G&YM Dump" : "&Sound/Start G&YM Dump", "GYMDumpKey", cb_cmd, GUI_GYM_DUMP, GYM_Dumping ? 0 : game);
+	// GYM playback without a game (24.12)
+	item(Gui_Gym_Playing() ? "&Sound/Stop &GYM" : "&Sound/Play &GYM...", NULL, cb_gym, 0, (Game && !Gui_Gym_Playing()) ? I : 0);
 
 	// Tools > Movie (Tools_Movies of Gens.exe) and the counters over the picture
 	const int M = FL_MENU_INACTIVE;
@@ -606,7 +622,12 @@ public:
 		}
 		int used = Fl_Double_Window::handle(e);
 		if (e == FL_SHORTCUT && !used && Fl::event_key() == FL_Escape)
-			return 1;	// FLTK closes a window on Escape: here it is a key of the emulator
+		{
+			// FLTK closes a window on Escape: here it leaves the full screen (24.12; the pause is F1 now)
+			if (Gui_Full_Screen())
+				Gui_Command(GUI_FULL_SCREEN);
+			return 1;
+		}
 		return used;
 	}
 };

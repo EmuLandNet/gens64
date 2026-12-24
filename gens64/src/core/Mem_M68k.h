@@ -28,6 +28,7 @@ extern unsigned char SRAM[64 * 1024];
 extern unsigned char Ram_Backup_Ex[64 * 1024];
 extern unsigned char Genesis_Rom[2 * 1024];
 extern unsigned char _32X_Genesis_Rom[256];
+extern int Gens64_TMSS, Gens64_TMSS_Block;	/* gens64: CPU > TMSS; off in netplay (Mem_M68k_asm.c) */
 
 extern void *_32X_M68K_Read_Byte_Table[0x20];
 extern void *_32X_M68K_Read_Word_Table[0x20];

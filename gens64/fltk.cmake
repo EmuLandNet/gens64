@@ -85,6 +85,12 @@ if(WIN32)
   endforeach()
   target_link_libraries(gens-fltk PRIVATE gens_core gens_lua gens_7z ${GENS_IMAGE_LIBS} fltk::gl fltk::images fltk::fltk SDL3::SDL3-static opengl32 winmm dwmapi advapi32)
   target_link_options(gens-fltk PRIVATE -static -static-libgcc -static-libstdc++ -Wl,--stack,8388608)
+  # UTF-8 file names on Windows 7/8 too (hostlib/host_win_utf8.c, 24.12): these C runtime functions of
+  # the core and the libraries go through the wide ones
+  target_sources(gens-fltk PRIVATE src/hostlib/host_win_utf8.c)
+  foreach(f fopen freopen remove rename unlink stat _mkdir _rmdir _chdir _access)
+    target_link_options(gens-fltk PRIVATE "-Wl,--wrap=${f}")
+  endforeach()
 else()
   add_executable(gens-fltk ${GENS_FLTK_SOURCES})
   gens64_linux_options(gens-fltk)

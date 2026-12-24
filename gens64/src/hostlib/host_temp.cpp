@@ -24,12 +24,15 @@
 #endif
 
 #include "host_temp.h"
+#include "host_win_utf8.h"
 
 static std::string temp_base(void)
 {
 #ifdef _WIN32
-	char p[MAX_PATH] = "";
-	if (!GetTempPathA(MAX_PATH, p))
+	char p[MAX_PATH * 4] = "";
+	wchar_t w[MAX_PATH + 1] = L"";
+	// UTF-8 (24.12): a user name with Cyrillic letters is in the path
+	if (!GetTempPathW(MAX_PATH + 1, w) || !Host_Wide_To_Utf8(w, p, sizeof(p)))
 		strcpy(p, ".\\");
 	std::string d = p;
 	for (char &c : d)
@@ -81,18 +84,21 @@ std::string Host_Temp_Dir(const char *sub)
 static void list_dir(const std::string &dir, std::vector<std::string> &names, std::vector<bool> &is_dir)
 {
 #ifdef _WIN32
-	WIN32_FIND_DATAA fd;
-	HANDLE h = FindFirstFileA((dir + "*").c_str(), &fd);
+	WIN32_FIND_DATAW fd;
+	wchar_t *w = Host_Utf8_To_Wide((dir + "*").c_str());	// UTF-8 names (24.12)
+	HANDLE h = w ? FindFirstFileW(w, &fd) : INVALID_HANDLE_VALUE;
+	free(w);
 	if (h == INVALID_HANDLE_VALUE)
 		return;
 	do
 	{
-		if (!strcmp(fd.cFileName, ".") || !strcmp(fd.cFileName, ".."))
+		char name[MAX_PATH * 4];
+		if (!Host_Wide_To_Utf8(fd.cFileName, name, sizeof(name)) || !strcmp(name, ".") || !strcmp(name, ".."))
 			continue;
-		names.push_back(fd.cFileName);
+		names.push_back(name);
 		is_dir.push_back((fd.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) != 0);
 	}
-	while (FindNextFileA(h, &fd));
+	while (FindNextFileW(h, &fd));
 	FindClose(h);
 #else
 	DIR *d = opendir(dir.c_str());

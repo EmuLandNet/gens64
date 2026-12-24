@@ -26,6 +26,7 @@
 
 #include "core_host.h"
 #include "host_archives.h"
+#include "host_win_utf8.h"
 #include "host_temp.h"
 
 extern "C" {
@@ -199,6 +200,18 @@ struct Sz_Archive
 			crc = true;
 		}
 		FileInStream_CreateVTable(&file);
+#ifdef _WIN32
+		if (Host_Utf8_Wide(name))
+		{
+			// a UTF-8 name (24.12): InFile_Open takes ANSI names (CreateFileA)
+			wchar_t *w = Host_Utf8_To_Wide(name);
+			WRes r = w ? InFile_OpenW(&file.file, w) : 1;
+			free(w);
+			if (r)
+				return false;
+		}
+		else
+#endif
 		if (InFile_Open(&file.file, name))
 			return false;
 		file_open = true;
@@ -464,6 +477,22 @@ static int choose_item(Archive_Type t, std::vector<Item> items, bool auto_if_one
 		}
 		if (cues == 1 && only_tracks)
 			return cue;
+		// 24.12: one ROM with only a movie and its states beside it — the ROM; only a movie (and states) —
+		// the movie (as a .gmv dropped alone)
+		int other = -1, others = 0, gmv = -1, gmvs = 0;
+		for (const Item &f : files)
+		{
+			std::string e = ext_of(f.name);
+			bool state = e == "gst" || (e.size() == 3 && e[0] == 'g' && e[1] == 's' && isdigit((unsigned char) e[2]));
+			if (e == "gmv")
+				gmv = f.index, gmvs++;
+			else if (!state)
+				other = f.index, others++;
+		}
+		if (others == 1 && gmvs <= 1)
+			return other;
+		if (others == 0 && gmvs == 1)
+			return gmv;
 	}
 	// the shown names: without the folders common to all, sorted
 	std::vector<std::string> names;
@@ -710,6 +739,20 @@ extern "C" int Core_Obtain_Archive_Member(const char *Archive, const char *Membe
 }
 
 // ObtainFile: the buffers are 1024 bytes
+// the names in an archive (24.12: the movie of a ROM in its archive, whatever its name)
+bool Host_Archive_List(const char *name, std::vector<std::string> &names)
+{
+	names.clear();
+	Archive_Type t = archive_type(name);
+	std::vector<Item> items;
+	if (t == ARC_NONE || !list_items(t, name, items))
+		return false;
+	for (const Item &it : items)
+		if (it.size)
+			names.push_back(it.name);
+	return true;
+}
+
 int Host_Archive_Member(const char *name, char *logical, int size, const char **ignoreExtensions, int numIgnoreExtensions)
 {
 	if (strchr(name, '|'))

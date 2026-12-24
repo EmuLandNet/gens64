@@ -968,9 +968,9 @@ void Gui_Directories(void)
 
 void Gui_Bios_Files(void)
 {
-	static const char *labels[] = { "Genesis", "M68000", "Master SH2", "Slave SH2", "USA", "Europe", "Japan" };
+	static const char *labels[] = { "TMSS", "M68000", "Master SH2", "Slave SH2", "USA", "Europe", "Japan" };
 	char *values[] = { Genesis_Bios, _32X_Genesis_Bios, _32X_Master_Bios, _32X_Slave_Bios, US_CD_Bios, EU_CD_Bios, JA_CD_Bios };
-	static const char *groups[] = { "Genesis BIOS file", "32X BIOS files", "SEGA CD BIOS files" };
+	static const char *groups[] = { "Mega Drive / Genesis", "32X BIOS files", "SEGA CD BIOS files" };
 	static const int starts[] = { 0, 1, 4 };
 	if (path_dialog(tr("BIOS files configuration"), labels, values, 7, false, groups, starts, 3))
 	{

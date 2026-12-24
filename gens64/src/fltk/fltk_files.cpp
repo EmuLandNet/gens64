@@ -117,6 +117,16 @@ void Gui_Open_File(const char *dropped)
 			Gui_Open_Rom(member);
 			return;
 		}
+		if (guess_type("", mext) == FILETYPE_MOVIE)
+		{
+			// 24.12: a movie in an archive (with its savestate): played as a .gmv dropped alone
+			std::string m = Gui_Movie_From_Archive(member);
+			if (!m.empty())
+			{
+				Gui_Play_Movie(m.c_str(), false);
+				return;
+			}
+		}
 		dropped = member;	// the others (a movie, a state, an archive in it...): unpacked as before, no question again
 	}
 	if (!Core_Obtain_File(dropped, logical, physical, "drop", drop_ignore, sizeof(drop_ignore) / sizeof(*drop_ignore)))
@@ -205,8 +215,9 @@ void Gui_Open_File(const char *dropped)
 		break;
 	}
 	case FILETYPE_GYM:
-		snprintf(text, sizeof(text), tr("%s: not supported by gens-fltk yet"), base);
-		Core_Info(text);
+		if (GYM_Dumping)
+			Gui_Record_Command(GUI_GYM_DUMP);	// Stop_GYM_Dump, as Gens.exe
+		Gui_Play_Gym(physical);
 		break;
 	default:
 		break;

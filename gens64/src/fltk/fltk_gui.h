@@ -278,6 +278,8 @@ class Fl_Native_File_Chooser;
 void Gui_Chooser_Start(Fl_Native_File_Chooser &fc, const char *dir, const char *preset);
 std::string Gui_Abs_Path(const char *path);
 void Gui_Find_Bios(void);
+std::string Gui_Movie_From_Archive(const char *logical);	// fltk_main.cpp: "archive|x.gmv" unpacked with its .gst
+void Gui_Pause_Tint(void);	// fltk_video.cpp: the blue screen of the pause, on the screen only
 void Options_Paths_Changed(void);	// fltk_options.cpp: the paths and BIOS fields are written to gens.cfg	// fltk_main.cpp: BIOS fields naming a folder take the file found there
 bool Netplay_Toggle_Pause(void);	// the host: pause / go on for all; false: not the host
 std::string Netplay_Pause_Text(std::string *why);	// "Netplay paused:" over the picture, why below; "" when playing
@@ -361,6 +363,11 @@ bool Sound_Out_Active(void);
 const char *Sound_Out_Error(void);
 void Sound_Out_Clear(void);
 double Sound_Out_Queued_Frames(void);
+// GYM playback without a game (fltk_record.cpp, 24.12)
+bool Gui_Gym_Playing(void);
+void Gui_Play_Gym(const char *file);	// NULL: the file chooser
+void Gui_Stop_Gym(bool quiet);
+void Gui_Gym_Step(void);	// the main loop without a game
 void Sound_Out_Frame(bool play);	// the samples of the frame out (play) or only cleared
 void Sound_Out_Repeat(void);		// the samples of the last frame again (Slow Mode)
 

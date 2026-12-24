@@ -83,20 +83,7 @@ extern "C" void Core_Pause_Screen(void)
 {
 	if (Disable_Blue_Screen)	// [Options] Disable Blue Screen (gens64: off by default)
 		return;
-	for (int offset = 0; offset < 336 * 240; offset++)
-	{
-		int r = (MD_Screen32[offset] & 0xFF0000) >> 16;
-		int v = (MD_Screen32[offset] & 0x00FF00) >> 8;
-		int b = (MD_Screen32[offset] & 0x0000FF);
-		int nr, nv, nb;
-		nr = nv = nb = (r + v + b) / 3;
-		if ((nb <<= 1) > 255)
-			nb = 255;
-		nr &= 0xFE;
-		nv &= 0xFE;
-		nb &= 0xFE;
-		MD_Screen32[offset] = (nr << 16) + (nv << 8) + nb;
-	}
+	Gui_Pause_Tint();	// 24.12: on the screen only, MD_Screen32 (screenshots) stays
 	Gui_Redraw_Screen();
 }
 

@@ -21,6 +21,7 @@
 #include <FL/gl.h>
 #include <FL/glut.H>	// glutGetProcAddress
 
+
 #include "fltk_gui.h"
 #include "gens.h"
 #include "core_state.h"
@@ -31,6 +32,39 @@
 extern "C" unsigned int Core_Time_Ms(void);
 extern unsigned int LED_Status;	// Mem_S68k.h
 extern unsigned int FrameCount;
+
+// the blue screen of the pause (24.12): only on the screen, the frame itself (screenshots, video, Lua)
+// stays as it is; the colours of Pause_Screen of Gens.exe, until a frame is emulated
+static bool pause_tint;
+static unsigned int pause_tint_frame;
+static std::vector<unsigned int> tinted;
+
+void Gui_Pause_Tint(void)
+{
+	pause_tint = true;
+	pause_tint_frame = FrameCount;
+}
+
+static const unsigned int *screen_pixels(void)
+{
+	if (!pause_tint || !Paused || FrameCount != pause_tint_frame)
+	{
+		pause_tint = false;
+		return MD_Screen32;
+	}
+	tinted.resize(336 * 240);
+	for (int i = 0; i < 336 * 240; i++)
+	{
+		unsigned int c = MD_Screen32[i];
+		int g = (((c >> 16) & 0xFF) + ((c >> 8) & 0xFF) + (c & 0xFF)) / 3;
+		int b = g << 1;
+		if (b > 255)
+			b = 255;
+		tinted[i] = ((g & 0xFE) << 16) | ((g & 0xFE) << 8) | (b & 0xFE);
+	}
+	return &tinted[0];
+}
+
 
 int Video_OpenGL = 1;			// [FLTK] OpenGL: 0 = the processor always
 int W_VSync = 0;			// [Graphics] Windows VSync
@@ -218,9 +252,10 @@ public:
 			for (int i = 0; i < r.w; i++)
 				xmap[i] = 8 + i * r.src_w / r.w;	// MD_Screen32: 336 pixels a line, the picture from 8
 			unsigned char *p = &rgb[0];
+			const unsigned int *screen = screen_pixels();
 			for (int j = 0; j < r.h; j++)
 			{
-				const unsigned int *line = &MD_Screen32[336 * (j * r.src_h / r.h)];
+				const unsigned int *line = &screen[336 * (j * r.src_h / r.h)];
 				for (int i = 0; i < r.w; i++, p += 3)
 				{
 					unsigned int c = line[xmap[i]];	// 0x00RRGGBB
@@ -559,7 +594,7 @@ void Gl_Screen::draw()
 		p_glActiveTexture(GL_TEXTURE0);
 		glBindTexture(GL_TEXTURE_2D, tex);
 		glPixelStorei(GL_UNPACK_ROW_LENGTH, TEX_W);
-		glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, TEX_W, r.src_h, GL_BGRA, GL_UNSIGNED_BYTE, MD_Screen32);
+		glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, TEX_W, r.src_h, GL_BGRA, GL_UNSIGNED_BYTE, screen_pixels());
 		glPixelStorei(GL_UNPACK_ROW_LENGTH, 0);
 		if (!(Shaders_Active() && draw_shaders(r)))
 		{

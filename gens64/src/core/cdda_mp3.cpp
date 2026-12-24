@@ -35,7 +35,7 @@ extern int IsAsyncAllowed(void);
 extern char Gens_Path[1024];
 extern char played_tracks_linear [105];
 #define PRELOADED_MP3_DIRECTORY "temp"
-#define PRELOADED_MP3_FILENAME "\\track%02d.pcm"
+#define PRELOADED_MP3_FILENAME "/track%02d.pcm"	// gens64 (24.12): "\\" made files named "temp\\track01.pcm" on Linux
 
 int MP3_Init(void)
 {

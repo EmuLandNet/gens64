@@ -31,6 +31,12 @@
 
 struct S68000CONTEXT Context_68K;
 
+extern int TMSS_Active;	/* gens64: TMSS (Mem_M68k_asm.c) */
+void TMSS_Power_On(const char *bios, int allowed);
+void TMSS_Off(void);
+void TMSS_Map(void);
+const char *Gens64_TMSS_Bios(void);	/* Gens.cpp: NULL in a movie */
+
 struct STARSCREAM_PROGRAMREGION M68K_Fetch[32] =	/* gens64: 32 entries (r341: 7), for M68K_Set_Rom_Fetch */
 {
 	{0x000000, 0x3FFFFF, 0},
@@ -79,6 +85,15 @@ static void ram_fetch(int n)
 /* gens64: Genesis code fetch regions after a change of Rom_Mapper's pages or Ram_68k_2MB */
 void M68K_Update_Fetch(void)
 {
+	if (TMSS_Active)
+	{
+		/* gens64: the TMSS BIOS at 000000 (Mem_M68k_asm.c) */
+		M68K_Fetch[0].lowaddr = 0x000000;
+		M68K_Fetch[0].highaddr = 0x0007FF;
+		M68K_Fetch[0].offset = GA(&Genesis_Rom[0]) - 0x000000;
+		ram_fetch(1);
+		return;
+	}
 	if (Rom_Mapper)
 	{
 		M68K_Set_Rom_Fetch();
@@ -374,10 +389,15 @@ void M68K_Reset(int System_ID, char Hard)
 			if (Hard)
 				M68K_Update_Fetch();	/* + the DRAM fetch region */
 		}
+		if (Hard)
+			TMSS_Power_On(Gens64_TMSS_Bios(), 1);	/* gens64: the BIOS at 000000 (CPU > TMSS) */
 	}
+	else
+		TMSS_Off();
  	main68k_reset();
  
  	Init_Memory_M68K(System_ID);
+	TMSS_Map();
 	{
 		/* gens64: Escape 2042: RAM writes through M68K_WB for the prefetch hack (Mem_M68k_asm.c) */
 		extern int Gens64_Prefetch_Hack;

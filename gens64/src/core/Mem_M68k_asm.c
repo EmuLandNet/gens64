@@ -300,6 +300,12 @@ static u32 M68K_Read_Byte_Misc(u32 a)
 {
 	if (a <= 0xA0FFFF)
 		return (RD8(&B.Z80_State) & 6) ? 0 : z80_window_read(a);
+	if (a == 0xA14101)
+	{
+		u32 d;
+		if (TMSS_Bank_Read(&d))
+			return d;
+	}
 	if (a == 0xA11100)
 		return busreq_read_byte(CYCLE_FOR_TAKE_Z80_BUS_GENESIS);
 	if (Rom_Mapper == ROM_MAPPER_T5740 && a >= 0xA13000 && a <= 0xA130FF)
@@ -524,6 +530,9 @@ static void *Genesis_RW_Table(int i);
 static void bank_write(u32 a, u32 d);
 static int mapper_write(u32 a, u32 d, int word);
 static void x32_mapper_write(u32 r, u32 d);
+static int TMSS_Bank_Write(u32 d);
+static int TMSS_Reg_Write(u32 a, u32 d);
+static int TMSS_Bank_Read(u32 *d);
 static void M68K_Write_Byte_Misc(u32 a, u32 d)
 {
 	if (a <= 0xA0FFFF)
@@ -547,6 +556,8 @@ static void M68K_Write_Byte_Misc(u32 a, u32 d)
 		io_write(a, d, 0);
 		return;
 	}
+	if (a == 0xA14101 && TMSS_Bank_Write(d))
+		return;
 	if (Rom_Mapper && a >= 0xA13000 && a <= 0xA130FF && mapper_write(a, d, 0))
 		return;
 	if (SF_Type && a >= 0xA13000 && a <= 0xA130FF)
@@ -619,6 +630,8 @@ static void M68K_Write_Word_Misc(u32 a, u32 d)
 		io_write(a, d, 1);
 		return;
 	}
+	if ((a == 0xA14000 || a == 0xA14002) && TMSS_Reg_Write(a, d))
+		return;
 	if (Rom_Mapper && a >= 0xA13000 && a <= 0xA130FF && mapper_write(a, d, 1))
 		return;
 	if (SVP_On && (a & 0xFFFF00) == 0xA15000 && SVP_Reg_Write_Word(a, d))
@@ -1643,6 +1656,168 @@ static void bank_write(u32 a, u32 d)
 	D.RW[slot] = Genesis_RW_Table(b);
 }
 
+
+/* ======================= gens64: TMSS (24.12) ======================= */
+/* As in Genesis Plus GX (genesis.c gen_reset/gen_tmss_w/gen_bankswitch_w, mem68k.c) and the console:
+   - at a hard reset the BIOS (2 KB, mirrored) replaces the cartridge at 000000-00FFFF (the rest of the
+     cartridge stays visible); bit 0 of A14101 (byte write): 1 = the cartridge, 0 = the BIOS; read: the bit;
+   - the VDP (C00000-C7FFFF) is locked until "SEGA" is written to A14000-A14003 (word writes): an access
+     before that halts the 68000 until the next hard reset (the console locks up);
+   - a soft reset keeps both (only a hard reset clears the register and maps the BIOS).
+   The BIOS checks "SEGA" at 000100 of the cartridge, writes "SEGA" to A14000 itself, shows "PRODUCED BY
+   OR UNDER LICENSE FROM SEGA ENTERPRISES LTD." and starts the cartridge.
+   The option (CPU > TMSS) is off in a movie and in netplay: the start of the game would differ. */
+int Gens64_TMSS = 0;		/* the option */
+int Gens64_TMSS_Block = 0;	/* netplay */
+int TMSS_Active = 0;		/* the BIOS is at 000000 */
+int TMSS_Lockup = 0;		/* the 68000 is halted (a VDP access while locked) */
+static int tmss_on;		/* TMSS at this power-on */
+static u8 tmss_reg[4];		/* A14000-A14003 */
+static void *tmss_rb, *tmss_rw;
+void M68K_Update_Fetch(void);
+void main68k_releaseTimeslice(void);
+void TMSS_Off(void);
+static int tmss_unlocked(void)
+{
+	return !memcmp(tmss_reg, "SEGA", 4);
+}
+static u32 M68K_Read_Byte_TMSS(u32 a)
+{
+	if (a < 0x10000)
+		return B.Genesis_Rom[(a & 0x7FF) ^ 1];
+	return ((u32 (*)(u32))tmss_rb)(a);
+}
+static u32 M68K_Read_Word_TMSS(u32 a)
+{
+	if (a < 0x10000)
+		return RD16(B.Genesis_Rom + (a & 0x7FE));
+	return ((u32 (*)(u32))tmss_rw)(a);
+}
+static void tmss_halt(void)
+{
+	TMSS_Lockup = 1;
+	main68k_releaseTimeslice();
+}
+static u32 M68K_Read_Lock_TMSS(u32 a)
+{
+	(void)a;
+	tmss_halt();
+	return 0;
+}
+static void M68K_Write_Lock_TMSS(u32 a, u32 d)
+{
+	(void)a; (void)d;
+	tmss_halt();
+}
+/* the read/write tables (after Init_Memory_M68K, and after a change) */
+void TMSS_Map(void)
+{
+	void *vdp_rb = Genesis_RB_Table(24), *vdp_rw = Genesis_RW_Table(24);
+	if (!tmss_on)
+		return;
+	if (TMSS_Active)
+	{
+		if (D.RB[0] != (void *)M68K_Read_Byte_TMSS)
+		{
+			tmss_rb = D.RB[0];
+			tmss_rw = D.RW[0];
+		}
+		D.RB[0] = (void *)M68K_Read_Byte_TMSS;
+		D.RW[0] = (void *)M68K_Read_Word_TMSS;
+	}
+	else if (D.RB[0] == (void *)M68K_Read_Byte_TMSS)
+	{
+		D.RB[0] = tmss_rb;
+		D.RW[0] = tmss_rw;
+	}
+	if (!tmss_unlocked())
+	{
+		D.RB[24] = (void *)M68K_Read_Lock_TMSS;
+		D.RW[24] = (void *)M68K_Read_Lock_TMSS;
+		D.WB[12] = D.WBC[12] = D.WW[12] = (void *)M68K_Write_Lock_TMSS;
+	}
+	else if (D.RB[24] == (void *)M68K_Read_Lock_TMSS)
+	{
+		D.RB[24] = vdp_rb;
+		D.RW[24] = vdp_rw;
+		D.WB[12] = D.Genesis_WB[12];
+		D.WBC[12] = D.Genesis_WBC[12];
+		D.WW[12] = D.Genesis_WW[12];
+	}
+}
+/* a hard reset of the Genesis (before main68k_reset): TMSS if the option is on; bios: NULL in a movie */
+void TMSS_Power_On(const char *bios, int allowed)
+{
+	FILE *f;
+	int n = 0, i;
+	TMSS_Off();
+	if (!allowed || !Gens64_TMSS || Gens64_TMSS_Block || Rom_Mapper == ROM_MAPPER_PAPRIUM
+		|| B.Rom_Size <= 2 * 1024 || !bios || !bios[0])
+		return;
+	f = fopen(bios, "rb");
+	if (f)
+	{
+		n = (int)fread(B.Genesis_Rom, 1, 2 * 1024, f);
+		fclose(f);
+	}
+	if (n != 2 * 1024)
+		return;
+	for (i = 0; i < 2 * 1024; i += 2)
+	{
+		u8 t = B.Genesis_Rom[i];
+		B.Genesis_Rom[i] = B.Genesis_Rom[i + 1];
+		B.Genesis_Rom[i + 1] = t;
+	}
+	tmss_on = 1;
+	TMSS_Active = 1;
+	WR8(&B.Gen_Version, (RD8(&B.Gen_Version) & 0xF0) | 1);	/* the version register: 1 (a console with TMSS), as Genesis Plus GX */
+	M68K_Update_Fetch();
+}
+/* a state (of the game), another system, the option off: the cartridge, the VDP unlocked */
+void TMSS_Off(void)
+{
+	if (tmss_on)
+	{
+		TMSS_Active = 0;
+		memcpy(tmss_reg, "SEGA", 4);
+		TMSS_Map();
+		M68K_Update_Fetch();
+	}
+	tmss_on = 0;
+	TMSS_Lockup = 0;
+	WR8(&B.Gen_Version, RD8(&B.Gen_Version) & 0xF0);
+	memset(tmss_reg, 0, 4);
+}
+/* A14101 (byte) */
+static int TMSS_Bank_Write(u32 d)
+{
+	if (!tmss_on)
+		return 0;
+	if (TMSS_Active != !(d & 1))
+	{
+		TMSS_Active = !(d & 1);
+		TMSS_Map();
+		M68K_Update_Fetch();
+	}
+	return 1;
+}
+/* A14000-A14003 (word) */
+static int TMSS_Reg_Write(u32 a, u32 d)
+{
+	if (!tmss_on)
+		return 0;
+	tmss_reg[a & 2] = (u8)(d >> 8);
+	tmss_reg[(a & 2) + 1] = (u8)d;
+	TMSS_Map();
+	return 1;
+}
+static int TMSS_Bank_Read(u32 *d)
+{
+	if (!tmss_on)
+		return 0;
+	*d = TMSS_Active ? 0 : 1;
+	return 1;
+}
 
 /* ======================= gens64: mapper for ROMs over 6 MB ======================= */
 

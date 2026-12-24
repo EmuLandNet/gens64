@@ -833,6 +833,12 @@ static void Misc_Genesis_Init()
 /*************************************/
 
 
+// gens64: the BIOS file for TMSS at a hard reset (24.12): none in a movie (the game starts at once)
+extern "C" const char *Gens64_TMSS_Bios(void)
+{
+	return MainMovie.Status ? NULL : Genesis_Bios;
+}
+
 void Init_Genesis_Bios(void)
 {
 	Misc_Genesis_Init();
@@ -1140,6 +1146,14 @@ void Render_MD_Screen32X()
 
 #else 
 
+// gens64: TMSS (24.12): a VDP access while locked halts the 68000 until the next hard reset
+extern "C" int TMSS_Lockup;
+static inline void genesis_m68k_exec(int n)
+{
+	if (!TMSS_Lockup)
+		main68k_exec(n);
+}
+
 int Do_Genesis_Frame(bool fast)
 {
 	struct Scope { Scope(){Inside_Frame=1;} ~Scope(){Inside_Frame=0;}} scope;	
@@ -1193,7 +1207,7 @@ int Do_Genesis_Frame(bool fast)
 		if (DMAT_Length) main68k_addCycles(Update_DMA());
 		VDP_Status |= 0x0004;			// HBlank = 1
 //		main68k_exec(Cycles_M68K - 436);
-		main68k_exec(Cycles_M68K - M68K_LINE_CYC(404));
+		genesis_m68k_exec(Cycles_M68K - M68K_LINE_CYC(404));
 		VDP_Status &= 0xFFFB;			// HBlank = 0
 
 		if (--HInt_Counter < 0)
@@ -1206,7 +1220,7 @@ int Do_Genesis_Frame(bool fast)
 		if (!fast)
 			Render_Line();
 
-		main68k_exec(Cycles_M68K);
+		genesis_m68k_exec(Cycles_M68K);
 		if (Z80_State == 3) z80_Exec(&M_Z80, Cycles_Z80);
 		else z80_Set_Odo(&M_Z80, Cycles_Z80);
 		if (SVP_On) SVP_Run();	// gens64: the DSP runs once per line
@@ -1238,7 +1252,7 @@ int Do_Genesis_Frame(bool fast)
 	}
 
 	VDP_Status |= 0x000C;			// VBlank = 1 et HBlank = 1 (retour de balayage vertical en cours)
-	main68k_exec(Cycles_M68K - M68K_LINE_CYC(360));
+	genesis_m68k_exec(Cycles_M68K - M68K_LINE_CYC(360));
 	if (Z80_State == 3) z80_Exec(&M_Z80, Cycles_Z80 - 168);
 	else z80_Set_Odo(&M_Z80, Cycles_Z80 - 168);
 
@@ -1249,7 +1263,7 @@ int Do_Genesis_Frame(bool fast)
 	Update_IRQ_Line();
 	z80_Interrupt(&M_Z80, 0xFF);
 
-	main68k_exec(Cycles_M68K);
+	genesis_m68k_exec(Cycles_M68K);
 	if (Z80_State == 3) z80_Exec(&M_Z80, Cycles_Z80);
 	else z80_Set_Odo(&M_Z80, Cycles_Z80);
 	if (SVP_On) SVP_Run();
@@ -1271,10 +1285,10 @@ int Do_Genesis_Frame(bool fast)
 		if (DMAT_Length) main68k_addCycles(Update_DMA());
 		VDP_Status |= 0x0004;					// HBlank = 1
 //		main68k_exec(Cycles_M68K - 436);
-		main68k_exec(Cycles_M68K - M68K_LINE_CYC(404));
+		genesis_m68k_exec(Cycles_M68K - M68K_LINE_CYC(404));
 		VDP_Status &= 0xFFFB;					// HBlank = 0
 
-		main68k_exec(Cycles_M68K);
+		genesis_m68k_exec(Cycles_M68K);
 		if (Z80_State == 3) z80_Exec(&M_Z80, Cycles_Z80);
 		else z80_Set_Odo(&M_Z80, Cycles_Z80);
 		if (SVP_On) SVP_Run();	// gens64: the DSP runs once per line

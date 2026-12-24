@@ -65,6 +65,9 @@
 #include "movie.h"
 #include "sound_core.h"
 #include "ym2612.h"
+#include "psg.h"
+#include "ym_audio.h"
+#include "psg_audio.h"
 
 int Sound_Frame_Pcm(short *out, int channels);	// fltk_sound.cpp
 extern char Dump_Dir[1024], Dump_GYM_Dir[1024];	// fltk_options.cpp
@@ -1355,6 +1358,162 @@ static void gym_stop(void)
 	gym_file = NULL;
 	Core_Info("GYM dump stopped");
 	Gui_Update_Menu();
+}
+
+// ---------------------------------------------------------------------------------------------------
+// GYM playback (Sound > Play GYM, a .gym dropped; Start_Play_GYM / GYM_Next of G_dsound.cpp, 24.12):
+// without a game, the YM2612 and PSG writes of the file frame by frame at 60 Hz (NTSC), the sound card
+// sets the pace. A GYMX header (428 bytes, the data zlib-packed or not) is skipped; Gens.exe read raw
+// GYM files only.
+
+static std::vector<unsigned char> gym_play;
+static size_t gym_pos;
+static bool gym_playing;
+
+bool Gui_Gym_Playing(void) { return gym_playing; }
+
+void Gui_Stop_Gym(bool quiet)
+{
+	if (!gym_playing)
+		return;
+	gym_playing = false;
+	gym_play.clear();
+	Sound_Out_Clear();
+	if (!quiet)
+		Core_Info("Stop playing GYM");
+	Gui_Update_Menu();
+}
+
+static bool gym_load(const char *name, std::vector<unsigned char> &data)
+{
+	FILE *f = fl_fopen(name, "rb");
+	if (!f)
+		return false;
+	std::vector<unsigned char> raw;
+	unsigned char buf[65536];
+	size_t n;
+	while ((n = fread(buf, 1, sizeof(buf), f)) > 0)
+		raw.insert(raw.end(), buf, buf + n);
+	fclose(f);
+	if (raw.size() >= 428 && !memcmp(&raw[0], "GYMX", 4))
+	{
+		uint32_t packed = raw[424] | raw[425] << 8 | raw[426] << 16 | (uint32_t) raw[427] << 24;
+		if (!packed)
+		{
+			data.assign(raw.begin() + 428, raw.end());
+			return true;
+		}
+		// zlib, unpacked size not stored: grow until it fits
+		for (uLongf size = packed * 4 + 65536; size < 256u << 20; size *= 2)
+		{
+			data.resize(size);
+			uLongf got = size;
+			int r = uncompress(&data[0], &got, &raw[428], (uLong) (raw.size() - 428));
+			if (r == Z_OK)
+			{
+				data.resize(got);
+				return true;
+			}
+			if (r != Z_BUF_ERROR)
+				break;
+		}
+		return false;
+	}
+	data.swap(raw);
+	return true;
+}
+
+void Gui_Play_Gym(const char *file)
+{
+	if (Game)
+	{
+		Core_Info(tr("GYM plays without a game: close the ROM first"));
+		return;
+	}
+	if (!Sound_Enable || !Sound_Out_Active())
+	{
+		Core_Info(tr("GYM: the sound is off"));
+		return;
+	}
+	std::string name;
+	if (file)
+		name = file;
+	else
+	{
+		Fl_Native_File_Chooser fc;
+		fc.title(tr("Play GYM"));
+		fc.type(Fl_Native_File_Chooser::BROWSE_FILE);
+		fc.filter(tr_filter("GYM files\t*.gym\nAll files\t*").c_str());
+		Gui_Chooser_Start(fc, Dump_GYM_Dir, NULL);
+		if (fc.show() != 0)
+			return;
+		name = fc.filename();
+	}
+	std::vector<unsigned char> data;
+	if (!gym_load(name.c_str(), data) || data.empty())
+	{
+		Core_Info(tr_fmt("GYM file not read: %s", name.c_str()).c_str());
+		return;
+	}
+	Gui_Stop_Gym(true);
+	gym_play.swap(data);
+	gym_pos = 0;
+	CPU_Mode = 0;	// 60 frames a second (Start_Play_GYM)
+	Sound_Set_Tables();
+	YM2612_Init(CLOCK_NTSC / 7, Sound_Rate, YM2612_Improv);
+	PSG_Init(CLOCK_NTSC / 15, Sound_Rate);
+	Sound_Out_Clear();
+	gym_playing = true;
+	Core_Info("Starting to play GYM");
+	Gui_Update_Menu();
+}
+
+// GYM_Next: the writes up to the end of a frame, then the frame's sound
+static bool gym_next(void)
+{
+	int *buf[2] = { Seg_L, Seg_R };
+	const size_t n = gym_play.size();
+	if (gym_pos >= n)
+		return false;
+	while (gym_pos < n)
+	{
+		unsigned char c = gym_play[gym_pos++];
+		if (c == 0)
+			break;
+		if ((c == 1 || c == 2) && gym_pos + 2 <= n)
+		{
+			YM2612_Write(c == 1 ? 0 : 2, gym_play[gym_pos]);
+			YM2612_Write(c == 1 ? 1 : 3, gym_play[gym_pos + 1]);
+			gym_pos += 2;
+		}
+		else if (c == 3 && gym_pos < n)
+			PSG_Write(gym_play[gym_pos++]);
+	}
+	PSG_Update(buf, Seg_Length);
+	if (YM2612_Enable)
+		YM2612_Update(buf, Seg_Length);
+	YM_Audio_Frame(Seg_L, Seg_R, Seg_Length, 1);	// the new sound (ymfm, the PSG at its tick)
+	PSG_Audio_Frame(Seg_L, Seg_R, Seg_Length, 1);
+	Sound_Out_Frame(true);
+	return true;
+}
+
+// the main loop without a game: frames while the sound queue is short
+void Gui_Gym_Step(void)
+{
+	if (!gym_playing)
+		return;
+	if (Game || !Sound_Out_Active())
+	{
+		Gui_Stop_Gym(true);
+		return;
+	}
+	while (Sound_Out_Queued_Frames() < 3.0)
+		if (!gym_next())
+		{
+			Gui_Stop_Gym(false);
+			return;
+		}
 }
 
 // Update_GYM_Dump: 1 / 2 YM2612 part (register, data), 3 PSG (data), 0 the end of a frame

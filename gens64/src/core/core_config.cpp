@@ -195,6 +195,7 @@ int Load_Config_Core(const char *Conf_File)
 	M68K_Speed_Setting = Ini_Get_Int("CPU", "68000 Speed", 100); // gens64
 	if (M68K_Speed_Setting < 100 || M68K_Speed_Setting > 1300) M68K_Speed_Setting = 100;
 	Ram_2MB_Setting = Ini_Get_Int("CPU", "68000 RAM 2MB", 0) ? 1 : 0;
+	Gens64_TMSS = Ini_Get_Int("CPU", "TMSS", 0) ? 1 : 0;	// gens64: CPU > TMSS (24.12)
 
 	MSH2_Speed = Ini_Get_Int("CPU", "Main SH2 Speed", 100);
 	SSH2_Speed = Ini_Get_Int("CPU", "Slave SH2 Speed", 100);

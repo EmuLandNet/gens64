@@ -407,6 +407,7 @@ void Cpu_Sound_Save_Config(void (*set)(const char *section, const char *key, con
 	SET_INT("CPU", "Perfect synchro between main and sub CPU (Sega CD)", SegaCD_Accurate);
 	SET_INT("CPU", "68000 Speed", M68K_Speed_Setting);
 	SET_INT("CPU", "68000 RAM 2MB", Ram_2MB_Setting);
+	SET_INT("CPU", "TMSS", Gens64_TMSS);
 	SET_INT("Sound", "Z80 State", Z80_State & 1);
 	SET_INT("Sound", "YM2612 State", YM2612_Enable);
 	SET_INT("Sound", "PSG State", PSG_Enable);

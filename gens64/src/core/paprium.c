@@ -1385,7 +1385,7 @@ static void mus_open(int track)
 		p[1] = 0;
 	else
 		path[0] = 0;
-	strcat(path, "paprium\\");
+	strcat(path, "paprium/");	/* gens64 (24.12): "\\" was a part of the name on Linux; Windows takes "/" too */
 	strcat(path, name);
 	if ((mus.f = fopen(path, "rb")) == NULL)
 		return;
@@ -1515,8 +1515,9 @@ static void paprium_audio(int samples)
 			paprium_out[1][lcv] = r;
 		}
 
-		paprium_s.out_l = l;
-		paprium_s.out_r = r;
+		/* gens64 (24.12): out_l / out_r (in the state, read by nothing) are no longer written: they held the
+		   music of the mp3 files, so a player without them, or with the sound off, had another state (netplay:
+		   "out of sync" again and again) */
 	}
 	paprium_out_count = samples < PAPRIUM_MAX_SAMPLES ? samples : PAPRIUM_MAX_SAMPLES;
 

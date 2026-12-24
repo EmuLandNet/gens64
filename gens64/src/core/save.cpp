@@ -143,6 +143,8 @@ FILE *Get_State_File()
 
 extern int Debugger_Stopped;	// debugwindow.cpp (gens64)
 
+extern "C" void TMSS_Off(void);
+
 int Load_State_From_Buffer(unsigned char *buf)
 {
 	if (Debugger_Stopped) // gens64: the CPU is stopped mid-instruction at a debugger breakpoint
@@ -165,6 +167,7 @@ int Load_State_From_Buffer(unsigned char *buf)
 	assert((((int)buf)&15) == 0); // want this for alignment performance reasons
 	unsigned char* bufStart = buf;
 
+	TMSS_Off();	// gens64: a state is of the game (24.12)
 	buf += Import_Genesis(buf); //upthmodif - fixed for new, additive, length determination
 	if (Ram_68k_2MB) // gens64: the 2 MB RAM follows the Genesis block (Genesis only)
 	{

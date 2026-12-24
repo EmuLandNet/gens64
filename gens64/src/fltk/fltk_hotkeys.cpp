@@ -37,7 +37,7 @@ static Hotkey hotkeys[] =
 	{ "OpenROMKey", "Open ROM", HK_CTRL, 'O', cmd, GUI_OPEN_ROM },
 	{ "CloseROMKey", "Close ROM", HK_CTRL, 'C', cmd, GUI_CLOSE_ROM },
 	{ "GameGenieKey", "Game Genie Setup", HK_CTRL, 'G', cmd, GUI_GAME_GENIE },
-	{ "PauseKey0", "Pause/Unpause", HK_NONE, 0x1B, cmd, GUI_PAUSE },	// VK_ESCAPE
+	{ "PauseKey0", "Pause/Unpause", HK_NONE, 0x70, cmd, GUI_PAUSE },	// VK_F1 (24.12; Gens.exe: Escape, which leaves the full screen here)
 	{ "PauseKey", "Pause/Unpause (key 2)", HK_NONE, 0x13, cmd, GUI_PAUSE },	// VK_PAUSE
 	{ "ResetKey", "Reset Game", HK_CTRL | HK_SHIFT, 'R', cmd, GUI_HARD_RESET },
 	{ "OpenMostRecentROM", "Open Most Recent ROM", HK_NONE, 0, cmd, GUI_OPEN_RECENT_ROM },

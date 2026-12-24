@@ -16,7 +16,7 @@
 #include <mmsystem.h>
 #include <ole2.h>	// OleInitialize
 #include <direct.h>
-#define getcwd _getcwd
+#define getcwd(b, n) fl_getcwd(b, n)	// UTF-8 (24.12)
 #define PATH_SEP "\\"
 #else
 #include <unistd.h>
@@ -37,6 +37,8 @@
 
 #include "fltk_gui.h"
 #include "host_temp.h"
+#include "host_win_utf8.h"
+#include "host_archives.h"
 #include "ym_audio.h"
 #include "gens.h"
 #include "Rom.h"
@@ -336,6 +338,46 @@ static bool file_there(const std::string &n)
 	return f != NULL;
 }
 
+static int strcasecmp_ascii(const std::string &a, const std::string &b)
+{
+	if (a.size() != b.size())
+		return 1;
+	for (size_t i = 0; i < a.size(); i++)
+		if (tolower((unsigned char) a[i]) != tolower((unsigned char) b[i]))
+			return 1;
+	return 0;
+}
+
+// a movie in an archive ("archive|folder/name.gmv") unpacked with its savestate (name.gst, name[GMV].gst) into
+// a folder of their own, their names kept (Core_Play_Movie finds the state beside it); "" if not there
+std::string Gui_Movie_From_Archive(const char *logical)
+{
+	std::string l = logical;
+	size_t bar = l.find('|');
+	if (bar == std::string::npos)
+		return "";
+	std::string inner = l.substr(bar + 1);
+	size_t s = inner.find_last_of("/\\");
+	std::string base = s == std::string::npos ? inner : inner.substr(s + 1);
+	std::string stem = base.size() > 4 ? base.substr(0, base.size() - 4) : base;
+	char physical[1024];
+	if (!Core_Obtain_Archive_Member(logical, base.c_str(), physical, "movie-beside"))
+		return "";
+	std::string folder = Host_Temp_Dir("movie");
+	std::string movie = folder + base;
+	remove(movie.c_str());
+	rename(physical, movie.c_str());
+	for (const char *suffix : { ".gst", "[GMV].gst" })
+		if (Core_Obtain_Archive_Member(logical, (stem + suffix).c_str(), physical, "movie-beside"))
+		{
+			std::string state = folder + stem + suffix;
+			remove(state.c_str());
+			rename(physical, state.c_str());
+		}
+	Core_Release_Temp_Files("movie-beside", NULL);	// moved: only the records go
+	return movie;
+}
+
 static void autoplay_movie(void)
 {
 	if (!Movie_Beside_Rom || Gui_No_Autoplay || Gui_Batch || Netplay_Active() || !Game || !Rom_Logical_Name[0])
@@ -347,22 +389,35 @@ static void autoplay_movie(void)
 	bool from_archive = false;
 	if (!file_there(movie))
 	{
-		// in the archive of the ROM: the .gmv and its .gst with their names in a folder of their own
-		char physical[1024];
-		if (logical.find('|') == std::string::npos ||
-			!Core_Obtain_Archive_Member(Rom_Logical_Name, (std::string(Rom_Name) + ".gmv").c_str(), physical, "movie-beside"))
+		// in the archive of the ROM: <ROM>.gmv, or the only .gmv there whatever its name (24.12)
+		size_t bar = logical.find('|');
+		if (bar == std::string::npos)
 			return;
-		std::string folder = Host_Temp_Dir("movie");
-		movie = folder + Rom_Name + ".gmv";
-		remove(movie.c_str());
-		rename(physical, movie.c_str());
-		if (Core_Obtain_Archive_Member(Rom_Logical_Name, (std::string(Rom_Name) + ".gst").c_str(), physical, "movie-beside"))
+		std::string archive = logical.substr(0, bar), inner = logical.substr(bar + 1), found;
+		size_t is = inner.find_last_of("/\\");
+		std::string folder = is == std::string::npos ? "" : inner.substr(0, is + 1);
+		std::vector<std::string> names;
+		Host_Archive_List(archive.c_str(), names);
+		int gmvs = 0;
+		std::string want = folder + Rom_Name + ".gmv";
+		for (const std::string &n : names)
 		{
-			std::string state = folder + Rom_Name + ".gst";
-			remove(state.c_str());
-			rename(physical, state.c_str());
+			if (n.size() < 4 || strcasecmp_ascii(n.substr(n.size() - 4), ".gmv"))
+				continue;
+			gmvs++;
+			if (!strcasecmp_ascii(n, want))
+			{
+				found = n;
+				gmvs = 1;
+				break;
+			}
+			found = n;
 		}
-		Core_Release_Temp_Files("movie-beside", NULL);	// moved: only the records go
+		if (gmvs != 1)
+			return;
+		movie = Gui_Movie_From_Archive((archive + "|" + found).c_str());
+		if (movie.empty())
+			return;
 		from_archive = true;
 	}
 	const char *error = Core_Play_Movie(movie.c_str());
@@ -374,7 +429,8 @@ static void autoplay_movie(void)
 	BeginMoviePlayback();
 	if (Movie_Beside_Rom == 1 && !from_archive && MainMovie.ReadOnly != 2)
 		MainMovie.ReadOnly = 0;	// "play": read + write (an archive's movie: read-only anyway)
-	Gui_Info(tr_fmt("Movie beside the ROM: %s", (std::string(Rom_Name) + ".gmv").c_str()).c_str(), 3000, false);
+	size_t ms = movie.find_last_of("/\\");
+	Gui_Info(tr_fmt("Movie beside the ROM: %s", (ms == std::string::npos ? movie : movie.substr(ms + 1)).c_str()).c_str(), 3000, false);
 	Gui_Update_Menu();
 }
 
@@ -866,7 +922,9 @@ std::string Gui_Program_Dir(void)
 {
 	char path[2048] = "";
 #ifdef _WIN32
-	GetModuleFileNameA(NULL, path, sizeof(path) - 1);
+	wchar_t wpath[2048] = L"";
+	GetModuleFileNameW(NULL, wpath, 2047);
+	Host_Wide_To_Utf8(wpath, path, sizeof(path));	// UTF-8: a folder with Cyrillic letters (24.12)
 	for (char *p = path; *p; p++)
 		if (*p == '\\')
 			*p = '/';
@@ -1167,6 +1225,15 @@ bool Gui_Main_Loop_Step(bool allow_sleep, bool allow_emulate)
 		Gui_Redraw_Screen();
 		return true;
 	}
+	if (!Game && Gui_Gym_Playing())
+	{
+		// a GYM plays (fltk_record.cpp): the sound card sets the pace
+		Fl::wait(allow_sleep ? 0.005 : 0.0);
+		Input_Update();
+		Hotkeys_Poll();
+		Gui_Gym_Step();
+		return true;
+	}
 	if (!Game)
 	{
 		// nothing to emulate: sleep until an event (or poll the hotkeys of joypads)
@@ -1414,7 +1481,10 @@ int main(int argc, char **argv)
 	if (Gui_Batch)
 		Gens64_SetBatch(1);
 	Gui_No_Autoplay = movie != NULL;	// -play: that movie, not the one beside the ROM
-	if (rom)
+	size_t rl = rom ? strlen(rom) : 0;
+	if (rom && argc == 2 && rl > 4 && !strcasecmp_ascii(rom + rl - 4, ".gym"))
+		Gui_Play_Gym(rom);	// a .gym given alone (a file association): played (24.12)
+	else if (rom)
 		Gui_Open_Rom(rom);
 	Gui_No_Autoplay = false;
 	if (movie)

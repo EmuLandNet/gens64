@@ -1029,6 +1029,7 @@ static void end_session(const char *why, bool error = false)
 		return;
 	mnp_close(net, "bye");
 	net = NULL;
+	Gens64_TMSS_Block = 0;
 	remember_server = false;
 	Fl::remove_timeout(net_timer);
 	players.clear();
@@ -1090,9 +1091,11 @@ static bool connect_to(const char *address, const char *nick, const char *key, c
 	l.fps = (CPU_Mode ? 50u : 60u) << 24;
 	mnp_callbacks cb = { NULL, cb_text, cb_players, cb_save, cb_load, cb_command, cb_md5, cb_ping };
 	char err[256];
+	Gens64_TMSS_Block = 1;	// TMSS: the game starts at once in netplay (24.12)
 	net = mnp_connect(host.c_str(), port, &l, &cb, err, sizeof(err));
 	if (!net)
 	{
+		Gens64_TMSS_Block = 0;
 		log_line((std::string("* ") + err).c_str(), LOG_ERROR);
 		return false;
 	}
@@ -2066,7 +2069,7 @@ void Gui_Netplay_Window(void)
 		b_start = new Fl_Button(440, 375, 150, 25, tr("Pause game"));
 		b_start->callback(cb_start);
 		b_start->tooltip(tr("Host: pause the game for all, go on (everyone gets your state, the same frame),\n"
-			"or start another game you opened; Escape does the same"));
+			"or start another game you opened; the pause key (F1) does the same"));
 		ch_maxp = new Fl_Choice(650, 375, 40, 25, tr("Players:"));
 		ch_maxp->add("1|2|3|4");
 		ch_maxp->labelsize(12);

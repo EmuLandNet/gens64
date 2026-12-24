@@ -17,5 +17,6 @@ extern bool (*Host_Archive_Progress)(int stage, double fraction, const char *nam
 // unpacked once): 1 and Logical = "archive|member", 0 not an archive (or a path inside one given), -1 none
 // chosen or the archive unreadable
 int Host_Archive_Member(const char *name, char *logical, int size, const char **ignoreExtensions, int numIgnoreExtensions);
+bool Host_Archive_List(const char *name, std::vector<std::string> &names);	// the files of an archive
 
 #endif
