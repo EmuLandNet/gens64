@@ -30,9 +30,13 @@ int YM_Audio_Core = YM_AUDIO_YMFM;
 
 // the time of a write in the frame, 0..1: the clock of the processor that writes (the Z80 while it
 // runs, else the 68000; both start the frame at 0); the PSG's too (psg_audio.cpp)
+extern "C" double Audio_Time_Override = -1;
+
 extern "C" double Audio_Frame_Time(void)
 {
 	double t;
+	if (Audio_Time_Override >= 0)
+		return Audio_Time_Override > 1 ? 1 : Audio_Time_Override;
 	if (M_Z80.Status & 0x01)	// Z80_RUNNING (z80_asm.c)
 		t = (double) (uint32_t) z80_Read_Odo(&M_Z80) / ((double) CPL_Z80 * VDP_Num_Lines);
 	else
@@ -271,3 +275,4 @@ extern "C" void YM_Audio_Frame(int *left, int *right, int length, int out)
 		right[j] += (int) lrint(dc_yr * gain);
 	}
 }
+

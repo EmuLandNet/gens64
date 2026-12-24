@@ -122,10 +122,10 @@ static Hotkey hotkeys[] =
 	{ "LuaHotkey14", "Lua Custom Hotkey 14", HK_NONE, 0, cmd, GUI_LUA_HOTKEY_FIRST + 13 },
 	{ "LuaHotkey15", "Lua Custom Hotkey 15", HK_NONE, 0, cmd, GUI_LUA_HOTKEY_FIRST + 14 },
 	{ "LuaHotkey16", "Lua Custom Hotkey 16", HK_NONE, 0, cmd, GUI_LUA_HOTKEY_FIRST + 15 },
-	// recording (Gens.exe: WAVKey; no keys for the AVI and the GYM dump)
+	// recording (Gens.exe: WAVKey; no key for the AVI)
 	{ "AVIKey", "Start/Stop Video Recording", HK_NONE, 0, cmd, GUI_RECORD_TOGGLE },
 	{ "WAVKey", "Dump WAV", HK_NONE, 0, cmd, GUI_WAV_DUMP },
-	{ "GYMDumpKey", "Dump GYM", HK_NONE, 0, cmd, GUI_GYM_DUMP },
+	{ "MuteKey", "Mute Sound", HK_CTRL, 'M', cmd, GUI_SOUND_MUTE },	// gens64 (24.12): only the speakers
 	{ "TraceKey", "Instruction Tracing On/Off", HK_CTRL | HK_SHIFT, 0xBF, cmd, GUI_TRACE },	// VK_OEM_2
 	{ "HookKey", "Memory Hooking On/Off", HK_CTRL | HK_SHIFT, 0xBE, cmd, GUI_HOOK_RAM },	// VK_OEM_PERIOD
 	// Graphics

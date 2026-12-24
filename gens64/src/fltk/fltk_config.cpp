@@ -39,6 +39,7 @@ void Load_Config_Gui(const char *Conf_File)
 	Recalculate_Palettes();
 
 	Sound_Stereo = Ini_Get_Int("Sound", "Stereo", 1);
+	Sound_Mute = Ini_Get_Int("Sound", "Mute", 0) ? 1 : 0;
 	MastVol = (unsigned short) (Ini_Get_Int("Sound", "Master Volume", 128) & 0x1FF);
 
 	Current_State = Ini_Get_Int("General", "State Number", 0);
@@ -261,6 +262,7 @@ void Save_Config_Gui(const char *Conf_File)
 	ini.set("Sound", "State", Sound_Enable);
 	ini.set("Sound", "Rate", Sound_Rate);
 	ini.set("Sound", "Stereo", Sound_Stereo);
+	ini.set("Sound", "Mute", Sound_Mute);
 
 	ini.set("FLTK", "Scheme", Theme_Scheme());
 	ini.set("FLTK", "Theme", Theme_Mode());

@@ -43,7 +43,8 @@
 // [Options] of Gens.exe shown by gens-fltk (G_main.cpp: the same defaults)
 int Fast_Blur = 0, Show_FPS = 0, FPS_Style = 0, Show_Message = 1, Message_Style = 0, Show_LED = 1, Auto_Pause = 0;
 // the paths of the dumps and of other tools
-char Dump_Dir[1024], Dump_GYM_Dir[1024];	// also the WAV and GYM dumps (fltk_record.cpp)
+char Dump_Dir[1024];	// also the WAV dump (fltk_record.cpp)
+char VGM_Dir[1024];	// [FLTK] VGM path: Sound > Play VGM starts there (fltk_vgm.cpp; 24.12, in place of the GYM dumps)
 char Lua_Dir[1024];	// [General] Lua path (the scripts: fltk_lua.cpp)
 char Watch_Dir[1024];	// also RAM Watch (fltk_ram_tools.cpp)
 char ScrShot_Dir[1024];	// fltk_graphics.cpp: screenshots
@@ -69,7 +70,7 @@ void Options_Default_Dirs(const char *data)
 {
 	struct { char *dir; const char *sub; } dirs[] = {
 		{ State_Dir, "states" }, { SRAM_Dir, "sram" }, { BRAM_Dir, "bram" }, { Movie_Dir, "movies" },
-		{ Video_Dir, "video" }, { ScrShot_Dir, "screenshots" }, { Dump_Dir, "wav" }, { Dump_GYM_Dir, "gym" },
+		{ Video_Dir, "video" }, { ScrShot_Dir, "screenshots" }, { Dump_Dir, "wav" }, { VGM_Dir, "vgm" },
 		{ Patch_Dir, "patches" }, { IPS_Dir, "ips" }, { Watch_Dir, "watches" }, { Lua_Dir, "lua" },
 		{ Shader_Dir, "shaders" }, { Data_Dir, "" } };
 	for (auto &d : dirs)
@@ -96,7 +97,6 @@ void Options_Load_Config(void)
 	Auto_Pause = Ini_Get_Int("Options", "Auto Pause", 0);
 	Movie_Beside_Rom = Ini_Get_Int("Options", "Movie Beside ROM", 2);	// gens64: 0 off, 1 play, 2 read-only
 	Ini_Get_String("General", "Dump path", Rom_Dir, Dump_Dir, sizeof(Dump_Dir));
-	Ini_Get_String("General", "Dump GYM path", Rom_Dir, Dump_GYM_Dir, sizeof(Dump_GYM_Dir));
 	Ini_Get_String("General", "Screen Shot path", Rom_Dir, ScrShot_Dir, sizeof(ScrShot_Dir));
 	Ini_Get_String("General", "Video path", ScrShot_Dir, Video_Dir, sizeof(Video_Dir));	// gens64: as the screenshots by default
 	Ini_Get_String("General", "Patch path", Rom_Dir, Patch_Dir, sizeof(Patch_Dir));
@@ -104,7 +104,19 @@ void Options_Load_Config(void)
 	Ini_Get_String("General", "Watch path", Rom_Dir, Watch_Dir, sizeof(Watch_Dir));
 	Ini_Get_String("General", "Lua path", Rom_Dir, Lua_Dir, sizeof(Lua_Dir));
 	Ini_Get_String("FLTK", "Data path", "", Data_Dir, sizeof(Data_Dir));
-	char *dirs[] = { Dump_Dir, Dump_GYM_Dir, ScrShot_Dir, Video_Dir, Patch_Dir, IPS_Dir, Watch_Dir, Lua_Dir };
+	// [FLTK] VGM path (24.12): none yet — "vgm" in the data folder (made now), else the ROM folder
+	Ini_Get_String("FLTK", "VGM path", "", VGM_Dir, sizeof(VGM_Dir));
+	if (!VGM_Dir[0])
+	{
+		if (Data_Dir[0])
+		{
+			snprintf(VGM_Dir, sizeof(VGM_Dir), "%svgm/", Data_Dir);
+			make_dir(VGM_Dir);
+		}
+		else
+			snprintf(VGM_Dir, sizeof(VGM_Dir), "%s", Rom_Dir);
+	}
+	char *dirs[] = { Dump_Dir, VGM_Dir, ScrShot_Dir, Video_Dir, Patch_Dir, IPS_Dir, Watch_Dir, Lua_Dir };
 	for (char *p : dirs)
 		Gui_Unix_Path(p, true);
 	paths_changed = false;
@@ -157,7 +169,7 @@ void Options_Save_Config(void (*set)(const char *section, const char *key, const
 		set("General", "SRAM path", SRAM_Dir);
 		set("General", "BRAM path", BRAM_Dir);
 		set("General", "Dump path", Dump_Dir);
-		set("General", "Dump GYM path", Dump_GYM_Dir);
+		set("FLTK", "VGM path", VGM_Dir);	// 24.12 (Dump GYM path: Gens.exe's, not written)
 		set("General", "Screen Shot path", ScrShot_Dir);
 		set("General", "Video path", Video_Dir);
 		set("General", "Patch path", Patch_Dir);
@@ -950,12 +962,12 @@ static bool path_dialog(const char *title, const char *const *labels, char **val
 
 void Gui_Directories(void)
 {
-	static const char *labels[] = { "SAVE STATE", "SRAM BACKUP", "BRAM BACKUP", "WAV DUMP", "GYM DUMP", "SCREEN SHOT",
+	static const char *labels[] = { "SAVE STATE", "SRAM BACKUP", "BRAM BACKUP", "WAV DUMP", "VGM", "SCREEN SHOT",
 		"VIDEO", "PAT PATCH", "IPS PATCH", "MOVIE", "WATCHES", "LUA SCRIPT", "SHADERS" };
 	// SHADERS: [FLTK] Shaders path, shown as the folder used ("shaders" beside the program when empty)
 	static char shaders[1024];
 	snprintf(shaders, sizeof(shaders), "%s", Shader_Dir[0] ? Shader_Dir : Shader_Folder().c_str());
-	char *values[] = { State_Dir, SRAM_Dir, BRAM_Dir, Dump_Dir, Dump_GYM_Dir, ScrShot_Dir, Video_Dir, Patch_Dir, IPS_Dir,
+	char *values[] = { State_Dir, SRAM_Dir, BRAM_Dir, Dump_Dir, VGM_Dir, ScrShot_Dir, Video_Dir, Patch_Dir, IPS_Dir,
 		Movie_Dir, Watch_Dir, Lua_Dir, shaders };
 	if (path_dialog(tr("Directories Configuration"), labels, values, 13, true))
 	{

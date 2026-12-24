@@ -26,6 +26,9 @@ int YM2612_Slot_Sounds(int ch, int slot);	/* ym2612.c */			/* reset, savestate: 
 /* end of the frame: the frame's sound of the chip added to buf[0], buf[1] (length samples at the output
    rate); sound off (out == 0): the chip still runs */
 void YM_Audio_Frame(int *left, int *right, int length, int out);
+/* gens64 (24.12): the VGM player (fltk) gives the time of its writes in the frame itself (0..1; < 0: the
+   processors' clocks as in a game) */
+extern double Audio_Time_Override;
 
 #ifdef __cplusplus
 }

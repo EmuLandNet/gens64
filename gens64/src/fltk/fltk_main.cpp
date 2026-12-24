@@ -782,7 +782,7 @@ void Gui_Command(int command)
 		Gui_Netplay_Window();
 		return;
 	}
-	if (command >= GUI_RECORD_TOGGLE && command <= GUI_GYM_DUMP)
+	if (command >= GUI_RECORD_TOGGLE && command <= GUI_WAV_DUMP)
 	{
 		Gui_Record_Command(command);
 		return;
@@ -859,6 +859,12 @@ void Gui_Command(int command)
 	case GUI_PREVIOUS_SLOT: Gui_Set_State_Slot((Current_State + 9) % 10, true); break;
 	case GUI_SOUND_ENABLE: Core_Change_Sound(); Gui_Update_Menu(); break;
 	case GUI_SOUND_STEREO: sound_stereo(); break;
+	case GUI_SOUND_MUTE:
+		// 24.12: only the speakers (netplay too: the emulation is the same)
+		Sound_Mute = !Sound_Mute;
+		Core_Info_L(Sound_Mute ? "Sound muted" : "Sound unmuted", Sound_Mute ? "Sound muted" : "Sound unmuted");
+		Gui_Update_Menu();
+		break;
 	}
 }
 
@@ -1226,13 +1232,15 @@ bool Gui_Main_Loop_Step(bool allow_sleep, bool allow_emulate)
 		Gui_Redraw_Screen();
 		return true;
 	}
-	if (!Game && Gui_Gym_Playing())
+	if (Game && Gui_Vgm_Playing())
+		Gui_Stop_Vgm(true);	// a ROM opened: the VGM stops
+	if (!Game && Gui_Vgm_Playing())
 	{
-		// a GYM plays (fltk_record.cpp): the sound card sets the pace
+		// a VGM plays (fltk_vgm.cpp): the sound card sets the pace
 		Fl::wait(allow_sleep ? 0.005 : 0.0);
 		Input_Update();
 		Hotkeys_Poll();
-		Gui_Gym_Step();
+		Gui_Vgm_Step();
 		return true;
 	}
 	if (!Game)
@@ -1496,8 +1504,8 @@ int main(int argc, char **argv)
 		Gens64_SetBatch(1);
 	Gui_No_Autoplay = movie != NULL;	// -play: that movie, not the one beside the ROM
 	size_t rl = rom ? strlen(rom) : 0;
-	if (rom && argc == 2 && rl > 4 && !strcasecmp_ascii(rom + rl - 4, ".gym"))
-		Gui_Play_Gym(rom);	// a .gym given alone (a file association): played (24.12)
+	if (rom && argc == 2 && rl > 4 && (!strcasecmp_ascii(rom + rl - 4, ".vgm") || !strcasecmp_ascii(rom + rl - 4, ".vgz") || !strcasecmp_ascii(rom + rl - 4, ".gym")))
+		Gui_Open_File(rom);	// a .vgm / .vgz given alone (a file association): played (24.12; .gym: a message)
 	else if (rom)
 		Gui_Open_Rom(rom);
 	Gui_No_Autoplay = false;

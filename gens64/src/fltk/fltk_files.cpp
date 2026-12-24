@@ -1,7 +1,7 @@
 // gens64: files dropped on the window of gens-fltk (WM_DROPFILES of Gens.exe): the type is guessed as
 // GuessFileType of G_main.cpp (the signature of the file, then its extension) and the file is opened as
 // GensOpenFile does: a ROM, a movie, a savestate, SRAM, BRAM, a configuration. Lua scripts, RAM watches
-// and GYM come with those tools. Files in zip / 7z archives too (hostlib/host_archives.cpp).
+// come with those tools; VGM is played (fltk_vgm.cpp). Files in zip / 7z archives too (hostlib/host_archives.cpp).
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -32,11 +32,11 @@
 enum File_Type
 {
 	FILETYPE_UNKNOWN, FILETYPE_MOVIE, FILETYPE_ROM, FILETYPE_SAVESTATE, FILETYPE_SRAM, FILETYPE_BRAM,
-	FILETYPE_GYM, FILETYPE_SCRIPT, FILETYPE_WATCH, FILETYPE_CONFIG,
+	FILETYPE_GYM, FILETYPE_VGM, FILETYPE_SCRIPT, FILETYPE_WATCH, FILETYPE_CONFIG,
 };
 
 static const char *drop_ignore[] = { "txt", "nfo", "htm", "html", "jpg", "jpeg", "png", "bmp", "gif", "mp3",
-	"wav", "lnk", "exe", "bat", "luasav", "sav" };
+	"wav", "lnk", "exe", "bat", "luasav", "sav", "m3u" };	// m3u: the playlist of a VGM pack
 
 static bool same(const char *a, const char *b)
 {
@@ -61,6 +61,8 @@ static File_Type guess_type(const char *filename, const char *ext)
 			rv = FILETYPE_MOVIE;
 		else if (!strncmp((const char *) sig, "\033Lua", 4))
 			rv = FILETYPE_SCRIPT;
+		else if (!strncmp((const char *) sig, "Vgm ", 4) || (sig[0] == 0x1F && sig[1] == 0x8B && same(ext, "vgz")))
+			rv = FILETYPE_VGM;	// 24.12
 		fseek(file, 0, SEEK_END);
 		filesize = ftell(file);
 		fclose(file);
@@ -73,6 +75,8 @@ static File_Type guess_type(const char *filename, const char *ext)
 		return FILETYPE_CONFIG;
 	if (same(ext, "gym"))
 		return FILETYPE_GYM;
+	if (same(ext, "vgm") || same(ext, "vgz"))
+		return FILETYPE_VGM;
 	if (same(ext, "lua"))
 		return FILETYPE_SCRIPT;
 	if (same(ext, "srm") || same(ext, "sram"))
@@ -215,9 +219,10 @@ void Gui_Open_File(const char *dropped)
 		break;
 	}
 	case FILETYPE_GYM:
-		if (GYM_Dumping)
-			Gui_Record_Command(GUI_GYM_DUMP);	// Stop_GYM_Dump, as Gens.exe
-		Gui_Play_Gym(physical);
+		Core_Info(tr("GYM is not supported, use VGM"));	// 24.12: GYM removed from gens-fltk
+		break;
+	case FILETYPE_VGM:
+		Gui_Play_Vgm(physical);	// the file of the archive is read now (fltk_vgm.cpp)
 		break;
 	default:
 		break;

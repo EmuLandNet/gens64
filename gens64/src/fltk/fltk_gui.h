@@ -16,7 +16,7 @@ enum Gui_Commands
 	GUI_LOAD_BRAM, GUI_SAVE_BRAM_AS,	// the Backup RAM of the Sega CD from / to a .brm
 	GUI_HARD_RESET, GUI_PAUSE, GUI_TOGGLE_FAST_FORWARD,
 	GUI_SAVE_STATE_AS, GUI_LOAD_STATE_AS, GUI_NEXT_SLOT, GUI_PREVIOUS_SLOT,
-	GUI_SOUND_ENABLE, GUI_SOUND_STEREO,
+	GUI_SOUND_ENABLE, GUI_SOUND_STEREO, GUI_SOUND_MUTE,
 	// the movies (fltk_movie.cpp: Gui_Movie_Command)
 	GUI_MOVIE_FIRST = 100,
 	GUI_PLAY_MOVIE = GUI_MOVIE_FIRST, GUI_RECORD_MOVIE, GUI_RESUME_RECORD, GUI_STOP_MOVIE,
@@ -304,15 +304,14 @@ void Gui_Hard_Reset(void);
 void Gui_About(void);
 void Gui_Set_Icons(void);
 
-// ---- fltk_record.cpp: Tools > AVI (video), Sound > WAV / GYM dump ----
-enum { GUI_RECORD_TOGGLE = 850, GUI_RECORD_SETTINGS, GUI_WAV_DUMP, GUI_GYM_DUMP };
+// ---- fltk_record.cpp: Tools > AVI (video), Sound > WAV dump ----
+enum { GUI_RECORD_TOGGLE = 850, GUI_RECORD_SETTINGS, GUI_WAV_DUMP };
 void Gui_Record_Command(int command);
 bool Record_Active(void);		// a video is being recorded: every frame is rendered
 bool Record_Status(char *text, int size, bool *waiting);	// the REC sign over the picture
 void Record_Hold(bool hold);		// frames emulated again (frame search): not recorded
 void Record_Sound_Frame(void);		// Core_Sound_Frame_Done
 void Record_Video_Frame(int rendered);	// Core_Video_Frame_Done
-void Record_GYM_Write(int v0, int v1, int v2);
 void Record_Stop_All(void);		// the game closed, the program ends
 void Record_Load_Config(void);
 void Record_Save_Config(void (*set)(const char *section, const char *key, const char *value));
@@ -358,6 +357,7 @@ void Hotkeys_Save(void (*set)(const char *section, const char *key, const char *
 
 // ---- fltk_sound.cpp ----
 extern int Sound_Stereo;
+extern int Sound_Mute;		// [Sound] Mute: silence to the speakers only (24.12)
 extern unsigned short MastVol;
 bool Sound_Out_Open(void);		// at Sound_Rate; false: no output (Sound_Out_Error)
 void Sound_Out_Close(void);
@@ -365,11 +365,12 @@ bool Sound_Out_Active(void);
 const char *Sound_Out_Error(void);
 void Sound_Out_Clear(void);
 double Sound_Out_Queued_Frames(void);
-// GYM playback without a game (fltk_record.cpp, 24.12)
-bool Gui_Gym_Playing(void);
-void Gui_Play_Gym(const char *file);	// NULL: the file chooser
-void Gui_Stop_Gym(bool quiet);
-void Gui_Gym_Step(void);	// the main loop without a game
+// VGM playback without a game (fltk_vgm.cpp, 24.12; GYM removed)
+bool Gui_Vgm_Playing(void);
+void Gui_Play_Vgm(const char *file);	// a .vgm / .vgz (unpacked from its archive)
+void Gui_Choose_Vgm(void);		// Sound > Play VGM: the file chooser
+void Gui_Stop_Vgm(bool quiet);
+void Gui_Vgm_Step(void);	// the main loop without a game
 void Sound_Out_Frame(bool play);	// the samples of the frame out (play) or only cleared
 void Sound_Out_Repeat(void);		// the samples of the last frame again (Slow Mode)
 

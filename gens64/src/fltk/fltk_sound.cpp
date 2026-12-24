@@ -4,12 +4,15 @@
 // filter, stereo or mono, 16 bits. The stream keeps the queue; the emulation loop (fltk_main.cpp) waits
 // until it holds less than a few frames, so the sound card sets the speed of the emulation.
 #include <string.h>
+#include <stdio.h>
+#include <stdlib.h>
 #include <SDL3/SDL.h>
 
 #include "fltk_gui.h"
 #include "sound_core.h"
 
 int Sound_Stereo = 1;		// [Sound] Stereo
+int Sound_Mute = 0;		// [Sound] Mute (24.12): the chips run, the frames go out as silence (the pace stays)
 unsigned short MastVol = 128;	// [Sound] Master Volume (256 = 1.0)
 
 static SDL_AudioStream *stream;
@@ -124,10 +127,16 @@ void Sound_Out_Frame(bool play)
 		return;
 	}
 	n = Sound_Frame_Pcm(out_buf, stream_channels);
+	if (Sound_Mute)
+		memset(out_buf, 0, sizeof(short) * n * stream_channels);	// the WAV dump and the video took the sound before
 	memset(Seg_L, 0, sizeof(int) * Seg_Length);
 	memset(Seg_R, 0, sizeof(int) * Seg_Length);
 	out_bytes = n * stream_channels * (int) sizeof(short);
 	SDL_PutAudioStreamData(stream, out_buf, out_bytes);
+	// tests (24.12): GENS64_SOUND_DUMP=<file> — what goes to the speakers, raw 16-bit at the stream's rate
+	static FILE *dump = getenv("GENS64_SOUND_DUMP") ? fopen(getenv("GENS64_SOUND_DUMP"), "wb") : NULL;
+	if (dump)
+		fwrite(out_buf, 1, out_bytes, dump), fflush(dump);
 }
 
 // Slow Mode: the sound of the last frame again for the frames not emulated (as Write_Sound_Buffer of

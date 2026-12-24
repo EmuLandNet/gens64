@@ -93,7 +93,7 @@ static void cb_reset(Fl_Widget *, void *v)
 	Gui_Reset_CPU((int) (intptr_t) v);
 }
 static void cb_segacd_synchro(Fl_Widget *, void *) { Gui_SegaCD_Synchro(); }
-static void cb_gym(Fl_Widget *, void *) { if (Gui_Gym_Playing()) Gui_Stop_Gym(false); else Gui_Play_Gym(NULL); }
+static void cb_vgm(Fl_Widget *, void *) { if (Gui_Vgm_Playing()) Gui_Stop_Vgm(false); else Gui_Choose_Vgm(); }
 static void cb_chip(Fl_Widget *, void *v) { Gui_Sound_Chip((int) (intptr_t) v); }
 static void cb_volume(Fl_Widget *, void *) { Gui_Volume_Control(); }
 static void cb_color(Fl_Widget *, void *) { Gui_Color_Adjust(); }
@@ -362,6 +362,7 @@ static void build_menu(void)
 		item(label, NULL, cb_rate, r, R | (Sound_Rate == r ? FL_MENU_VALUE : 0) | NL);
 	}
 	item("&Sound/&Stereo", NULL, cb_cmd, GUI_SOUND_STEREO, T | (Sound_Stereo ? FL_MENU_VALUE : 0));
+	item("&Sound/&Mute", "MuteKey", cb_cmd, GUI_SOUND_MUTE, T | (Sound_Mute ? FL_MENU_VALUE : 0));	// 24.12
 	item("&Sound/&Volume Control...", NULL, cb_volume, 0, D);
 	item("&Sound/&Z80", NULL, cb_chip, GUI_SOUND_Z80, T | ((Z80_State & 1) ? FL_MENU_VALUE : 0) | NL);
 	item("&Sound/&YM2612", NULL, cb_chip, GUI_SOUND_YM2612, T | (YM2612_Enable ? FL_MENU_VALUE : 0) | NL);
@@ -381,9 +382,8 @@ static void build_menu(void)
 	item("&Sound/YM2612 c&ore/&Gens core", NULL, cb_chip, GUI_SOUND_YM_GENS, R | (YM_Audio_Core == YM_AUDIO_GENS ? FL_MENU_VALUE : 0));
 	menubar->mode(Lang_Menu_Find(menubar, "&Sound/YM2612 c&ore"), FL_SUBMENU | D);
 	item(WAV_Dumping ? "&Sound/Stop &WAV Dump" : "&Sound/Start &WAV Dump", "WAVKey", cb_cmd, GUI_WAV_DUMP, WAV_Dumping ? 0 : game);
-	item(GYM_Dumping ? "&Sound/Stop G&YM Dump" : "&Sound/Start G&YM Dump", "GYMDumpKey", cb_cmd, GUI_GYM_DUMP, GYM_Dumping ? 0 : game);
-	// GYM playback without a game (24.12)
-	item(Gui_Gym_Playing() ? "&Sound/Stop &GYM" : "&Sound/Play &GYM...", NULL, cb_gym, 0, (Game && !Gui_Gym_Playing()) ? I : 0);
+	// VGM playback (24.12; GYM removed): a game open is closed; not in netplay
+	item(Gui_Vgm_Playing() ? "&Sound/Stop V&GM" : "&Sound/Play V&GM...", NULL, cb_vgm, 0, Netplay_Active() ? I : 0);
 
 	// Tools > Movie (Tools_Movies of Gens.exe) and the counters over the picture
 	const int M = FL_MENU_INACTIVE;
