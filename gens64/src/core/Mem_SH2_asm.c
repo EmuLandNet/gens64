@@ -97,6 +97,8 @@ static u32 pwm_full(const u8 *rp, const u8 *wp)
 /* gens64 (24.12): bit 8 of 4000 (CART): 0 = a cartridge, 1 = none (Sega CD + 32X: the BIOS boots the
    SH2s from the CD's program) */
 extern int CD32X_Mode;
+/* (the 32X RAM cartridge too: in its Sega CD position it keeps CART_IN off, the BIOS boots the SH2s from
+   the disc's program, which then copies the game into the cartridge: 25.12) */
 #define CART ((u8)(CD32X_Mode ? 1 : 0))
 static u32 reg_rb(u32 a, int slave, SH2_CONTEXT *ctx)
 {

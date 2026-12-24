@@ -144,7 +144,7 @@ bool disc_header(const std::string &image, std::string &system)
 struct Mode
 {
 	std::string text;
-	bool ok = false, sega_cd_only = false, x32 = false;
+	bool ok = false, sega_cd_only = false, x32 = false, ram = false;
 };
 
 Mode decide(const Pair &p)
@@ -155,12 +155,11 @@ Mode decide(const Pair &p)
 		m.text = tr("Choose a CD image");
 		return m;
 	}
+	// 25.12: a disc without the Sega CD header (Doom CD32X Fusion: a plain ISO read by the cartridge) or one
+	// not recognised does not stop Open: the mode goes by the cartridge (and the 32X choice)
 	std::string disc;
 	if (!disc_header(p.cd, disc))
-	{
-		m.text = tr("Not a Sega CD image (.cue or .chd)");
-		return m;
-	}
+		disc.clear();
 	bool rom32 = p.cart == CART_ROM && !p.rom.empty() && is_32x_rom(p.rom);
 	bool auto32 = p.cart == CART_RAM || rom32 || (p.cart == CART_NONE && disc.compare(0, 8, "SEGA 32X") == 0);
 	m.x32 = p.x32 == X32_AUTO ? auto32 : p.x32 == X32_YES;
@@ -175,7 +174,11 @@ Mode decide(const Pair &p)
 		m.ok = true;
 	}
 	else if (p.cart == CART_RAM)
-		m.text = m.x32 ? tr("Sega CD + 32X + RAM cartridge: not supported yet") : tr("The RAM cartridge works only with the 32X");
+	{
+		m.text = m.x32 ? tr("Sega CD + 32X + RAM cartridge") : tr("The RAM cartridge works only with the 32X");	// 25.12
+		m.ok = m.sega_cd_only = m.x32;
+		m.ram = m.x32;
+	}
 	else if (p.cart == CART_ROM && rom32)
 	{
 		m.text = tr("Sega CD + 32X, from the cartridge");	// 24.12
@@ -359,8 +362,10 @@ void Gui_Open_Rom_CD(void)
 	if (m.sega_cd_only)
 	{
 		CD32X_Force = m.x32 ? 1 : 0;	// the 32X as chosen (Init_SegaCD_Or_CD32X)
+		CD32X_Force_Ram = m.ram ? 1 : 0;	// the 32X RAM cartridge (25.12)
 		Gui_Open_Rom(p.cd.c_str());	// the Sega CD as Open ROM
 		CD32X_Force = -1;
+		CD32X_Force_Ram = 0;
 		return;
 	}
 	Gui_Open_Rom_CD_Pair(p.rom.c_str(), p.cd.c_str(), p.cart, p.x32);
@@ -386,6 +391,16 @@ void Gui_Open_Rom_CD_Pair(const char *rom, const char *cd, int cart, int x32)
 	if (!Gui_Segacd_Bios_Ok())
 		return;
 	std::string r = rom, c = cd;	// the names may be the history's, which opening reorders
+	if (cart == CART_RAM)
+	{
+		// 25.12: the disc boots, with the 32X and its RAM cartridge (CD32X_Force_Ram)
+		CD32X_Force = 1;
+		CD32X_Force_Ram = 1;
+		Gui_Open_Rom(c.c_str());
+		CD32X_Force = -1;
+		CD32X_Force_Ram = 0;
+		return;
+	}
 	History_Pair_Options(cart, x32);
 	if (Gui_Rom_Opened(Open_Rom_CD(r.c_str(), c.c_str(), x32 == X32_YES ? 1 : x32 == X32_NO ? 0 : -1), false) < 0)
 		Gui_Info(tr("The ROM + CD could not be opened"), 4000, true);

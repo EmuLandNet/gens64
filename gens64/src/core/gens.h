@@ -82,6 +82,7 @@ int Do_CD32X_Frame_No_VDP_Accurate(void);
 void SegaCD_Select_Frame(void);	// the Sega CD's frame: perfect synchro (gens.cfg, netplay) or not
 extern int SegaCD_Force_Accurate;	// netplay: the perfect synchro whatever gens.cfg says
 int Init_SegaCD_Or_CD32X(char *iso_name);	// Init_SegaCD, and the 32X if the disc is for it (CD32X_Force)
+extern int CD32X_Force_Ram;	// ... with the 32X RAM cartridge (25.12)
 extern int CD32X_Force;	// the next Sega CD opened: -1 by the disc, 0 without the 32X, 1 with it
 int Do_32X_Frame(void);
 

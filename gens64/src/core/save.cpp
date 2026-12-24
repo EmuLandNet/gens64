@@ -213,6 +213,13 @@ int Load_State_From_Buffer(unsigned char *buf)
 	{
 		buf += Import_32X(buf);
 	}
+	if (CD32X_RamCart) // gens64 (25.12): the 32X RAM cartridge with the Sega CD
+	{
+		memcpy(CD32X_Cart68k, buf, 0x400000);
+		for (int i = 0; i < 0x400000; i++)
+			_32X_Rom[i] = CD32X_Cart68k[i ^ 1];
+		buf += 0x400000;
+	}
 
 	return buf - bufStart;
 }
@@ -261,6 +268,7 @@ int Load_State(char *Name)
 		return 0;
 	if (SegaCD_Started) len += SEGACD_LENGTH_EX;
 	if (_32X_Started) len += G32X_LENGTH_EX;	// gens64: both with the Sega CD + 32X (24.12)
+	if (CD32X_RamCart) len += 0x400000;	// gens64: its RAM cartridge (25.12)
 
 	frameadvSkipLag_Rewind_State_Buffer_Valid = false;
 	s_nextInputCondensedSet = false;
@@ -536,6 +544,7 @@ int Save_State_To_Buffer_ (unsigned char *buf)
 	len = GENESIS_STATE_LENGTH; //Upthmodif - tweaked the length determination system;Modif N - used to be GENESIS_STATE_FILE_LENGTH, which I think is a major bug because then the amount written and the amount read are different - this change was necessary to append anything to the save (i.e. for bulletproof re-recording)
 	if (SegaCD_Started) len += SEGACD_LENGTH_EX; //upthmodif - fixed for new, additive, length determination
 	if (_32X_Started) len += G32X_LENGTH_EX; // gens64: both with the Sega CD + 32X (24.12)
+	if (CD32X_RamCart) len += 0x400000; // gens64: its RAM cartridge (25.12)
 
 	if (Ram_68k_2MB) len += RAM_EXT_SIZE; // gens64
 	if (Rom_Mapper == ROM_MAPPER_PAPRIUM && (!SegaCD_Started || SegaCD_Mode1) && !_32X_Started) len += PAPRIUM_STATE_SIZE; // gens64
@@ -594,6 +603,11 @@ int Save_State_To_Buffer_ (unsigned char *buf)
 	{
 		Export_32X(buf);
 		buf += G32X_LENGTH_EX; //upthmodif - fixed for new, additive, length determination
+	}
+	if (CD32X_RamCart)
+	{
+		memcpy(buf, CD32X_Cart68k, 0x400000);
+		buf += 0x400000;
 	}
 
 	return len;

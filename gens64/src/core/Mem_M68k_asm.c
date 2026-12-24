@@ -670,6 +670,8 @@ static void M68K_Write_Word_VDP(u32 a, u32 d)
    cartridge is in Rom_Data); the level 4 vector (A12006) is that of the BIOS area. */
 int SegaCD_Mode1 = 0;
 int CD32X_Mode = 0;	/* gens64: Sega CD + 32X (24.12, docs/cd-modes.md): CD32X_Map */
+int CD32X_RamCart = 0;	/* gens64 (25.12): with the 32X RAM cartridge (4 MB of SRAM in the cartridge slot) */
+u8 CD32X_Cart68k[0x400000];	/* the RAM cartridge as the 68000 sees it (byte swapped as Rom_Data); _32X_Rom: as the SH2s */
 u8 Mode1_Bios[0x20000];	/* byte swapped as Rom_Data */
 #define CD_VEC (SegaCD_Mode1 ? Mode1_Bios : Rom_Data)
 
@@ -1762,6 +1764,35 @@ static void cdx_ww_misc(u32 a, u32 d)
 	else
 		M68K_Write_Word_Misc_32X(a, d);
 }
+/* the RAM cartridge (OpenLara CD32X, OpenJazz CD32X: the disc boots, its program copies the 32X game
+   into the cartridge and starts the 32X on it). ares (bus/inline.hpp): without a bootable cartridge the
+   Sega CD is at 000000 and the cartridge slot at 400000-7FFFFF; with the 32X on (ADEN) the 32X shows the
+   cartridge at 880000 (first 512 KB) and 900000 (1 MB banks, A15104); the SH2s at 02000000 (_32X_Rom).
+   Writes go to both images. */
+extern unsigned char _32X_Rom[4 * 1024 * 1024];
+static u32 rc_addr(u32 a)
+{
+	if (a >= 0x900000)
+		return (u32)(RD8(&B.Bank_SH2) & 3) << 20 | (a & 0xFFFFF);
+	if (a >= 0x880000)
+		return a & 0x7FFFF;
+	return a & 0x3FFFFF;
+}
+static u32 rc_rb(u32 a) { return CD32X_Cart68k[rc_addr(a) ^ 1]; }
+static u32 rc_rw(u32 a) { return RD16(CD32X_Cart68k + (rc_addr(a) & ~1u)); }
+static void rc_wb(u32 a, u32 d)
+{
+	u32 o = rc_addr(a);
+	CD32X_Cart68k[o ^ 1] = (u8)d;
+	_32X_Rom[o] = (u8)d;
+}
+static void rc_ww(u32 a, u32 d)
+{
+	u32 o = rc_addr(a) & ~1u;
+	WR16(CD32X_Cart68k + o, d);
+	_32X_Rom[o] = (u8)(d >> 8);
+	_32X_Rom[o + 1] = (u8)d;
+}
 /* after Init_Memory_M68K (SEGACD) */
 void CD32X_Map(void)
 {
@@ -1774,6 +1805,26 @@ void CD32X_Map(void)
 		D.RW[i] = BAD_RW;
 	}
 	D.WB[8] = D.WBC[8] = D.WB[9] = D.WBC[9] = D.WW[8] = D.WW[9] = BAD_W;
+	if (CD32X_RamCart)
+	{
+		for (i = 8; i < 16; i++)
+		{
+			D.RB[i] = (void *)rc_rb;	/* 400000-7FFFFF */
+			D.RW[i] = (void *)rc_rw;
+		}
+		for (i = 17; i < 20; i++)
+		{
+			D.RB[i] = (void *)rc_rb;	/* 880000-9FFFFF */
+			D.RW[i] = (void *)rc_rw;
+		}
+		for (i = 4; i < 8; i++)
+		{
+			D.WB[i] = D.WBC[i] = (void *)rc_wb;
+			D.WW[i] = (void *)rc_ww;
+		}
+		D.WB[9] = D.WBC[9] = (void *)rc_wb;	/* 900000 (880000 shares entry 8 with the frame buffer: not written) */
+		D.WW[9] = (void *)rc_ww;
+	}
 	D.RB[20] = (void *)cdx_rb_misc;
 	D.RW[20] = (void *)cdx_rw_misc;
 	D.WB[10] = D.WBC[10] = (void *)cdx_wb_misc;

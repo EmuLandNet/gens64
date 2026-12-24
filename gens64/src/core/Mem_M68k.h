@@ -29,6 +29,8 @@ extern unsigned char Ram_Backup_Ex[64 * 1024];
 extern unsigned char Genesis_Rom[2 * 1024];
 extern unsigned char _32X_Genesis_Rom[256];
 extern int CD32X_Mode;	/* gens64: Sega CD + 32X (Mem_M68k_asm.c) */
+extern int CD32X_RamCart;	/* gens64: ... with the 32X RAM cartridge (25.12) */
+extern unsigned char CD32X_Cart68k[0x400000];
 void CD32X_Map(void);
 extern int SegaCD_Mode1;	/* gens64: Sega CD mode 1: a cartridge with the Sega CD (Mem_M68k_asm.c) */
 extern unsigned char Mode1_Bios[0x20000];

@@ -206,6 +206,7 @@ void BeginMoviePlayback()
 			else
 			{
 				CD32X_Force = CD32X_Mode;	// gens64: the 32X as it was (24.12)
+				CD32X_Force_Ram = CD32X_RamCart;
 				Pre_Load_Rom(NULL, Recent_Rom[0]);
 			}
 			g_dontResetAudioCache = 0;

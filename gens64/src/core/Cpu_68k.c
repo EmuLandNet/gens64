@@ -37,7 +37,10 @@ void TMSS_Off(void);
 void TMSS_Map(void);
 void Mode1_Map(int x32);	/* gens64: Sega CD mode 1 */
 void CD32X_Map(void);	/* gens64: Sega CD + 32X */
-extern int CD32X_Mode;
+extern int CD32X_Mode, CD32X_RamCart;
+extern unsigned char CD32X_Cart68k[];
+
+static void cd32x_ramcart_fetch(void);
 const char *Gens64_TMSS_Bios(void);	/* Gens.cpp: NULL in a movie */
 
 struct STARSCREAM_PROGRAMREGION M68K_Fetch[32] =	/* gens64: 32 entries (r341: 7), for M68K_Set_Rom_Fetch */
@@ -404,7 +407,10 @@ void M68K_Reset(int System_ID, char Hard)
 	if (System_ID == GENESIS || System_ID == _32X)
 		Mode1_Map(System_ID == _32X);	/* gens64: Sega CD mode 1: the Sega CD at 400000 (Mem_M68k_asm.c) */
 	if (System_ID == SEGACD)
+	{
 		CD32X_Map();	/* gens64: Sega CD + 32X: the 32X at 800000 and A15100 */
+		cd32x_ramcart_fetch();
+	}
 	{
 		/* gens64: Escape 2042: RAM writes through M68K_WB for the prefetch hack (Mem_M68k_asm.c) */
 		extern int Gens64_Prefetch_Hack;
@@ -546,7 +552,10 @@ void M68K_32X_Mode()
 void M68K_Set_32X_Rom_Bank()
 {
 	if (CD32X_Mode)
+	{
+		cd32x_ramcart_fetch();	/* the bank at 900000 */
 		return;
+	}
 	if (_32X_ADEN && !_32X_RV)
 	{
 		M68K_Fetch[1].offset = GA(&Rom_Data[Bank_SH2 << 20]) - 0x900000;
@@ -651,4 +660,31 @@ void M68K_Reset_CPU()
 void S68K_Reset_CPU()
 {
 	sub68k_reset();
+}
+
+/* gens64 (25.12): Sega CD + 32X with the RAM cartridge: the 68000 runs code from it (400000, and 880000 /
+   900000 with the 32X on): fetch entries after the Sega CD's (Mem_M68k_asm.c, CD32X_Map) */
+static void cd32x_ramcart_fetch(void)
+{
+	int n = 0;
+	if (!CD32X_RamCart)
+		return;
+	while (n < 24 && M68K_Fetch[n].lowaddr != (unsigned) -1)
+	{
+		if (M68K_Fetch[n].lowaddr == 0x400000 || M68K_Fetch[n].lowaddr == 0x880000 || M68K_Fetch[n].lowaddr == 0x900000)
+			break;
+		n++;
+	}
+	M68K_Fetch[n].lowaddr = 0x400000;
+	M68K_Fetch[n].highaddr = 0x7FFFFF;
+	M68K_Fetch[n].offset = GA(&CD32X_Cart68k[0]) - 0x400000;
+	M68K_Fetch[n + 1].lowaddr = 0x880000;
+	M68K_Fetch[n + 1].highaddr = 0x8FFFFF;
+	M68K_Fetch[n + 1].offset = GA(&CD32X_Cart68k[0]) - 0x880000;
+	M68K_Fetch[n + 2].lowaddr = 0x900000;
+	M68K_Fetch[n + 2].highaddr = 0x9FFFFF;
+	M68K_Fetch[n + 2].offset = GA(&CD32X_Cart68k[(Bank_SH2 & 3) << 20]) - 0x900000;
+	M68K_Fetch[n + 3].lowaddr = -1;
+	M68K_Fetch[n + 3].highaddr = -1;
+	M68K_Fetch[n + 3].offset = 0;
 }

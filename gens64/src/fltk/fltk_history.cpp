@@ -73,6 +73,16 @@ void History_Add_Current(void)
 		if (!file_sig(e.cd, e.size2, e.mtime2))
 			return;
 	}
+	else if (CD32X_RamCart)
+	{
+		// 25.12: a disc with the 32X RAM cartridge: a pair of the image with itself ("(+RAM)")
+		e.kind = 'P';
+		e.path = e.cd = Recent_Rom[0];
+		e.cart = 2;
+		e.x32 = 1;
+		if (!file_sig(e.cd, e.size2, e.mtime2))
+			return;
+	}
 	else
 	{
 		e.kind = SegaCD_Started ? 'C' : 'R';

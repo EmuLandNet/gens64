@@ -115,12 +115,31 @@ extern "C" void PCM_Audio_Level(double t, int l, int r)
 
 extern "C" void PWM_Audio_Sample(double t, unsigned int l, unsigned int r, unsigned int cycle)
 {
+	// 25.12: silent until the game gives the PWM a sample: an empty FIFO reads 0, the bottom of the
+	// swing, so the PWM's start (a cycle set, nothing written yet) jumped to -PWM_FULL / 2, and again to
+	// the game's resting level when its samples came: two clicks at the start of every 32X game
+	static bool playing;
 	if (!cycle)
+	{
+		playing = false;
+		return;
+	}
+	if (!playing && !(l & 0xFFF) && !(r & 0xFFF))
 		return;
 	begin_frame();
 	t = std::max(0.0, std::min(1.0, t)) * frame_len;
 	double half = cycle / 2.0, k = PWM_FULL / cycle;
-	pwm.set(t, ((double) (l & 0xFFF) - half) * k, ((double) (r & 0xFFF) - half) * k);
+	double vl = ((double) (l & 0xFFF) - half) * k, vr = ((double) (r & 0xFFF) - half) * k;
+	if (!playing)
+	{
+		// the first sample is where the PWM rests (rarely the exact middle: Sonic 32X's is ~ +4000):
+		// taken as the level without a step (the DC filter takes off what is constant anyway)
+		playing = true;
+		pwm.last_l = vl;
+		pwm.last_r = vr;
+		return;
+	}
+	pwm.set(t, vl, vr);
 }
 
 extern "C" void CDDA_Audio_Convert(const short *in, int rate, int channels, int n, int *out_l, int *out_r, int out_n)

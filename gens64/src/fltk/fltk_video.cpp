@@ -107,11 +107,18 @@ static bool info_shown;
 // the Sega CD LEDs (Draw_SegaCD_LED): green (ready) and red (access) at the bottom left
 static void draw_led(int X, int Y, double k)
 {
-	int w = (int) (4 * k + 0.5), h = (int) (3 * k + 0.5);
-	if (LED_Status & 2)
-		fl_rectf(X + (int) (4 * k), Y + (int) (220 * k), w, h, fl_rgb_color(0, 255, 0));
-	if (LED_Status & 1)
-		fl_rectf(X + (int) (12 * k), Y + (int) (220 * k), w, h, fl_rgb_color(255, 0, 0));
+	// 25.12: as Gens.exe draws them: two lines of 4 pixels, on rows 220 and 222 ("=")
+	int w = (int) (4 * k + 0.5), h = (int) (k + 0.5);
+	if (h < 1)
+		h = 1;
+	for (int row = 220; row <= 222; row += 2)
+	{
+		int y = Y + (int) (row * k + 0.5);
+		if (LED_Status & 2)
+			fl_rectf(X + (int) (4 * k + 0.5), y, w, h, fl_rgb_color(0, 255, 0));
+		if (LED_Status & 1)
+			fl_rectf(X + (int) (12 * k + 0.5), y, w, h, fl_rgb_color(255, 0, 0));
+	}
 }
 
 // a text at the bottom left of the picture with an outline (Print_Text of Gens.exe with the style of

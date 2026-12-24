@@ -800,6 +800,7 @@ void Free_Rom(Rom *Rom_MD)
 	SegaCD_Started = 0;
 	SegaCD_Mode1 = 0;	// gens64
 	CD32X_Mode = 0;
+	CD32X_RamCart = 0;
 	Game = NULL;
 	
 	if (Rom_MD)

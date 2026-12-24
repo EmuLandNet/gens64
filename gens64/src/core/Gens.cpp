@@ -2639,6 +2639,7 @@ int Reload_SegaCD(char *iso_name)
 // and their BIOS boots from what the disc's program gives them; the main 68000's map: CD32X_Map
 // (Mem_M68k_asm.c). The frame: Do_CD32X_Frame (Do_32X_Frame with the sub 68000, the CD drive and PCM).
 int CD32X_Force = -1;	// the next Sega CD opened: -1 by the disc's header, 0 without the 32X, 1 with it
+int CD32X_Force_Ram = 0;	// ... with the 32X RAM cartridge (25.12)
 
 static int cd32x_load_bios(void)
 {
@@ -2671,7 +2672,8 @@ static int cd32x_load_bios(void)
 // the 32X's state at power on (Init_32X), without the cartridge's
 static void cd32x_hw_init(void)
 {
-	memset(_32X_Rom, 0, 4 * 1024 * 1024);	// no cartridge (the SH2s' 02000000)
+	memset(_32X_Rom, 0, 4 * 1024 * 1024);	// no cartridge (the SH2s' 02000000), or the RAM cartridge empty
+	memset(CD32X_Cart68k, 0, sizeof(CD32X_Cart68k));
 	for (int contextNum = 0; contextNum < 2; contextNum++)
 	{
 		SH2_CONTEXT* context = (contextNum == 0) ? &M_SH2 : &S_SH2;
@@ -2717,7 +2719,9 @@ static void cd32x_reset(void)
 static int cd32x_attach(void)
 {
 	int want = CD32X_Force;
+	CD32X_RamCart = CD32X_Force_Ram && want > 0;
 	CD32X_Force = -1;
+	CD32X_Force_Ram = 0;
 	if (want < 0)
 		want = !memcmp(CD_Data, "SEGA 32X", 8);	// (CD_Data: the disc from 0x100)
 	if (!want)
@@ -2731,7 +2735,7 @@ static int cd32x_attach(void)
 	_32X_Started = 1;
 	select_frame_now();
 	char title[300];
-	snprintf(title, sizeof(title), GENS_NAME " - Sega CD 32X : %s", CD_Title);
+	snprintf(title, sizeof(title), GENS_NAME " - Sega CD 32X%s : %s", CD32X_RamCart ? " + RAM cart" : "", CD_Title);
 	Core_Set_Title(title);
 	Core_Menu_Changed();
 	return 1;
