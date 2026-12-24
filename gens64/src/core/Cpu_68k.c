@@ -35,7 +35,7 @@ extern int TMSS_Active;	/* gens64: TMSS (Mem_M68k_asm.c) */
 void TMSS_Power_On(const char *bios, int allowed);
 void TMSS_Off(void);
 void TMSS_Map(void);
-void Mode1_Map(void);	/* gens64: Sega CD mode 1 */
+void Mode1_Map(int x32);	/* gens64: Sega CD mode 1 */
 void CD32X_Map(void);	/* gens64: Sega CD + 32X */
 extern int CD32X_Mode;
 const char *Gens64_TMSS_Bios(void);	/* Gens.cpp: NULL in a movie */
@@ -401,8 +401,8 @@ void M68K_Reset(int System_ID, char Hard)
  
  	Init_Memory_M68K(System_ID);
 	TMSS_Map();
-	if (System_ID == GENESIS)
-		Mode1_Map();	/* gens64: Sega CD mode 1: the Sega CD at 400000 (Mem_M68k_asm.c) */
+	if (System_ID == GENESIS || System_ID == _32X)
+		Mode1_Map(System_ID == _32X);	/* gens64: Sega CD mode 1: the Sega CD at 400000 (Mem_M68k_asm.c) */
 	if (System_ID == SEGACD)
 		CD32X_Map();	/* gens64: Sega CD + 32X: the 32X at 800000 and A15100 */
 	{
@@ -569,6 +569,9 @@ void M68K_Set_32X_Rom_Bank()
 
 void M68K_Set_Prg_Ram()
 {
+	if (SegaCD_Mode1)
+		return;	/* gens64 (24.12): mode 1 (a cartridge with the Sega CD): the 68000 runs another fetch list
+		   (Genesis / 32X: [2] / [3] are its RAM; a Sega CD 32X cartridge hung with [2] moved here) */
 	M68K_Fetch[3].offset = GA(&Ram_Prg[Bank_M68K]) - 0x020000;
 }
 
@@ -578,6 +581,8 @@ void M68K_Set_Prg_Ram()
 
 void MS68K_Set_Word_Ram(void)
 {
+	int main_fetch = !SegaCD_Mode1;	/* gens64: as M68K_Set_Prg_Ram */
+	struct STARSCREAM_PROGRAMREGION keep = M68K_Fetch[2];
 	switch(Ram_Word_State)
 	{
 		case 0:		// Mode 2M -> Assigned to Main CPU
@@ -628,6 +633,8 @@ void MS68K_Set_Word_Ram(void)
 			S68K_Fetch[1].offset = GA(&Ram_Word_1M[0]) - 0x0C0000;
 			break;
 	}
+	if (!main_fetch)
+		M68K_Fetch[2] = keep;
 }
 
 

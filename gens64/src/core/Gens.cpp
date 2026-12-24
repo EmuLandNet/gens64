@@ -2427,7 +2427,7 @@ static void select_frame_now(void)
 {
 	bool acc = SegaCD_Accurate || SegaCD_Force_Accurate;
 	typedef int (*frame_fn)(void);
-	if (CD32X_Mode)
+	if (CD32X_Mode || _32X_Started)	// the 32X with the Sega CD, from the disc or the cartridge
 	{
 		Update_Frame = acc ? (frame_fn) Do_CD32X_Frame_Accurate : (frame_fn) Do_CD32X_Frame;
 		Update_Frame_Fast = acc ? (frame_fn) Do_CD32X_Frame_No_VDP_Accurate : (frame_fn) Do_CD32X_Frame_No_VDP;
@@ -2868,11 +2868,10 @@ int Mode1_Attach_CD(char *iso_name)
 	S68K_Init();
 	Init_PCM(Sound_Rate);
 	mode1_cd_reset();
-	M68K_Reset(0, 1);	// the tables with the Sega CD (Mode1_Map)
+	M68K_Reset(_32X_Started ? 1 : 0, 1);	// the tables with the Sega CD (Mode1_Map; with the 32X: 24.12)
 	Load_BRAM();
-	Genesis_Started = 0;	// the system is a Sega CD (frames, states, menus) with a cartridge
+	Genesis_Started = 0;	// the system is a Sega CD (frames, states, menus) with a cartridge (and the 32X: _32X_Started kept)
 	SegaCD_Started = 1;
-	_32X_Started = 0;
 	select_frame_now();	// gens64: the perfect synchro or not (24.12)
 	char title[512];
 	snprintf(title, sizeof(title), GENS_NAME " - %s + Sega CD", Rom_Name);
@@ -2885,7 +2884,10 @@ int Mode1_Attach_CD(char *iso_name)
 // the hard reset: the cartridge as Reset_Genesis, the Sega CD as Reset_SegaCD
 void Reset_Mode1(void)
 {
-	Reset_Genesis();
+	if (_32X_Started)
+		Reset_32X();	// gens64 (24.12): a 32X cartridge with the Sega CD
+	else
+		Reset_Genesis();
 	mode1_cd_reset();
 }
 

@@ -62,7 +62,7 @@ int Detect_Format(char *Name);
 int Get_Rom(void *hWnd);
 int Pre_Load_Rom(void *hWnd, const char *Name);
 int Open_Rom(const char *Name, int type_index);
-int Open_Rom_CD(const char *rom, const char *iso);	/* gens64: a cartridge with a Sega CD image (mode 1) */
+int Open_Rom_CD(const char *rom, const char *iso, int x32);	/* gens64: a cartridge with a Sega CD image (mode 1; x32: -1 by the ROM, 0 / 1 the 32X) */
 int Reload_Rom_CD(void);	/* the same again (a movie from the start) */
 extern char Mode1_Rom[1024], Mode1_Iso[1024];	/* the files of mode 1 */
 int Load_Rom_CC(char *Name, int Size);

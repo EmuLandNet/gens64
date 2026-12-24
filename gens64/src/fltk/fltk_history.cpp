@@ -1,5 +1,5 @@
-// gens64: File > History (24.12, docs/cd-modes.md): one list of the games opened — ROMs (Open ROM),
-// Sega CD images (Open Sega CD Image) and ROM + CD pairs (Open ROM + CD), the latest first. The menu
+// gens64: File > History (24.12, docs/cd-modes.md): one list of the games opened — ROMs and Sega CD images
+// (Load Content) and ROM + CD pairs (Open ROM + CD), the latest first. The menu
 // shows the first HISTORY_MENU; netplay finds the host's game among all of them by its id (the MD5 of
 // Netplay_Game_Id, with the size and time of the files: a file changed since is not trusted).
 // gens.cfg: [History] 1..HISTORY_MAX = kind <TAB> id <TAB> size <TAB> time <TAB> file, a pair adds

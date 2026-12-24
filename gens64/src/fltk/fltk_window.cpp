@@ -198,8 +198,7 @@ static void build_menu(void)
 	const int NL = Netplay_Settings_Locked() ? I : 0;
 	menubar->clear();
 
-	item("&File/&Open ROM...", "OpenROMKey", cb_cmd, GUI_OPEN_ROM);
-	item("&File/Open Sega CD &Image...", "OpenCDImageKey", cb_cmd, GUI_OPEN_CD_IMAGE);	// 24.12
+	item("&File/&Load Content...", "OpenROMKey", cb_cmd, GUI_OPEN_ROM);	// 24.12: ROMs and disc images (as RetroArch)
 	item("&File/Open ROM + &CD...", NULL, cb_romcd, 0, Netplay_Active() ? FL_MENU_INACTIVE : 0);	// 24.12 (fltk_romcd.cpp)
 	// the history (fltk_history.cpp): ROMs, images, ROM + CD pairs, short names (Gui_History_Label)
 	int n = 0, last = -1;
@@ -218,7 +217,7 @@ static void build_menu(void)
 	else
 		item("&File/&History", NULL, NULL, 0, I);
 	item("&File/&Boot Sega CD", "BootCDKey", cb_cmd, GUI_BOOT_SEGACD, NL);
-	item("&File/&Close ROM", "CloseROMKey", cb_cmd, GUI_CLOSE_ROM, game | D);
+	item("&File/&Close Content", "CloseROMKey", cb_cmd, GUI_CLOSE_ROM, game | D);
 	// the Backup RAM of the Sega CD (20.12): in the BIOS's menu (Boot Sega CD) the saves of any game
 	int scd = (Game && SegaCD_Started) ? 0 : I;
 	item("&File/Load &BRAM...", NULL, cb_cmd, GUI_LOAD_BRAM, scd);
@@ -923,9 +922,8 @@ void Gui_Context_Menu(void)
 	auto divider = [&]() { if (!m.empty()) m.back().flags |= FL_MENU_DIVIDER; };
 	if (!Game)
 	{
-		add("&Load Last Game", GUI_OPEN_RECENT_ROM, History_Count() ? 0 : FL_MENU_INACTIVE);
-		add("&Open ROM...", GUI_OPEN_ROM);
-		add("Open Sega CD &Image...", GUI_OPEN_CD_IMAGE);
+		add("&Last Content", GUI_OPEN_RECENT_ROM, History_Count() ? 0 : FL_MENU_INACTIVE);
+		add("&Load Content...", GUI_OPEN_ROM);
 	}
 	else
 	{
@@ -935,7 +933,7 @@ void Gui_Context_Menu(void)
 			add("&Open Movie...", GUI_PLAY_MOVIE);
 			add("Record &New Movie...", GUI_RECORD_MOVIE);
 			divider();
-			add("&Open ROM...", GUI_OPEN_ROM);
+			add("&Load Content...", GUI_OPEN_ROM);
 		}
 		else
 		{
@@ -946,7 +944,7 @@ void Gui_Context_Menu(void)
 			add("Record &New Movie...", GUI_RECORD_MOVIE,
 				FL_MENU_TOGGLE | (MainMovie.Status == MOVIE_RECORDING ? FL_MENU_VALUE : 0));
 			divider();
-			add("&Open ROM...", GUI_OPEN_ROM);
+			add("&Load Content...", GUI_OPEN_ROM);
 			add("&Open Movie...", GUI_PLAY_MOVIE);
 		}
 		divider();

@@ -517,7 +517,11 @@ int Open_Rom(const char *NameTemp, int type_index)
 // game (Init_Genesis), the Sega CD at 400000. A 32X ROM: not yet. 1: started, 0: nothing done, -1: error.
 char Mode1_Rom[1024], Mode1_Iso[1024];
 
-int Open_Rom_CD(const char *rom, const char *iso)
+int Mode1_X32 = -1;	/* the 32X asked for the pair open (Reload_Rom_CD) */
+
+/* x32: -1 by the ROM (a 32X ROM: with the 32X), 0 without the 32X (a 32X ROM: its 68000 part), 1 with it
+   (a 32X ROM only: a Mega Drive cartridge through the 32X is not done) */
+int Open_Rom_CD(const char *rom, const char *iso, int x32)
 {
 	char Name[1024], isoname[1024];
 	snprintf(Name, sizeof(Name), "%s", rom);
@@ -530,7 +534,14 @@ int Open_Rom_CD(const char *rom, const char *iso)
 	if (sys < 1 || ((sys >> 1) != 1 && (sys >> 1) != 2))
 	{
 		Core_Release_Temp_Files("rom", NULL);
-		return -1;	// a cartridge (a 32X ROM: its 68000 part, the 32X not emulated here yet)
+		return -1;	// a cartridge
+	}
+	int is32 = (sys >> 1) == 2;
+	int want32 = x32 < 0 ? is32 : x32;
+	if (want32 && !is32)
+	{
+		Core_Release_Temp_Files("rom", NULL);
+		return -1;
 	}
 	Free_Rom(Game);
 	Update_Recent_Rom(LogicalName);	// Recent_Rom[0]: the file now (Paprium, YX5200: files beside it)
@@ -539,7 +550,12 @@ int Open_Rom_CD(const char *rom, const char *iso)
 	Update_Rom_Name(LogicalName);
 	Game = Load_Rom(NULL, PhysicalName, sys & 1);
 	Core_Release_Temp_Files("rom", NULL);
-	if (!Game || !(Genesis_Started = Init_Genesis(Game)))
+	if (want32)
+	{
+		if (!Game || !(_32X_Started = Init_32X(Game)))	/* gens64 (24.12): Sega CD + 32X with the cartridge */
+			return -1;
+	}
+	else if (!Game || !(Genesis_Started = Init_Genesis(Game)))
 		return -1;
 	if (!Mode1_Attach_CD(isoname))
 	{
@@ -548,12 +564,13 @@ int Open_Rom_CD(const char *rom, const char *iso)
 	}
 	snprintf(Mode1_Rom, sizeof(Mode1_Rom), "%s", Name);
 	snprintf(Mode1_Iso, sizeof(Mode1_Iso), "%s", isoname);
+	Mode1_X32 = want32;
 	return 1;
 }
 
 int Reload_Rom_CD(void)
 {
-	return Open_Rom_CD(Mode1_Rom, Mode1_Iso);
+	return Open_Rom_CD(Mode1_Rom, Mode1_Iso, Mode1_X32);
 }
 
 

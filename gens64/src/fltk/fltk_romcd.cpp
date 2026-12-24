@@ -176,8 +176,13 @@ Mode decide(const Pair &p)
 	}
 	else if (p.cart == CART_RAM)
 		m.text = m.x32 ? tr("Sega CD + 32X + RAM cartridge: not supported yet") : tr("The RAM cartridge works only with the 32X");
+	else if (p.cart == CART_ROM && rom32)
+	{
+		m.text = tr("Sega CD + 32X, from the cartridge");	// 24.12
+		m.ok = true;
+	}
 	else if (p.cart == CART_ROM)
-		m.text = tr("Sega CD + 32X with a cartridge: not supported yet");
+		m.text = tr("A Mega Drive cartridge through the 32X with the Sega CD: not supported yet");
 	else
 	{
 		m.text = m.x32 ? tr("Sega CD + 32X") : tr("Sega CD");	// 24.12: from the disc (CD32X_Force)
@@ -361,7 +366,7 @@ void Gui_Open_Rom_CD(void)
 	Gui_Open_Rom_CD_Pair(p.rom.c_str(), p.cd.c_str(), p.cart, p.x32);
 }
 
-// the dialog's Open, a pair of File > History: mode 1 (the only pair played yet)
+// the dialog's Open, a pair of File > History: mode 1, with the 32X if the ROM is a 32X one (24.12)
 void Gui_Open_Rom_CD_Pair(const char *rom, const char *cd, int cart, int x32)
 {
 	if (Netplay_Active())
@@ -382,6 +387,6 @@ void Gui_Open_Rom_CD_Pair(const char *rom, const char *cd, int cart, int x32)
 		return;
 	std::string r = rom, c = cd;	// the names may be the history's, which opening reorders
 	History_Pair_Options(cart, x32);
-	if (Gui_Rom_Opened(Open_Rom_CD(r.c_str(), c.c_str()), false) < 0)
+	if (Gui_Rom_Opened(Open_Rom_CD(r.c_str(), c.c_str(), x32 == X32_YES ? 1 : x32 == X32_NO ? 0 : -1), false) < 0)
 		Gui_Info(tr("The ROM + CD could not be opened"), 4000, true);
 }

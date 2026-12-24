@@ -17,7 +17,6 @@ enum Gui_Commands
 	GUI_HARD_RESET, GUI_PAUSE, GUI_TOGGLE_FAST_FORWARD,
 	GUI_SAVE_STATE_AS, GUI_LOAD_STATE_AS, GUI_NEXT_SLOT, GUI_PREVIOUS_SLOT,
 	GUI_SOUND_ENABLE, GUI_SOUND_STEREO, GUI_SOUND_MUTE,
-	GUI_OPEN_CD_IMAGE,	// File > Open Sega CD Image (24.12)
 	// the movies (fltk_movie.cpp: Gui_Movie_Command)
 	GUI_MOVIE_FIRST = 100,
 	GUI_PLAY_MOVIE = GUI_MOVIE_FIRST, GUI_RECORD_MOVIE, GUI_RESUME_RECORD, GUI_STOP_MOVIE,
@@ -29,7 +28,6 @@ enum Gui_Commands
 void Gui_Command(int command);
 extern int Current_State;		// the savestate slot (save.cpp)
 int Gui_Open_Rom(const char *name);	// NULL: ask for the file; > 0 loaded, 0 cancelled, < 0 failed
-int Gui_Open_Rom_Ex(const char *name, int which);	// NULL: ask: which 0 a ROM, 1 a Sega CD image (24.12)
 void Gui_Save_State(int slot);		// slot -1: the current one
 void Gui_Load_State(int slot);
 void Gui_Set_State_Slot(int slot, bool message);

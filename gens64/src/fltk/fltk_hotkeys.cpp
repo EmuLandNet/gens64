@@ -34,14 +34,13 @@ static void cmd(int c) { Gui_Command(c); }
 
 static Hotkey hotkeys[] =
 {
-	{ "OpenROMKey", "Open ROM", HK_CTRL, 'O', cmd, GUI_OPEN_ROM },
-	{ "OpenCDImageKey", "Open Sega CD Image", HK_NONE, 0, cmd, GUI_OPEN_CD_IMAGE },	// 24.12
-	{ "CloseROMKey", "Close ROM", HK_CTRL, 'C', cmd, GUI_CLOSE_ROM },
+	{ "OpenROMKey", "Load Content", HK_CTRL, 'O', cmd, GUI_OPEN_ROM },
+	{ "CloseROMKey", "Close Content", HK_CTRL, 'C', cmd, GUI_CLOSE_ROM },
 	{ "GameGenieKey", "Game Genie Setup", HK_CTRL, 'G', cmd, GUI_GAME_GENIE },
 	{ "PauseKey0", "Pause/Unpause", HK_NONE, 0x70, cmd, GUI_PAUSE },	// VK_F1 (24.12; Gens.exe: Escape, which leaves the full screen here)
 	{ "PauseKey", "Pause/Unpause (key 2)", HK_NONE, 0x13, cmd, GUI_PAUSE },	// VK_PAUSE
 	{ "ResetKey", "Reset Game", HK_CTRL | HK_SHIFT, 'R', cmd, GUI_HARD_RESET },
-	{ "OpenMostRecentROM", "Open Most Recent ROM", HK_NONE, 0, cmd, GUI_OPEN_RECENT_ROM },
+	{ "OpenMostRecentROM", "Last Content", HK_NONE, 0, cmd, GUI_OPEN_RECENT_ROM },
 	{ "BootCDKey", "Boot Sega CD", HK_NONE, 0, cmd, GUI_BOOT_SEGACD },	// gens64: Gens.exe has Ctrl+B for its Boot CD
 	{ "FastForwardKey", "Fast Forward", HK_NONE, 0x09, NULL, HOTKEY_FAST_FORWARD },	// VK_TAB
 	{ "SkipFrameKey", "Frame Advance", HK_NONE, 0xDC, NULL, HOTKEY_FRAME_ADVANCE },	// VK_OEM_5 (\)

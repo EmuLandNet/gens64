@@ -147,7 +147,28 @@ int Load_ISO(char *buf, char *iso_name)
 
 	if (Detect_Format(iso_name) == SEGACD_IMAGE + 1) Tracks[0].Type = TYPE_BIN;
 	else if (Detect_Format(iso_name) == SEGACD_IMAGE) Tracks[0].Type = TYPE_ISO;
-	else return -2;
+	else
+	{
+		/* gens64 (24.12): a data disc without the Sega CD header (no "SEGADISCSYSTEM"): a disc read by a
+		   cartridge in mode 1 (Doom CD32X Fusion: a plain ISO 9660 image): by its sectors (a raw one
+		   starts with the sync bytes 00 FF x 10 00), else by its size */
+		unsigned char sync[12];
+		static const unsigned char ref[12] = { 0, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0 };
+		FILE *f = fopen(iso_name, "rb");
+		size_t n = 0;
+		long size = Core_File_Size(iso_name);
+		if (f)
+		{
+			n = fread(sync, 1, 12, f);
+			fclose(f);
+		}
+		if (n == 12 && !memcmp(sync, ref, 12) && size % 2352 == 0)
+			Tracks[0].Type = TYPE_BIN;
+		else if (size > 0 && size % 2048 == 0)
+			Tracks[0].Type = TYPE_ISO;
+		else
+			return -2;
+	}
 
 	Tracks[0].Length = Core_File_Size(iso_name);
 

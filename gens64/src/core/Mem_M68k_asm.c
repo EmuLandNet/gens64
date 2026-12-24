@@ -1706,8 +1706,12 @@ static void m1_ww_misc(u32 a, u32 d)
 	else
 		M68K_Write_Word_Misc(a, d);
 }
-/* after Init_Memory_M68K (GENESIS) */
-void Mode1_Map(void)
+/* after Init_Memory_M68K (GENESIS, or 32X: a 32X cartridge with the Sega CD, 24.12) */
+static u32 cdx_rb_misc(u32 a);
+static u32 cdx_rw_misc(u32 a);
+static void cdx_wb_misc(u32 a, u32 d);
+static void cdx_ww_misc(u32 a, u32 d);
+void Mode1_Map(int x32)
 {
 	int i;
 	if (!SegaCD_Mode1)
@@ -1722,10 +1726,10 @@ void Mode1_Map(void)
 		D.WB[i] = D.WBC[i] = i < 6 ? (void *)m1_wb_low : (void *)m1_wb_wram;
 		D.WW[i] = i < 6 ? (void *)m1_ww_low : (void *)m1_ww_wram;
 	}
-	D.RB[20] = (void *)m1_rb_misc;
-	D.RW[20] = (void *)m1_rw_misc;
-	D.WB[10] = D.WBC[10] = (void *)m1_wb_misc;
-	D.WW[10] = (void *)m1_ww_misc;
+	D.RB[20] = x32 ? (void *)cdx_rb_misc : (void *)m1_rb_misc;	/* the 32X's registers from A13000 */
+	D.RW[20] = x32 ? (void *)cdx_rw_misc : (void *)m1_rw_misc;
+	D.WB[10] = D.WBC[10] = x32 ? (void *)cdx_wb_misc : (void *)m1_wb_misc;
+	D.WW[10] = x32 ? (void *)cdx_ww_misc : (void *)m1_ww_misc;
 }
 
 /* ======================= gens64: Sega CD + 32X (24.12) ======================= */

@@ -1885,7 +1885,7 @@ static void cb_hist(Fl_Widget *w, void *)
 		return;
 	Fl_Menu_Item end = { 0 };
 	m.push_back(end);
-	const Fl_Menu_Item *r = m[0].popup(b_open->x(), w->y() + w->h());	// under "Open ROM..."
+	const Fl_Menu_Item *r = m[0].popup(b_open->x(), w->y() + w->h());	// under "Load Content..."
 	if (r)
 		History_Open(at[(intptr_t) r->user_data() - 1]);
 }
@@ -1969,7 +1969,7 @@ void Gui_Netplay_Window(void)
 		list->callback(cb_list);
 		list->when(FL_WHEN_CHANGED | FL_WHEN_NOT_CHANGED);
 		list->tooltip(tr("Host: a right click on a player with your game - \"Make host\""));
-		b_open = new Fl_Button(440, 285, 220, 25, tr("Open ROM..."));
+		b_open = new Fl_Button(440, 285, 220, 25, tr("Load Content..."));
 		b_open->callback(cb_open);
 		b_hist = new Fl_Button(664, 285, 26, 25, "@-22>");
 		b_hist->labelcolor(FL_FOREGROUND_COLOR);

@@ -417,20 +417,16 @@ static void autoplay_movie(void)
 	Gui_Update_Menu();
 }
 
-int Gui_Open_Rom(const char *name) { return Gui_Open_Rom_Ex(name, 0); }
-
-int Gui_Open_Rom_Ex(const char *name, int which)
+int Gui_Open_Rom(const char *name)
 {
 	char chosen[1024];
 	if (!name)
 	{
 		Fl_Native_File_Chooser fc;
-		// 24.12: Open ROM - Mega Drive and 32X ROMs, Open Sega CD Image - the discs; the file opens by
-		// what it is (as a dropped one)
-		fc.title(which ? tr("Open Sega CD Image") : tr("Open ROM"));
+		// File > Load Content (24.12, as RetroArch): ROMs and disc images in one chooser
+		fc.title(tr("Load Content"));
 		fc.type(Fl_Native_File_Chooser::BROWSE_FILE);
-		fc.filter(tr_filter(which ? "Sega CD\t*.{cue,chd,iso,raw}\nAll files\t*" :
-			"Genesis / 32X\t*.{bin,smd,gen,md,32x,zip,7z}\nAll files\t*").c_str());
+		fc.filter(tr_filter("Genesis / 32X / Sega CD\t*.{bin,smd,gen,md,32x,iso,cue,chd,raw,zip,7z}\nAll files\t*").c_str());
 		Gui_Chooser_Start(fc, Rom_Dir, NULL);
 		if (fc.show() != 0)
 			return 0;
@@ -808,7 +804,6 @@ void Gui_Command(int command)
 	switch (command)
 	{
 	case GUI_OPEN_ROM: Gui_Open_Rom(NULL); break;
-	case GUI_OPEN_CD_IMAGE: Gui_Open_Rom_Ex(NULL, 1); break;
 	case GUI_CLOSE_ROM: Gui_Close_Rom(); break;
 	case GUI_BOOT_SEGACD: boot_segacd(); break;
 	case GUI_LOAD_BRAM: bram_file(false); break;
@@ -1491,7 +1486,7 @@ int main(int argc, char **argv)
 	if (rom && argc == 2 && rl > 4 && (!strcasecmp_ascii(rom + rl - 4, ".vgm") || !strcasecmp_ascii(rom + rl - 4, ".vgz") || !strcasecmp_ascii(rom + rl - 4, ".gym")))
 		Gui_Open_File(rom);	// a .vgm / .vgz given alone (a file association): played (24.12; .gym: a message)
 	else if (rom && cd)
-		Gui_Rom_Opened(Open_Rom_CD(rom, cd), false);
+		Gui_Rom_Opened(Open_Rom_CD(rom, cd, -1), false);	// a 32X ROM: with the 32X
 	else if (rom)
 		Gui_Open_Rom(rom);
 	Gui_No_Autoplay = false;
