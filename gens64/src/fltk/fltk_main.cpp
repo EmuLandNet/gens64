@@ -1208,6 +1208,7 @@ bool Gui_Main_Loop_Step(bool allow_sleep, bool allow_emulate)
 		MustUpdateMenu = 0;
 		Gui_Update_Menu();
 	}
+	Idle_Inhibit_Update(Game && !Paused);	// the screen does not go dark with a joypad (fltk_idle.cpp)
 	if (Netplay_Active())	// netplay: the server sets the pace (fltk_netplay.cpp)
 	{
 		Netplay_Step(allow_sleep);
@@ -1542,6 +1543,7 @@ int main(int argc, char **argv)
 	Tracer_Close();
 	Netplay_Quit();
 	Record_Stop_All();
+	Idle_Inhibit_Quit();
 	Sound_Out_Close();
 	Input_Quit();
 #ifdef _WIN32

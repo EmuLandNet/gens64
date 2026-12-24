@@ -328,7 +328,8 @@ static void build_menu(void)
 		FILE *bf = Genesis_Bios[0] ? fl_fopen(Genesis_Bios, "rb") : NULL;	// TMSS: the BIOS file is needed
 		if (bf)
 			fclose(bf);
-		item("&CPU/&TMSS", NULL, cb_tmss, 0, T | (Gens64_TMSS ? FL_MENU_VALUE : 0) | (bf ? 0 : I));
+		// inactive without the BIOS, in netplay and in a movie (it does nothing there; 24.12)
+		item("&CPU/&TMSS", NULL, cb_tmss, 0, T | (Gens64_TMSS ? FL_MENU_VALUE : 0) | (bf && !Netplay_Active() && !MainMovie.Status ? 0 : I));
 	}
 	item("&CPU/68000 RAM &2 MB (debug)", NULL, cb_m68k_ram, 0, T | (Ram_2MB_Setting ? FL_MENU_VALUE : 0) | D | NL);
 	item("&CPU/&Hard Reset", "ResetKey", cb_cmd, GUI_HARD_RESET, game);

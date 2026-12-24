@@ -112,6 +112,8 @@ void Gui_Context_Menu(void);	// the right button in a window (Build_Context_Menu
 void Video_Mouse(int &x, int &y);	// the mouse in game pixels (fltk_video.cpp)
 void Video_Flush(void);			// the picture drawn now
 Fl_Window *Gui_Main_Window(void);
+void Idle_Inhibit_Update(bool running);	// fltk_idle.cpp: the screen stays on while a game runs (24.12)
+void Idle_Inhibit_Quit(void);
 void Gui_Main_Window_Focus(void);	// the main window to the front, with the keys
 
 // ---- fltk_graphics.cpp: the Graphics menu ----
