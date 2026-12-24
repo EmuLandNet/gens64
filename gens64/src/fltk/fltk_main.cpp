@@ -1433,6 +1433,19 @@ int main(int argc, char **argv)
 {
 #ifdef _WIN32
 	timeBeginPeriod(1);	// the waits of 1 ms below (Fl::wait): the timer of Windows ticks every 15.6 ms otherwise
+	// no power throttling (24.12): Windows 11 may put a process in its efficiency mode (EcoQoS: slower
+	// cores) and ignore its timer resolution while its windows look hidden (another window in front,
+	// captured by OBS...). SetProcessInformation from Windows 8 on: looked up, Windows 7 has none
+	{
+		struct { ULONG Version, ControlMask, StateMask; } pt = { 1, 0x1 | 0x4, 0 };	// EXECUTION_SPEED | IGNORE_TIMER_RESOLUTION: off
+		typedef BOOL (WINAPI *Spi)(HANDLE, int, LPVOID, DWORD);
+		Spi spi = (Spi) (void *) GetProcAddress(GetModuleHandleW(L"kernel32.dll"), "SetProcessInformation");
+		if (spi && !spi(GetCurrentProcess(), 4 /* ProcessPowerThrottling */, &pt, sizeof(pt)))
+		{
+			pt.ControlMask = 0x1;	// Windows 10 before 2004: no IGNORE_TIMER_RESOLUTION
+			spi(GetCurrentProcess(), 4, &pt, sizeof(pt));
+		}
+	}
 	// COM of this thread as OLE wants it (single-threaded apartment), before SDL: its joystick code
 	// (Windows.Gaming.Input) would make it multithreaded first, OleInitialize of FLTK then failed and
 	// the windows took no dropped files
