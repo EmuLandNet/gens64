@@ -324,7 +324,7 @@ void Movie_Net_End(void);
 bool Movie_Net_Recording(void);	// a movie recorded in netplay (open, or waiting for its start)			// the game stopped / netplay ended: the recording ends
 void Netplay_Rom_Opened(void);		// Gui_Open_Rom: a game opened (the netplay window)
 std::string Netplay_Game_Id(void);	// the MD5 of the game now (the ROM; Sega CD: BIOS, disc header, tracks)
-std::string Gui_History_Label(const char *path);	// a short name for a ROM history entry (fltk_window.cpp)
+std::string Gui_History_Label(const char *path, bool full = false);	// a short name of a history file (fltk_window.cpp); full: not cut
 void Gui_Hard_Reset(void);
 
 // ---- fltk_about.cpp: Help > About, the icon of the windows ----

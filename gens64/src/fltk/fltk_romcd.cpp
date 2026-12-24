@@ -164,9 +164,6 @@ Mode decide(const Pair &p)
 	bool rom32 = p.cart == CART_ROM && !p.rom.empty() && is_32x_rom(p.rom);
 	bool auto32 = p.cart == CART_RAM || rom32 || (p.cart == CART_NONE && disc.compare(0, 8, "SEGA 32X") == 0);
 	m.x32 = p.x32 == X32_AUTO ? auto32 : p.x32 == X32_YES;
-	std::string why;
-	if (p.x32 == X32_AUTO)
-		why = std::string(" — ") + (m.x32 ? tr("32X: auto, yes") : tr("32X: auto, no"));
 	if (p.cart == CART_ROM && p.rom.empty())
 	{
 		m.text = tr("Choose a ROM");
@@ -174,21 +171,18 @@ Mode decide(const Pair &p)
 	}
 	if (p.cart == CART_ROM && !m.x32)
 	{
-		m.text = rom32 ? tr("32X ROM without the 32X + Sega CD (mode 1)") : tr("Mega Drive + Sega CD, from the cartridge (mode 1)");
+		m.text = rom32 ? tr("Mega Drive + Sega CD (a 32X ROM without the 32X)") : tr("Mega Drive + Sega CD");
 		m.ok = true;
 	}
-	else if (p.cart == CART_ROM)
-		m.text = rom32 ? tr("Sega CD + 32X, from the cartridge — not yet") : tr("Mega Drive cartridge through the 32X + Sega CD — not yet");
 	else if (p.cart == CART_RAM)
-		m.text = m.x32 ? tr("Sega CD + 32X, from the disc, RAM cartridge — not yet") : tr("RAM cartridge without the 32X — not yet");
+		m.text = m.x32 ? tr("Sega CD + 32X + RAM cartridge: not supported yet") : tr("The RAM cartridge works only with the 32X");
 	else if (m.x32)
-		m.text = tr("Sega CD + 32X, from the disc — not yet");
+		m.text = tr("Sega CD + 32X: not supported yet");
 	else
 	{
-		m.text = tr("Sega CD, from the disc");
+		m.text = tr("Sega CD");
 		m.ok = m.sega_cd_only = true;
 	}
-	m.text += why;
 	return m;
 }
 

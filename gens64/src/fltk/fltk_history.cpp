@@ -97,12 +97,78 @@ void History_Add_Current(void)
 int History_Count(void) { return (int) hist.size(); }
 const History_Entry &History_Get(int i) { return hist[i]; }
 
-std::string History_Label(int i)
+// the labels (24.12): the file the game boots from (a pair of mode 1: the ROM); a pair adds "(+CD)",
+// or the name of its disc if the same ROM is there with other discs too, "(+RAM)" the RAM cartridge.
+// The menu's labels that are the same: not cut, then with the folder, then numbered (Fl_Menu_::add
+// would merge them)
+static std::string boot_file(const History_Entry &e) { return e.kind == 'P' && e.cart != 1 ? e.cd : e.path; }
+
+static std::string label_of(int i, int level)
 {
 	const History_Entry &e = hist[i];
-	if (e.kind != 'P')
-		return Gui_History_Label(e.path.c_str());
-	return Gui_History_Label(e.path.c_str()) + " + " + Gui_History_Label(e.cd.c_str());
+	std::string f = boot_file(e), l = Gui_History_Label(f.c_str(), level >= 1);
+	if (e.kind == 'P')
+	{
+		if (e.cart == 2)
+			l += " (+RAM)";
+		else if (e.cart == 1)
+		{
+			bool others = false;
+			for (auto &o : hist)
+				if (&o != &e && o.kind == 'P' && o.cart == 1 && o.path == e.path && o.cd != e.cd)
+					others = true;
+			l += others ? " (+" + Gui_History_Label(e.cd.c_str(), level >= 1) + ")" : std::string(" (+CD)");
+		}
+	}
+	if (level >= 2)
+	{
+		std::string d = f.substr(0, f.find('|'));
+		size_t s = d.find_last_of("/\\");
+		d = s == std::string::npos ? "" : d.substr(0, s);
+		s = d.find_last_of("/\\");
+		if (s != std::string::npos)
+			d = d.substr(s + 1);
+		if (!d.empty())
+			l += " (" + d + ")";
+	}
+	return l;
+}
+
+static std::vector<std::string> labels_of(int n)
+{
+	std::vector<std::string> v(n);
+	std::vector<int> level(n, 0);
+	for (int i = 0; i < n; i++)
+		v[i] = label_of(i, 0);
+	for (int pass = 1; pass <= 3; pass++)
+	{
+		bool same = false;
+		std::vector<bool> dup(n, false);
+		for (int i = 0; i < n; i++)
+			for (int j = i + 1; j < n; j++)
+				if (v[i] == v[j])
+					dup[i] = dup[j] = same = true;
+		if (!same)
+			break;
+		int k = 1;
+		for (int i = 0; i < n; i++)
+			if (dup[i])
+			{
+				if (pass < 3)
+					v[i] = label_of(i, pass);
+				else if (k++ > 1)
+					v[i] += " (" + std::to_string(k - 1) + ")";
+			}
+	}
+	return v;
+}
+
+std::string History_Label(int i)
+{
+	int n = (int) hist.size() < HISTORY_MENU ? (int) hist.size() : HISTORY_MENU;
+	if (i < n)
+		return labels_of(n)[i];
+	return label_of(i, 0);
 }
 
 static bool remove_at(size_t i)

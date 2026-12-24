@@ -148,9 +148,9 @@ static std::string stem(const std::string &n)
 	return s;
 }
 
-std::string Gui_History_Label(const char *path)
+std::string Gui_History_Label(const char *path, bool full)
 {
-	const size_t MAX = 56;
+	const size_t MAX = full ? (size_t) -1 / 2 : 56;
 	std::string p = path, text;
 	size_t bar = p.find('|');
 	if (bar == std::string::npos)
@@ -921,7 +921,7 @@ void Gui_Context_Menu(void)
 	auto divider = [&]() { if (!m.empty()) m.back().flags |= FL_MENU_DIVIDER; };
 	if (!Game)
 	{
-		add("&Load Last ROM", GUI_OPEN_RECENT_ROM, History_Count() ? 0 : FL_MENU_INACTIVE);
+		add("&Load Last Game", GUI_OPEN_RECENT_ROM, History_Count() ? 0 : FL_MENU_INACTIVE);
 		add("&Open ROM...", GUI_OPEN_ROM);
 		add("Open Sega CD &Image...", GUI_OPEN_CD_IMAGE);
 	}
