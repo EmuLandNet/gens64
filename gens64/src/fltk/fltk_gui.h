@@ -87,7 +87,6 @@ void Gui_M68K_Speed(int pct);
 void Gui_M68K_Speed_Custom(void);
 void Gui_M68K_Ram_2MB(void);
 void Gui_Reset_CPU(int which);		// GUI_RESET_*
-void Gui_SegaCD_Synchro(void);
 void Gui_Sound_Chip(int which);		// GUI_SOUND_*
 void Gui_Volume_Control(void);
 void Cpu_Sound_Save_Config(void (*set)(const char *section, const char *key, const char *value));

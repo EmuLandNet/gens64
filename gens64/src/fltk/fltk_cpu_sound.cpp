@@ -297,18 +297,6 @@ void Gui_Reset_CPU(int which)
 	Gui_Update_Menu();
 }
 
-void Gui_SegaCD_Synchro(void)
-{
-	SegaCD_Accurate = !SegaCD_Accurate;
-	if (SegaCD_Started)
-	{
-		Update_Frame = SegaCD_Accurate ? Do_SegaCD_Frame_Cycle_Accurate : Do_SegaCD_Frame;
-		Update_Frame_Fast = SegaCD_Accurate ? Do_SegaCD_Frame_No_VDP_Cycle_Accurate : Do_SegaCD_Frame_No_VDP;
-	}
-	Core_Info(SegaCD_Accurate ? "SegaCD perfect synchro mode (slower)" : "SegaCD normal mode");
-	Gui_Update_Menu();
-}
-
 // ---------------------------------------------------------------------------------------------------
 // Sound
 

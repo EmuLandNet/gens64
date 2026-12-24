@@ -2025,11 +2025,13 @@ DO_FRAME_HEADER(Do_32X_Frame_No_VDP, Do_32X_Frame_No_VDP)
 
 // gens64 (24.12): Sega CD + 32X: Do_32X_Frame with the Sega CD's parts of Do_SegaCD_Frame (the sub
 // 68000 at the end of each line, the CDC, its timer, PCM and the CD audio)
-int Do_CD32X_Frame(bool fast)
+static int cd32x_frame(bool fast, bool acc)
 {
 	struct Scope { Scope(){Inside_Frame=1;} ~Scope(){Inside_Frame=0;}} scope;	
 
 	int i, j, k, l, p_i, p_j, p_k, p_l, *buf[2];
+	int s = 0;
+	const int p_s = 39;	// acc: the sub 68000 every 39 of its cycles, as Do_SegaCD_Frame_Cycle_Accurate
 	int HInt_Counter, HInt_Counter_32X;
 	int CPL_PWM;
 
@@ -2069,7 +2071,7 @@ int Do_CD32X_Frame(bool fast)
 	HInt_Counter = VDP_Reg.H_Int;					// Hint_Counter = step d'interruption H
 	HInt_Counter_32X = _32X_HIC;
 
-	p_i = 84;
+	p_i = acc ? 24 : 84;	// acc: the main 68000 every 24 cycles (Do_SegaCD_Frame_Cycle_Accurate), the SH2s with it
 	p_j = (p_i * CPL_MSH2) / CPL_M68K;
 	p_k = (p_i * CPL_SSH2) / CPL_M68K;
 	p_l = p_i * 3;
@@ -2091,6 +2093,7 @@ int Do_CD32X_Frame(bool fast)
 		}
 
 		i = Cycles_M68K + (p_i * 2);
+		s = Cycles_S68K + p_s;
 		j = Cycles_MSH2 + (p_j * 2);
 		k = Cycles_SSH2 + (p_k * 2);
 		l = PWM_Cycles + (p_l * 2);
@@ -2155,6 +2158,11 @@ int Do_CD32X_Frame(bool fast)
 			j += p_j;
 			k += p_k;
 			l += p_l;
+			if (acc && s < Cycles_S68K)
+			{
+				sub68k_exec(s);
+				s += p_s;
+			}
 		}
 
 		main68k_exec(Cycles_M68K);
@@ -2185,6 +2193,7 @@ int Do_CD32X_Frame(bool fast)
 	}
 
 	i = Cycles_M68K + p_i;
+	s = Cycles_S68K + p_s;
 	j = Cycles_MSH2 + p_j;
 	k = Cycles_SSH2 + p_k;
 	l = PWM_Cycles + p_l;
@@ -2229,6 +2238,11 @@ int Do_CD32X_Frame(bool fast)
 		j += p_j;
 		k += p_k;
 		l += p_l;
+		if (acc && s < Cycles_S68K - 586)
+		{
+			sub68k_exec(s);
+			s += p_s;
+		}
 	}
 
 	main68k_exec(Cycles_M68K - 360);
@@ -2256,6 +2270,11 @@ int Do_CD32X_Frame(bool fast)
 		j += p_j;
 		k += p_k;
 		l += p_l;
+		if (acc && s < Cycles_S68K)
+		{
+			sub68k_exec(s);
+			s += p_s;
+		}
 	}
 
 	main68k_exec(Cycles_M68K);
@@ -2281,6 +2300,7 @@ int Do_CD32X_Frame(bool fast)
 		}
 
 		i = Cycles_M68K + (p_i * 2);
+		s = Cycles_S68K + p_s;
 		j = Cycles_MSH2 + (p_j * 2);
 		k = Cycles_SSH2 + (p_k * 2);
 		l = PWM_Cycles + (p_l * 2);
@@ -2324,6 +2344,11 @@ int Do_CD32X_Frame(bool fast)
 			j += p_j;
 			k += p_k;
 			l += p_l;
+			if (acc && s < Cycles_S68K)
+			{
+				sub68k_exec(s);
+				s += p_s;
+			}
 		}
 
 		main68k_exec(Cycles_M68K);
@@ -2358,6 +2383,16 @@ int Do_CD32X_Frame(bool fast)
 	return 1;
 }
 
+int Do_CD32X_Frame(bool fast)
+{
+	return cd32x_frame(fast, false);
+}
+
+int Do_CD32X_Frame_Accurate(bool fast)
+{
+	return cd32x_frame(fast, true);
+}
+
 DO_FRAME_HEADER(Do_CD32X_Frame, Do_CD32X_Frame_No_VDP)
 {
 	return Do_CD32X_Frame(false);
@@ -2368,10 +2403,47 @@ DO_FRAME_HEADER(Do_CD32X_Frame_No_VDP, Do_CD32X_Frame_No_VDP)
 	return Do_CD32X_Frame(true);
 }
 
+DO_FRAME_HEADER(Do_CD32X_Frame_Accurate, Do_CD32X_Frame_No_VDP_Accurate)
+{
+	return Do_CD32X_Frame_Accurate(false);
+}
+
+DO_FRAME_HEADER(Do_CD32X_Frame_No_VDP_Accurate, Do_CD32X_Frame_No_VDP_Accurate)
+{
+	return Do_CD32X_Frame_Accurate(true);
+}
+
 /*************************************/
 /*              SEGA CD              */
 /*************************************/
 
+
+// gens64 (24.12): the Sega CD's frame: the perfect synchro (the main and the sub 68000 in small steps,
+// Do_SegaCD_Frame_Cycle_Accurate) unless gens.cfg turns it off (no menu item since 24.12), always in
+// netplay (SegaCD_Force_Accurate: every player the same, whatever his gens.cfg); with the 32X too
+int SegaCD_Force_Accurate = 0;
+
+static void select_frame_now(void)
+{
+	bool acc = SegaCD_Accurate || SegaCD_Force_Accurate;
+	typedef int (*frame_fn)(void);
+	if (CD32X_Mode)
+	{
+		Update_Frame = acc ? (frame_fn) Do_CD32X_Frame_Accurate : (frame_fn) Do_CD32X_Frame;
+		Update_Frame_Fast = acc ? (frame_fn) Do_CD32X_Frame_No_VDP_Accurate : (frame_fn) Do_CD32X_Frame_No_VDP;
+	}
+	else
+	{
+		Update_Frame = acc ? (frame_fn) Do_SegaCD_Frame_Cycle_Accurate : (frame_fn) Do_SegaCD_Frame;
+		Update_Frame_Fast = acc ? (frame_fn) Do_SegaCD_Frame_No_VDP_Cycle_Accurate : (frame_fn) Do_SegaCD_Frame_No_VDP;
+	}
+}
+
+void SegaCD_Select_Frame(void)
+{
+	if (SegaCD_Started)
+		select_frame_now();
+}
 
 int Init_SegaCD(char *iso_name)
 {
@@ -2518,16 +2590,7 @@ int Init_SegaCD(char *iso_name)
 
 	Core_Frame_Timer_Reset();
 
-	if (SegaCD_Accurate)
-	{
-		Update_Frame = Do_SegaCD_Frame_Cycle_Accurate;
-		Update_Frame_Fast = Do_SegaCD_Frame_No_VDP_Cycle_Accurate;
-	}
-	else
-	{
-		Update_Frame = Do_SegaCD_Frame;
-		Update_Frame_Fast = Do_SegaCD_Frame_No_VDP;
-	}
+	select_frame_now();	// gens64: the perfect synchro or not (24.12)
 
 	// Modif N. -- added: (copied from Reset_SegaCD())
 	Reset_PCM();
@@ -2666,8 +2729,7 @@ static int cd32x_attach(void)
 	cd32x_reset();
 	Cycles_MSH2 = Cycles_SSH2 = 0;
 	_32X_Started = 1;
-	Update_Frame = Do_CD32X_Frame;
-	Update_Frame_Fast = Do_CD32X_Frame_No_VDP;
+	select_frame_now();
 	char title[300];
 	snprintf(title, sizeof(title), GENS_NAME " - Sega CD 32X : %s", CD_Title);
 	Core_Set_Title(title);
@@ -2811,16 +2873,7 @@ int Mode1_Attach_CD(char *iso_name)
 	Genesis_Started = 0;	// the system is a Sega CD (frames, states, menus) with a cartridge
 	SegaCD_Started = 1;
 	_32X_Started = 0;
-	if (SegaCD_Accurate)
-	{
-		Update_Frame = Do_SegaCD_Frame_Cycle_Accurate;
-		Update_Frame_Fast = Do_SegaCD_Frame_No_VDP_Cycle_Accurate;
-	}
-	else
-	{
-		Update_Frame = Do_SegaCD_Frame;
-		Update_Frame_Fast = Do_SegaCD_Frame_No_VDP;
-	}
+	select_frame_now();	// gens64: the perfect synchro or not (24.12)
 	char title[512];
 	snprintf(title, sizeof(title), GENS_NAME " - %s + Sega CD", Rom_Name);
 	Core_Set_Title(title);

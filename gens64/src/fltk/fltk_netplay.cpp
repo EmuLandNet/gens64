@@ -99,14 +99,13 @@ struct Net_Settings
 	int m68k = 100, ram2mb = 0, msh2 = 100, ssh2 = 100;
 	unsigned pads[5] = { 0, 0, 0, 0, 0 };	// Controller_1, 2, 1B, 1C, 1D _Type
 	int sprite_over = 1;
-	int sound = 1, rate = 44100, z80 = 1, ym = 1, psg = 1, dac = 1, ym_hq = 0, cd_sync = 0;
+	int sound = 1, rate = 44100, z80 = 1, ym = 1, psg = 1, dac = 1, ym_hq = 0, cd_sync = 1;
 
 	bool operator==(const Net_Settings &o) const
 	{
 		return region == o.region && m68k == o.m68k && ram2mb == o.ram2mb && msh2 == o.msh2 && ssh2 == o.ssh2 &&
 			!memcmp(pads, o.pads, sizeof(pads)) && sprite_over == o.sprite_over && sound == o.sound &&
-			rate == o.rate && z80 == o.z80 && ym == o.ym && psg == o.psg && dac == o.dac && ym_hq == o.ym_hq &&
-			cd_sync == o.cd_sync;
+			rate == o.rate && z80 == o.z80 && ym == o.ym && psg == o.psg && dac == o.dac && ym_hq == o.ym_hq;
 	}
 	bool operator!=(const Net_Settings &o) const { return !(*this == o); }
 };
@@ -132,7 +131,7 @@ static Net_Settings current_settings(void)
 	s.psg = PSG_Enable;
 	s.dac = DAC_Enable;
 	s.ym_hq = 0;	// YM2612 High Quality is gone (always off); the field stays in INFO
-	s.cd_sync = SegaCD_Accurate;
+	s.cd_sync = 1;	// 24.12: the perfect synchro is always on in netplay (SegaCD_Force_Accurate); the field stays in INFO
 	return s;
 }
 
@@ -167,8 +166,6 @@ static void apply_settings(const Net_Settings &s)
 		Gui_Sound_Chip(GUI_SOUND_PSG);
 	if (c.dac != s.dac)
 		Gui_Sound_Chip(GUI_SOUND_DAC);
-	if (c.cd_sync != s.cd_sync && SegaCD_Started)
-		Gui_SegaCD_Synchro();
 	Gui_Update_Menu();
 }
 
@@ -193,7 +190,6 @@ static std::string settings_diff(const Net_Settings &host, const Net_Settings &m
 	if (host.sound != me.sound) add(host.sound ? tr("sound is off (on at the host)") : tr("sound"));
 	if (host.rate != me.rate) { snprintf(b, sizeof(b), tr("sound rate: host %d, you %d"), host.rate, me.rate); add(b); }
 	if (host.z80 != me.z80 || host.ym != me.ym || host.psg != me.psg || host.dac != me.dac) add(tr("sound chips on / off"));
-	if (host.cd_sync != me.cd_sync) add(tr("Sega CD perfect synchro"));
 	return d;
 }
 
@@ -941,6 +937,8 @@ static void end_session(const char *why, bool error = false)
 	mnp_close(net, "bye");
 	net = NULL;
 	Gens64_TMSS_Block = 0;
+	SegaCD_Force_Accurate = 0;
+	SegaCD_Select_Frame();
 	remember_server = false;
 	Fl::remove_timeout(net_timer);
 	players.clear();
@@ -1003,6 +1001,8 @@ static bool connect_to(const char *address, const char *nick, const char *key, c
 	mnp_callbacks cb = { NULL, cb_text, cb_players, cb_save, cb_load, cb_command, cb_md5, cb_ping };
 	char err[256];
 	Gens64_TMSS_Block = 1;	// TMSS: the game starts at once in netplay (24.12)
+	SegaCD_Force_Accurate = 1;	// the Sega CD's perfect synchro for everyone (24.12)
+	SegaCD_Select_Frame();
 	if (Game && TMSS_Used())
 	{
 		// the game was started with TMSS: a hard reset without it, so that everyone has the same machine
@@ -1014,6 +1014,8 @@ static bool connect_to(const char *address, const char *nick, const char *key, c
 	if (!net)
 	{
 		Gens64_TMSS_Block = 0;
+		SegaCD_Force_Accurate = 0;
+		SegaCD_Select_Frame();
 		log_line((std::string("* ") + err).c_str(), LOG_ERROR);
 		return false;
 	}

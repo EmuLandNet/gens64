@@ -92,7 +92,6 @@ static void cb_reset(Fl_Widget *, void *v)
 		return;	// netplay: for all (fltk_netplay.cpp)
 	Gui_Reset_CPU((int) (intptr_t) v);
 }
-static void cb_segacd_synchro(Fl_Widget *, void *) { Gui_SegaCD_Synchro(); }
 static void cb_romcd(Fl_Widget *, void *) { Gui_Open_Rom_CD(); }
 static void cb_vgm(Fl_Widget *, void *) { if (Gui_Vgm_Playing()) Gui_Stop_Vgm(false); else Gui_Choose_Vgm(); }
 static void cb_chip(Fl_Widget *, void *v) { Gui_Sound_Chip((int) (intptr_t) v); }
@@ -353,12 +352,8 @@ static void build_menu(void)
 	}
 	else
 		item("&CPU/Reset &68000", NULL, cb_reset, GUI_RESET_68K, game);
-	bool cd_menu = !Genesis_Started && (!_32X_Started || SegaCD_Started);
-	item("&CPU/Reset &Z80", NULL, cb_reset, GUI_RESET_Z80, game | (cd_menu ? D : 0) | NL);
-	if (cd_menu)
-		item("&CPU/&Perfect SegaCD Synchro", NULL, cb_segacd_synchro, 0, T | (SegaCD_Accurate ? FL_MENU_VALUE : 0) | D | NL);
-	else
-		menubar->mode(Lang_Menu_Find(menubar, "&CPU/Reset &Z80"), menubar->mode(Lang_Menu_Find(menubar, "&CPU/Reset &Z80")) | D);
+	// 24.12: no Perfect SegaCD Synchro item: always on ([CPU] in gens.cfg can turn it off; on in netplay)
+	item("&CPU/Reset &Z80", NULL, cb_reset, GUI_RESET_Z80, game | D | NL);
 	item("&CPU/&Pause", "PauseKey0", cb_cmd, GUI_PAUSE, game | T | (Gui_Paused() ? FL_MENU_VALUE : 0) | (Netplay_Active() ? I : 0));
 
 	item("&Sound/&Enable", NULL, cb_cmd, GUI_SOUND_ENABLE, T | (Sound_Enable ? FL_MENU_VALUE : 0) | D | NL);
