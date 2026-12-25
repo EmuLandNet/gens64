@@ -33,6 +33,10 @@
 #include "vdp_io.h"
 #include "vdp_rend.h"
 #include "mem_m68k.h"
+#include "Mem_Z80.h"
+#include "Mem_S68k.h"
+#include "Mem_SH2.h"
+#include "movie.h"
 
 #include "core_state.h"
 
@@ -82,45 +86,117 @@ static void show_changes(void)
 
 // ===================================================================================================
 // RAM Dump (hexeditor.cpp): 68000 RAM, 16 bytes a line
+// gens64 (25.12): other memories (Memory menu) and editing as a hex editor: a hex digit pair or a character
+// (in the text column) overwrites the byte under the cursor; Ctrl+V writes hexadecimal numbers / characters
+// from the cursor; Ctrl+Z undoes; the edited bytes are coloured until a state load or another game. Read
+// only in a network game (a desync) and while a movie records (the movie would not replay).
 
 static const int ROW = 16;
-#define RAM_SIZE (64 * 1024)
+
+extern "C" int Gens64_Mem_Replaced;	// save.cpp / Rom.cpp: a state load or another game
+
+enum { AREA_68K, AREA_Z80, AREA_SRAM, AREA_VRAM, AREA_CRAM, AREA_VSRAM, AREA_PRG, AREA_WORD, AREA_SDRAM, AREA_COUNT };
+
+struct Mem_Area
+{
+	const char *name;
+	unsigned int base;	// the address of the first byte as shown
+	int size;		// 0: not available now
+	unsigned char *p;
+	int swap;		// 1: stored byte-swapped (16-bit words of the host)
+};
+
+static Mem_Area area_get(int id)
+{
+	Mem_Area m = { "", 0, 0, NULL, 0 };
+	switch (id)
+	{
+	case AREA_68K: m = { "68000 RAM", 0xFF0000, 64 * 1024, Ram_68k, 1 }; break;
+	case AREA_Z80: m = { "Z80 RAM", 0xA00000, 8 * 1024, Ram_Z80, 0 }; break;
+	case AREA_SRAM:
+		m = { "SRAM", (unsigned int) SRAM_Start, 0, SRAM, 0 };
+		if (Game && SRAM_End > SRAM_Start)
+			m.size = SRAM_End - SRAM_Start + 1 > 64 * 1024 ? 64 * 1024 : SRAM_End - SRAM_Start + 1;
+		break;
+	case AREA_VRAM: m = { "VRAM", 0, 64 * 1024, VRam, 1 }; break;
+	case AREA_CRAM: m = { "CRAM", 0, 64 * 2, (unsigned char *) CRam, 1 }; break;
+	case AREA_VSRAM: m = { "VSRAM", 0, 80, VSRam, 1 }; break;
+	case AREA_PRG: m = { "Sega CD PRG RAM", 0, SegaCD_Started ? 512 * 1024 : 0, Ram_Prg, 1 }; break;
+	case AREA_WORD:
+		if (Ram_Word_State >= 2)
+			m = { "Sega CD Word RAM (1M)", 0x200000, 256 * 1024, Ram_Word_1M, 1 };
+		else
+			m = { "Sega CD Word RAM (2M)", 0x200000, 256 * 1024, Ram_Word_2M, 1 };
+		if (!SegaCD_Started)
+			m.size = 0;
+		break;
+	case AREA_SDRAM: m = { "32X SDRAM", 0x06000000, _32X_Started ? 256 * 1024 : 0, _32X_Ram, 1 }; break;
+	}
+	return m;
+}
+
+static unsigned char mem_read(const Mem_Area &m, int i)
+{
+	return m.p[i ^ m.swap];
+}
+
+// the reason the memory may not be changed now, NULL if it may
+static const char *hex_read_only(void)
+{
+	if (Netplay_Active())
+		return tr("read only: network game");
+	if (MainMovie.Status == MOVIE_RECORDING)
+		return tr("read only: movie recording");
+	return NULL;
+}
+
+struct Hex_Undo { int area, off; unsigned char old; int group; };
 
 class Hex_View : public Fl_Widget
 {
 public:
 	int first = 0;		// the first line shown, in bytes
-	int sel_first = 0, sel_last = 0, sel_total = 0;
+	int sel_first = 0, sel_last = 0, sel_total = 0;	// sel_last: the cursor
 	bool text = true, lines = true, in_text = false, dragging = false;
+	int area = AREA_68K;
+	int nibble = -1;	// the first digit typed, waiting for the second
+	std::vector<Hex_Undo> undo;
+	int group = 0;
+	std::vector<unsigned char> marks[AREA_COUNT];	// the bytes edited
+	int generation = 0;	// Gens64_Mem_Replaced seen
 	Fl_Scrollbar *bar = NULL;
 
 	Hex_View(int X, int Y, int W, int H) : Fl_Widget(X, Y, W, H) {}
 
+	Mem_Area mem(void) { return area_get(area); }
+	int size(void) { int n = mem().size; return n > 0 ? n : 1; }
+	int digits(void) { Mem_Area m = mem(); return m.base + size() - 1 > 0xFFFFFF ? 8 : 6; }
 	int cw(void) { fl_font(FL_COURIER, 13); return (int) fl_width("0"); }
 	int ch(void) { return 16; }
 	int lines_shown(void) { return (h() - ch() - 2) / ch(); }
-	int cells_x(void) { return x() + cw() * 8; }
+	int cells_x(void) { return x() + cw() * (digits() + 2); }
 	int cell_w(void) { return cw() * 2 + 8; }
 	int text_x(void) { return cells_x() + cell_w() * ROW + cw(); }
 	int sel_start(void) { return sel_first < sel_last ? sel_first : sel_last; }
 	int sel_end(void) { return sel_first < sel_last ? sel_last : sel_first; }
-	int width_needed(bool with_text) { fl_font(FL_COURIER, 13); return cw() * 8 + (cw() * 2 + 8) * ROW + (with_text ? cw() * (ROW + 2) : cw()); }
+	int width_needed(bool with_text) { fl_font(FL_COURIER, 13); return cw() * (digits() + 2) + (cw() * 2 + 8) * ROW + (with_text ? cw() * (ROW + 2) : cw()); }
+	bool marked(int a) { return a < (int) marks[area].size() && marks[area][a]; }
 
 	void scroll_to(int line_byte)
 	{
-		int max = RAM_SIZE - lines_shown() * ROW;
+		int max = size() - lines_shown() * ROW;
 		if (line_byte > max)
 			line_byte = max;
 		if (line_byte < 0)
 			line_byte = 0;
 		first = line_byte / ROW * ROW;
 		if (bar)
-			bar->value(first / ROW, lines_shown(), 0, RAM_SIZE / ROW);
+			bar->value(first / ROW, lines_shown(), 0, (size() + ROW - 1) / ROW);
 		redraw();
 	}
 
-	// the address under the mouse; in_text: over the text column
-	int address_at(int mx, int my)
+	// the address under the mouse; *over_text: over the text column
+	int address_at(int mx, int my, bool *over_text)
 	{
 		int line = (my - y() - ch()) / ch();
 		if (my < y() + ch())
@@ -130,24 +206,27 @@ public:
 		int col;
 		if (mx < cells_x() + cell_w() * ROW || !text)
 		{
-			in_text = false;
+			*over_text = false;
 			col = (mx - cells_x()) / cell_w();
 		}
 		else
 		{
-			in_text = true;
+			*over_text = true;
 			col = (mx - text_x()) / cw();
 		}
 		if (col < 0) col = 0;
 		if (col > ROW - 1) col = ROW - 1;
 		int a = first + line * ROW + col;
 		if (a < 0) a = 0;
-		if (a > RAM_SIZE - 1) a = RAM_SIZE - 1;
+		if (a > size() - 1) a = size() - 1;
 		return a;
 	}
 
 	void select(int a, bool start)
 	{
+		if (a < 0) a = 0;
+		if (a > size() - 1) a = size() - 1;
+		nibble = -1;
 		if (start)
 		{
 			sel_first = sel_last = a;
@@ -166,14 +245,33 @@ public:
 		redraw();
 	}
 
+	// the edits are forgotten when the memory is replaced (a state load, another game)
+	void check_generation(void)
+	{
+		if (generation == Gens64_Mem_Replaced)
+			return;
+		generation = Gens64_Mem_Replaced;
+		undo.clear();
+		for (int i = 0; i < AREA_COUNT; i++)
+			marks[i].clear();
+	}
+
+	void write_byte(int a, unsigned char v);
+	void type_byte(unsigned char v);
+	void paste_text(const char *t, int n);
+	void undo_last(void);
+
 	void draw() FL_OVERRIDE
 	{
+		check_generation();
 		fl_push_clip(x(), y(), w(), h());
 		fl_color(FL_BACKGROUND2_COLOR);
 		fl_rectf(x(), y(), w(), h());
 		fl_font(FL_COURIER, 13);
-		int c = cw(), hh = ch(), base = fl_height() - fl_descent();
+		Mem_Area m = mem();
+		int c = cw(), hh = ch(), base = fl_height() - fl_descent(), dg = digits();
 		Fl_Color fg = FL_FOREGROUND_COLOR, dim = fl_color_average(FL_FOREGROUND_COLOR, FL_BACKGROUND2_COLOR, 0.6f);
+		Fl_Color edited = fl_color_average(FL_RED, FL_FOREGROUND_COLOR, 0.75f);
 		char buf[16];
 		fl_color(dim);
 		for (int r = 0; r < ROW; r++)
@@ -182,39 +280,56 @@ public:
 			fl_draw(buf, cells_x() + r * cell_w(), y() + base);
 		}
 		int n = lines_shown() + 1;
-		for (int l = 0; l < n; l++)
+		for (int l = 0; l < n && m.size; l++)
 		{
 			int line = first + l * ROW;
-			if (line >= RAM_SIZE)
+			if (line >= m.size)
 				break;
 			int ly = y() + hh + l * hh;
 			fl_color(dim);
-			snprintf(buf, sizeof(buf), "%06X:", 0xFF0000 + line);
+			snprintf(buf, sizeof(buf), "%0*X:", dg, m.base + line);
 			fl_draw(buf, x() + 2, ly + base);
-			for (int r = 0; r < ROW; r++)
+			for (int r = 0; r < ROW && line + r < m.size; r++)
 			{
 				int a = line + r;
 				bool s = sel_total && a >= sel_start() && a <= sel_end();
-				unsigned char v = Ram_68k[a ^ 1];
+				bool cursor_only = sel_total == 1 && s;	// one byte: filled in the column typed in, framed in the other
+				unsigned char v = mem_read(m, a);
+				Fl_Color tc = marked(a) ? edited : fg;
 				int cx = cells_x() + r * cell_w() - 4;
-				if (s)
+				bool fill = s && !(cursor_only && in_text && text);
+				if (fill)
 				{
 					fl_color(FL_SELECTION_COLOR);
 					fl_rectf(cx, ly, cell_w(), hh);
 				}
-				fl_color(s ? fl_contrast(fg, FL_SELECTION_COLOR) : fg);
-				snprintf(buf, sizeof(buf), "%02X", v);
+				else if (s)
+				{
+					fl_color(FL_SELECTION_COLOR);
+					fl_rect(cx, ly, cell_w(), hh);
+				}
+				fl_color(fill ? fl_contrast(fg, FL_SELECTION_COLOR) : tc);
+				if (cursor_only && !in_text && nibble >= 0)
+					snprintf(buf, sizeof(buf), "%X_", nibble);
+				else
+					snprintf(buf, sizeof(buf), "%02X", v);
 				fl_draw(buf, cx + 4, ly + base);
 				if (text)
 				{
 					int tx = text_x() + r * c;
-					if (s)
+					bool tfill = s && !(cursor_only && !in_text);
+					if (tfill)
 					{
 						fl_color(FL_SELECTION_COLOR);
 						fl_rectf(tx, ly, c, hh);
 					}
-					fl_color(s ? fl_contrast(fg, FL_SELECTION_COLOR) : fg);
-					buf[0] = (v >= 32 && v <= 127) ? (char) v : '.';
+					else if (s)
+					{
+						fl_color(FL_SELECTION_COLOR);
+						fl_rect(tx, ly, c, hh);
+					}
+					fl_color(tfill ? fl_contrast(fg, FL_SELECTION_COLOR) : tc);
+					buf[0] = (v >= 32 && v <= 126) ? (char) v : '.';
 					buf[1] = 0;
 					fl_draw(buf, tx, ly + base);
 				}
@@ -243,18 +358,135 @@ public:
 static Fl_Double_Window *hw;
 static Hex_View *hv;
 static Fl_Menu_Bar *hw_menu;
+static int hw_area_item[AREA_COUNT];	// the Memory menu's items
+static int hw_area_avail = -1;		// the areas available when the menu was last updated
 
 static void hex_caption(void)
 {
-	char s[100];
-	const char *area = hv->in_text ? "CHARS" : "RAM M68K";
+	char s[160];
+	Mem_Area m = hv->mem();
+	unsigned int b = m.base;
+	int dg = hv->digits();
 	if (hv->sel_total == 0)
-		snprintf(s, sizeof(s), tr("RAM Dump: %s"), area);
+		snprintf(s, sizeof(s), tr("RAM Dump: %s"), m.name);
 	else if (hv->sel_total == 1)
-		snprintf(s, sizeof(s), "%s: $%06X", area, 0xFF0000 + hv->sel_first);
+		snprintf(s, sizeof(s), "%s: $%0*X", m.name, dg, b + hv->sel_last);
 	else
-		snprintf(s, sizeof(s), "%s: $%06X - $%06X (%d)", area, 0xFF0000 + hv->sel_start(), 0xFF0000 + hv->sel_end(), hv->sel_total);
-	hw->copy_label(s);
+		snprintf(s, sizeof(s), "%s: $%0*X - $%0*X (%d)", m.name, dg, b + hv->sel_start(), dg, b + hv->sel_end(), hv->sel_total);
+	const char *ro = hex_read_only();
+	if (ro)
+	{
+		size_t l = strlen(s);
+		snprintf(s + l, sizeof(s) - l, " [%s]", ro);
+	}
+	if (!hw->label() || strcmp(hw->label(), s))
+		hw->copy_label(s);
+}
+
+// after a change of the memory: the picture when paused (VRAM / CRAM / VSRAM), the windows
+static void hex_changed(int area)
+{
+	if (area == AREA_VRAM)
+		VRam_Flag = 1;
+	if (area == AREA_VRAM || area == AREA_CRAM || area == AREA_VSRAM)
+		show_changes();
+	Ram_Watch_Refresh();
+	hv->redraw();
+}
+
+void Hex_View::write_byte(int a, unsigned char v)
+{
+	Mem_Area m = mem();
+	if (a < 0 || a >= m.size)
+		return;
+	undo.push_back({ area, a, m.p[a ^ m.swap], group });
+	m.p[a ^ m.swap] = v;
+	if ((int) marks[area].size() < m.size)
+		marks[area].resize(m.size, 0);
+	marks[area][a] = 1;
+	if (area == AREA_CRAM)
+		CRam_Flag = 1;
+}
+
+// a byte typed at the cursor; the cursor goes on
+void Hex_View::type_byte(unsigned char v)
+{
+	group++;
+	int a = sel_total ? sel_start() : 0;
+	write_byte(a, v);
+	select(a + 1 < size() ? a + 1 : a, true);
+	hex_changed(area);
+}
+
+// Ctrl+V: hexadecimal numbers (other characters skipped, "0x" too) in the hex column, the characters
+// themselves in the text column
+void Hex_View::paste_text(const char *t, int n)
+{
+	if (!sel_total || !n)
+		return;
+	group++;
+	int a = sel_start(), wrote = 0;
+	if (in_text && text)
+	{
+		for (int i = 0; i < n && a < mem().size; i++, a++, wrote++)
+			write_byte(a, (unsigned char) t[i]);
+	}
+	else
+	{
+		int hi = -1;
+		for (int i = 0; i < n && a < mem().size; i++)
+		{
+			char ch = t[i];
+			if (ch == '0' && hi < 0 && i + 1 < n && (t[i + 1] == 'x' || t[i + 1] == 'X'))
+			{
+				i++;
+				continue;
+			}
+			int d = (ch >= '0' && ch <= '9') ? ch - '0' : (ch >= 'a' && ch <= 'f') ? ch - 'a' + 10 : (ch >= 'A' && ch <= 'F') ? ch - 'A' + 10 : -1;
+			if (d < 0)
+				continue;
+			if (hi < 0)
+				hi = d;
+			else
+			{
+				write_byte(a++, (unsigned char) (hi << 4 | d));
+				wrote++;
+				hi = -1;
+			}
+		}
+	}
+	if (!wrote)
+		return;
+	select(a < size() ? a : size() - 1, true);
+	hex_changed(area);
+}
+
+void Hex_View::undo_last(void)
+{
+	if (undo.empty())
+		return;
+	int g = undo.back().group, shown = area, changed = -1, at = -1;
+	while (!undo.empty() && undo.back().group == g)
+	{
+		Hex_Undo u = undo.back();
+		undo.pop_back();
+		Mem_Area m = area_get(u.area);
+		if (u.off < m.size)
+		{
+			m.p[u.off ^ m.swap] = u.old;
+			if (u.area == AREA_CRAM)
+				CRam_Flag = 1;
+		}
+		if (u.off < (int) marks[u.area].size())
+			marks[u.area][u.off] = 0;
+		changed = u.area;
+		at = u.off;
+	}
+	if (changed != shown)
+		return hex_changed(changed);
+	select(at, true);
+	hex_changed(changed);
+	hex_caption();
 }
 
 // HexCopy: the selection as hexadecimal numbers or as the bytes themselves
@@ -262,10 +494,11 @@ static void hex_copy(bool chars)
 {
 	if (!hv->sel_total)
 		return;
+	Mem_Area m = hv->mem();
 	std::string s;
-	for (int a = hv->sel_start(); a <= hv->sel_end(); a++)
+	for (int a = hv->sel_start(); a <= hv->sel_end() && a < m.size; a++)
 	{
-		unsigned char v = Ram_68k[a ^ 1];
+		unsigned char v = mem_read(m, a);
 		if (chars)
 			s += (char) v;
 		else
@@ -280,20 +513,30 @@ static void hex_copy(bool chars)
 
 static void hex_goto(void)
 {
-	const char *t = fl_input(tr("Type address to go to.\nFormat: FF****"), "");
+	Mem_Area m = hv->mem();
+	char prompt[100];
+	snprintf(prompt, sizeof(prompt), tr("Type address to go to.\nFormat: %0*X - %0*X"), hv->digits(), m.base, hv->digits(), m.base + hv->size() - 1);
+	const char *t = fl_input("%s", "", prompt);
 	if (!t || !*t)
 		return;
 	unsigned int a = 0;
 	if (sscanf(t, "%X", &a) != 1)
 		return;
-	hv->select((int) (a & 0xFFFF), true);
+	if (a >= m.base && a - m.base < (unsigned int) hv->size())
+		a -= m.base;
+	else if (m.base == 0xFF0000)
+		a &= 0xFFFF;	// 68000 RAM: also without "FF" (Gens.exe: FF****)
+	else if (a >= (unsigned int) hv->size())
+		return;
+	hv->select((int) a, true);
 	hex_caption();
 }
 
 static void hex_dump(void)
 {
+	Mem_Area m = hv->mem();
 	std::string name = save_name(tr("Save Full Dump As..."), "dump.bin");
-	if (name.empty())
+	if (name.empty() || !m.size)
 		return;
 	FILE *f = fopen(name.c_str(), "wb");
 	if (!f)
@@ -301,9 +544,42 @@ static void hex_dump(void)
 		fl_alert(tr("Cannot write %s"), name.c_str());
 		return;
 	}
-	for (int i = 0; i < RAM_SIZE; i++)
-		fputc(Ram_68k[i ^ 1], f);
+	for (int i = 0; i < m.size; i++)
+		fputc(mem_read(m, i), f);
 	fclose(f);
+}
+
+static void hex_undo(void)
+{
+	if (hex_read_only())
+	{
+		fl_beep();
+		return;
+	}
+	hv->undo_last();
+}
+
+static void hex_paste(void)
+{
+	if (!hv->sel_total)
+		return;
+	if (hex_read_only())
+	{
+		fl_beep();
+		return;
+	}
+	Fl::paste(*hv, 1);
+}
+
+static int hex_digit(const char *t)
+{
+	char c = t ? t[0] : 0;
+	if (!c || t[1])
+		return -1;
+	if (c >= '0' && c <= '9') return c - '0';
+	if (c >= 'a' && c <= 'f') return c - 'a' + 10;
+	if (c >= 'A' && c <= 'F') return c - 'A' + 10;
+	return -1;
 }
 
 int Hex_View::handle(int e)
@@ -311,69 +587,210 @@ int Hex_View::handle(int e)
 	switch (e)
 	{
 	case FL_PUSH:
+	{
 		if (Fl::event_button() != FL_LEFT_MOUSE)
 			return 0;
 		take_focus();
-		select(address_at(Fl::event_x(), Fl::event_y()), true);
+		bool over;
+		int a = address_at(Fl::event_x(), Fl::event_y(), &over);
+		in_text = over;
+		if (Fl::event_state(FL_SHIFT) && sel_total)
+			select(a, false);
+		else
+			select(a, true);
 		dragging = true;
 		hex_caption();
 		return 1;
+	}
 	case FL_DRAG:
 		if (dragging)
 		{
-			select(address_at(Fl::event_x(), Fl::event_y()), false);
+			bool over;
+			select(address_at(Fl::event_x(), Fl::event_y(), &over), false);
 			hex_caption();
 		}
 		return 1;
 	case FL_RELEASE:
 		dragging = false;
 		return 1;
-	case FL_MOVE:
-		address_at(Fl::event_x(), Fl::event_y());
-		hex_caption();
-		return 1;
 	case FL_ENTER:
+	case FL_MOVE:
 	case FL_FOCUS:
 	case FL_UNFOCUS:
 		return 1;
 	case FL_MOUSEWHEEL:
 		scroll_to(first + Fl::event_dy() * lines_shown() * ROW);	// a page at a time (WM_MOUSEWHEEL)
 		return 1;
+	case FL_PASTE:
+		if (!hex_read_only())
+			paste_text(Fl::event_text(), Fl::event_length());
+		hex_caption();
+		return 1;
 	case FL_KEYBOARD:
-		if (Fl::event_state(FL_CTRL) && Fl::event_key() == 'c')
+	{
+		int k = Fl::event_key();
+		bool ctrl = Fl::event_state(FL_CTRL) != 0, shift = Fl::event_state(FL_SHIFT) != 0;
+		if (ctrl)
 		{
-			hex_copy(in_text);
+			if (k == 'c') { hex_copy(in_text && text); return 1; }
+			if (k == 'g') { hex_goto(); return 1; }
+			if (k == 'z') { hex_undo(); return 1; }
+			if (k == 'v') { hex_paste(); return 1; }
+		}
+		// the cursor
+		int cur = sel_total ? sel_last : 0, to = -1, page = lines_shown() * ROW;
+		switch (k)
+		{
+		case FL_Left: to = cur - 1; break;
+		case FL_Right: to = cur + 1; break;
+		case FL_Up: to = cur - ROW; break;
+		case FL_Down: to = cur + ROW; break;
+		case FL_Page_Up: to = cur - page; scroll_to(first - page); break;
+		case FL_Page_Down: to = cur + page; scroll_to(first + page); break;
+		case FL_Home: to = ctrl ? 0 : cur / ROW * ROW; break;
+		case FL_End: to = ctrl ? size() - 1 : cur / ROW * ROW + ROW - 1; break;
+		}
+		if (to >= 0 || k == FL_Left || k == FL_Up || k == FL_Page_Up)
+		{
+			if (to < 0) to = (k == FL_Page_Up) ? cur % ROW : cur;
+			if (to > size() - 1) to = (k == FL_Down || k == FL_Page_Down) ? cur : size() - 1;
+			select(to, !(shift && sel_total));
+			hex_caption();
 			return 1;
 		}
-		if (Fl::event_state(FL_CTRL) && Fl::event_key() == 'g')
+		if (k == FL_Tab && text && !ctrl)
 		{
-			hex_goto();
+			in_text = !in_text;
+			nibble = -1;
+			redraw();
 			return 1;
 		}
-		if (Fl::event_key() == FL_Page_Down) { scroll_to(first + lines_shown() * ROW); return 1; }
-		if (Fl::event_key() == FL_Page_Up) { scroll_to(first - lines_shown() * ROW); return 1; }
-		if (Fl::event_key() == FL_Down) { scroll_to(first + ROW); return 1; }
-		if (Fl::event_key() == FL_Up) { scroll_to(first - ROW); return 1; }
-		return 0;
+		if (k == FL_Escape && nibble >= 0)
+		{
+			nibble = -1;
+			redraw();
+			return 1;
+		}
+		if (k == FL_BackSpace)
+		{
+			if (nibble >= 0)
+				nibble = -1;
+			else if (sel_total)
+				select(sel_start() > 0 ? sel_start() - 1 : 0, true);
+			redraw();
+			hex_caption();
+			return 1;
+		}
+		if (ctrl || Fl::event_state(FL_ALT | FL_META))
+			return 0;
+		// typing
+		const char *t = Fl::event_text();
+		if (!t || !t[0] || !mem().size)
+			return 0;
+		if (in_text && text)
+		{
+			unsigned char c = (unsigned char) t[0];
+			if (t[1] || c < 32 || c > 126)
+				return 0;
+			if (hex_read_only()) { fl_beep(); return 1; }
+			type_byte(c);
+		}
+		else
+		{
+			int d = hex_digit(t);
+			if (d < 0)
+				return 0;
+			if (hex_read_only()) { fl_beep(); return 1; }
+			if (!sel_total)
+				select(0, true);
+			else if (sel_total > 1)
+				select(sel_start(), true);
+			if (nibble < 0)
+			{
+				nibble = d;
+				redraw();
+			}
+			else
+			{
+				int hi = nibble;
+				nibble = -1;
+				type_byte((unsigned char) (hi << 4 | d));
+			}
+		}
+		hex_caption();
+		return 1;
+	}
 	}
 	return Fl_Widget::handle(e);
 }
 
-enum { HEX_COPY_NUMS, HEX_COPY_CHARS, HEX_DUMP, HEX_GOTO, HEX_LINES, HEX_TEXT };
+enum { HEX_COPY_NUMS, HEX_COPY_CHARS, HEX_DUMP, HEX_GOTO, HEX_LINES, HEX_TEXT, HEX_UNDO, HEX_PASTE, HEX_AREA };
 
 static void hex_layout(void);
 
+static void hex_set_area(int id)
+{
+	if (id == hv->area)
+		return;
+	hv->area = id;
+	hv->sel_total = 0;
+	hv->nibble = -1;
+	hv->first = 0;
+	hw->size(hv->width_needed(hv->text) + Fl::scrollbar_size(), hw->h());
+	hex_layout();
+	hex_caption();
+}
+
+// the Memory menu: the available areas active, the shown one checked; an area gone (another system) — 68000 RAM
+static void hex_update_menu(void)
+{
+	int avail = 0;
+	for (int i = 0; i < AREA_COUNT; i++)
+		if (area_get(i).size)
+			avail |= 1 << i;
+	if (avail == hw_area_avail && (avail >> hv->area & 1))
+		return;
+	hw_area_avail = avail;
+	if (!(avail >> hv->area & 1))
+		hex_set_area(AREA_68K);
+	for (int i = 0; i < AREA_COUNT; i++)
+	{
+		Fl_Menu_Item *it = (Fl_Menu_Item *) &hw_menu->menu()[hw_area_item[i]];
+		if (avail >> i & 1)
+			it->activate();
+		else
+			it->deactivate();
+		if (i == hv->area)
+			it->set();
+		else
+			it->clear();
+	}
+	hw_menu->redraw();
+}
+
 static void hex_menu(Fl_Widget *, void *v)
 {
-	switch ((int) (intptr_t) v)
+	int c = (int) (intptr_t) v;
+	if (c >= HEX_AREA)
+	{
+		hex_set_area(c - HEX_AREA);
+		hw_area_avail = -1;
+		hex_update_menu();
+		return;
+	}
+	switch (c)
 	{
 	case HEX_COPY_NUMS: hex_copy(false); break;
 	case HEX_COPY_CHARS: hex_copy(true); break;
 	case HEX_DUMP: hex_dump(); break;
 	case HEX_GOTO: hex_goto(); break;
+	case HEX_UNDO: hex_undo(); break;
+	case HEX_PASTE: hex_paste(); break;
 	case HEX_LINES: hv->lines = !hv->lines; hv->redraw(); break;
 	case HEX_TEXT:
 		hv->text = !hv->text;
+		if (!hv->text)
+			hv->in_text = false;
 		hw->size(hv->width_needed(hv->text) + Fl::scrollbar_size(), hw->h());
 		hex_layout();
 		break;
@@ -413,13 +830,22 @@ void Gui_Ram_Dump(void)
 		int W = probe.width_needed(true) + sb, H = 26 + 16 * 17 + 4;
 		hw = new Hex_Window(W, H, tr("RAM Dump"));
 		hw_menu = new Fl_Menu_Bar(0, 0, W, 26);
+		Lang_Menu_Add(hw_menu, "&Edit/&Undo", FL_CTRL + 'z', hex_menu, (void *) HEX_UNDO);
+		Lang_Menu_Add(hw_menu, "&Edit/&Paste", FL_CTRL + 'v', hex_menu, (void *) HEX_PASTE, FL_MENU_DIVIDER);
 		Lang_Menu_Add(hw_menu, "&Edit/Copy &Numbers", 0, hex_menu, (void *) HEX_COPY_NUMS);
 		Lang_Menu_Add(hw_menu, "&Edit/Copy &Characters", 0, hex_menu, (void *) HEX_COPY_CHARS);
 		Lang_Menu_Add(hw_menu, "&Edit/RAM &Dump...", 0, hex_menu, (void *) HEX_DUMP);
 		Lang_Menu_Add(hw_menu, "&View/&Go To...", FL_CTRL + 'g', hex_menu, (void *) HEX_GOTO);
 		Lang_Menu_Add(hw_menu, "&View/Show &Lines", 0, hex_menu, (void *) HEX_LINES, FL_MENU_TOGGLE | FL_MENU_VALUE);
 		Lang_Menu_Add(hw_menu, "&View/Show &Text Area", 0, hex_menu, (void *) HEX_TEXT, FL_MENU_TOGGLE | FL_MENU_VALUE);
+		static const char *area_paths[AREA_COUNT] = {
+			"&Memory/68000 RAM", "&Memory/Z80 RAM", "&Memory/SRAM", "&Memory/VRAM", "&Memory/CRAM", "&Memory/VSRAM",
+			"&Memory/Sega CD PRG RAM", "&Memory/Sega CD Word RAM", "&Memory/32X SDRAM" };
+		for (int i = 0; i < AREA_COUNT; i++)
+			hw_area_item[i] = Lang_Menu_Add(hw_menu, area_paths[i], 0, hex_menu, (void *) (intptr_t) (HEX_AREA + i),
+				FL_MENU_RADIO | (i == AREA_SRAM || i == AREA_VSRAM ? FL_MENU_DIVIDER : 0));
 		hv = new Hex_View(0, 26, W - sb, H - 26);
+		hv->generation = Gens64_Mem_Replaced;
 		hv->bar = new Fl_Scrollbar(W - sb, 26, sb, H - 26);
 		hv->bar->type(FL_VERTICAL);
 		hv->bar->linesize(1);
@@ -430,6 +856,8 @@ void Gui_Ram_Dump(void)
 		Gui_Place_Tool_Window(hw);
 		hv->scroll_to(0);
 	}
+	hw_area_avail = -1;
+	hex_update_menu();
 	hw->show();
 	Theme_Window_Shown(hw);
 	hex_caption();
@@ -887,7 +1315,11 @@ void Gui_Vdp_Sprites(void)
 void Viewers_Frame(void)	// every frame (Update_RAM_Search of Gens.exe)
 {
 	if (hw && hw->shown())
+	{
+		hex_update_menu();
+		hex_caption();	// read only (movie recording / network game) shown as it starts or ends
 		hv->redraw();
+	}
 	if (vw && vw->shown())
 		vv->redraw();
 	if (sw && sw->shown())

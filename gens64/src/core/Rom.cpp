@@ -768,8 +768,10 @@ int IPS_Patching(void)
 }
 
 
+extern "C" int Gens64_Mem_Replaced;	/* save.cpp */
 void Free_Rom(Rom *Rom_MD)
 {
+	Gens64_Mem_Replaced++;	/* gens64: another game (RAM Dump forgets its edits) */
 	if (Game == NULL)
 	{
 		Save_Netplay = Save_Netplay_Next;	// gens64: the next game's SRAM / BRAM, netplay's or not

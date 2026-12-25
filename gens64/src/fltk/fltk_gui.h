@@ -154,6 +154,7 @@ void Gui_Ram_Dump(void);
 void Gui_Vdp_Ram(void);
 void Gui_Vdp_Sprites(void);
 void Viewers_Frame(void);
+void Ram_Watch_Refresh(void);	// the values of RAM Watch again (RAM Dump changed the memory)
 // ---- fltk_debugger.cpp: the 68000 and Z80 debuggers (Gens r57shell mod) ----
 void Gui_M68k_Debug(void);
 void Gui_Z80_Debug(void);

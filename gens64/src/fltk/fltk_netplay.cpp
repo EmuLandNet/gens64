@@ -81,6 +81,7 @@
 #include "Cd_sys.h"
 #include <sys/stat.h>
 #include "core_config.h"
+extern "C" int Gens64_Mem_Replaced;	// save.cpp: a state loaded (RAM Dump forgets its edits)
 
 extern unsigned char CD_Data[1024];	// Gens.cpp: the header of the disc
 void Input_Net_Read(int keys, unsigned char out[2]);	// fltk_input.cpp
@@ -849,6 +850,7 @@ static int cb_load(void *, const void *data, size_t size)
 		Movie_Net_Before();
 		if (!Load_State_From_Buffer(&state_buf[0]))
 			return -1;
+		Gens64_Mem_Replaced++;	// RAM Dump forgets its edits
 	}
 	mnp_md5 c;
 	uint8_t m[16];

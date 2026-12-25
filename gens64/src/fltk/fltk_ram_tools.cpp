@@ -1215,6 +1215,11 @@ void Ram_Tools_Frame(void)	// Core_Ram_Search_Update: a frame, a state loaded
 	Viewers_Frame();
 }
 
+void Ram_Watch_Refresh(void)	// gens64: RAM Dump changed the memory (also when paused)
+{
+	watch_frame();
+}
+
 void Ram_Tools_Reset(void)	// Core_Ram_Search_Reset: a game started or closed
 {
 	Ram_Search_Reset_All();

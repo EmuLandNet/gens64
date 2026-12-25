@@ -246,8 +246,13 @@ void TruncateMovieToFrameCount()
 
 bool g_refreshScreenAfterLoad = true;
 extern bool FakeVDPScreen;
+/* gens64: a state loaded by the user (a file, a network game) or another game replaced the memory:
+   RAM Dump forgets its edits (the internal loads of rewind, frame search... keep them) */
+extern "C" { int Gens64_Mem_Replaced; }
+
 int Load_State(char *Name)
 {
+	Gens64_Mem_Replaced++;
 	if (Debugger_Stopped) // gens64: the CPU is stopped mid-instruction at a debugger breakpoint
 	{
 		Core_Info("Not while stopped at a breakpoint");
