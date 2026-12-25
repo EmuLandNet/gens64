@@ -251,28 +251,93 @@ Dialog *dlg;
 
 void cb_changed(Fl_Widget *, void *) { dlg->update(); }
 
-void pick(Fl_Input *in, const char *title, const char *filter)
+// 25.12: the field changed last (typed or picked) in this dialog: the choosers open in its folder (the
+// ROM and its disc lie together); the ROM field counts only while the cartridge is a ROM
+static int touch_seq, touched_rom, touched_cd;
+
+static std::string folder_of(const std::string &path)
+{
+	size_t s = path.find_last_of("/\\");
+	return s == std::string::npos ? std::string() : path.substr(0, s + 1);
+}
+
+static bool file_exists(const std::string &path)
+{
+	FILE *f = fl_fopen(path.c_str(), "rb");
+	if (f)
+		fclose(f);
+	return f != NULL;
+}
+
+// in the neighbour's folder: a file of the same name with one of exts (selected in the chooser)
+static std::string same_name(const std::string &neighbour, const char *const *exts)
+{
+	std::string base = neighbour;
+	size_t dot = base.find_last_of('.'), sl = base.find_last_of("/\\");
+	if (dot != std::string::npos && (sl == std::string::npos || dot > sl))
+		base.erase(dot);
+	for (int i = 0; exts[i]; i++)
+	{
+		std::string lo = base + "." + exts[i], up = lo;
+		for (size_t k = base.size(); k < up.size(); k++)
+			up[k] = (char) toupper((unsigned char) up[k]);
+		if (file_exists(lo))
+			return lo;
+		if (file_exists(up))
+			return up;
+	}
+	return "";
+}
+
+bool pick(Fl_Input *in, int own_touched, const std::string &other, int other_touched, const char *const *exts,
+	const char *title, const char *filter)
 {
 	Fl_Native_File_Chooser fc;
 	fc.title(title);
 	fc.type(Fl_Native_File_Chooser::BROWSE_FILE);
 	fc.filter(tr_filter(filter).c_str());
-	std::string cur = in->value();
-	std::string dir = cur.empty() ? std::string(Rom_Dir) : cur.substr(0, cur.find_last_of("/\\") + 1);
-	Gui_Chooser_Start(fc, dir.c_str(), NULL);
+	std::string cur = in->value(), dir, preset;
+	bool use_other = !other.empty() && (other_touched > own_touched || cur.empty());
+	if (use_other)
+	{
+		dir = folder_of(other);
+		preset = same_name(other, exts);
+	}
+	else if (!cur.empty())
+	{
+		dir = folder_of(cur);
+		preset = cur;
+	}
+	else
+		dir = Rom_Dir;
+	Gui_Chooser_Start(fc, dir.c_str(), preset.empty() ? NULL : preset.c_str());
 	if (fc.show() != 0)
-		return;
+		return false;
 	in->value(fc.filename());
 	dlg->update();
+	return true;
 }
+
+static const char *const rom_exts[] = { "32x", "bin", "gen", "md", "smd", "zip", "7z", NULL };
+static const char *const cd_exts[] = { "cue", "chd", NULL };
 
 void cb_pick_rom(Fl_Widget *, void *)
 {
-	pick(dlg->rom, tr("Choose a ROM"), "Genesis / 32X\t*.{bin,smd,gen,md,32x,zip,7z}\nAll files\t*");
+	if (!pick(dlg->rom, touched_rom, dlg->cd->value(), touched_cd, rom_exts, tr("Choose a ROM"),
+		"Genesis / 32X\t*.{bin,smd,gen,md,32x,zip,7z}\nAll files\t*"))
+		return;
+	touched_rom = ++touch_seq;
 	dlg->c_rom->setonly();
 	dlg->update();
 }
-void cb_pick_cd(Fl_Widget *, void *) { pick(dlg->cd, tr("Choose a CD image"), "Sega CD (cue, chd)\t*.{cue,chd}\nAll files\t*"); }
+void cb_pick_cd(Fl_Widget *, void *)
+{
+	std::string rom = dlg->c_rom->value() ? dlg->rom->value() : "";	// RAM cartridge / none: the ROM field is off
+	if (pick(dlg->cd, touched_cd, rom, touched_rom, cd_exts, tr("Choose a CD image"), "Sega CD\t*.{cue,chd}\nAll files\t*"))
+		touched_cd = ++touch_seq;
+}
+void cb_rom_typed(Fl_Widget *, void *) { touched_rom = ++touch_seq; dlg->update(); }
+void cb_cd_typed(Fl_Widget *, void *) { touched_cd = ++touch_seq; dlg->update(); }
 
 void cb_ok(Fl_Widget *, void *)
 {
@@ -294,6 +359,7 @@ void Gui_Open_Rom_CD(void)
 		return;
 	Dialog d;
 	dlg = &d;
+	touch_seq = touched_rom = touched_cd = 0;
 	Pair last;	// the latest pair of the history
 	for (int i = 0; i < History_Count(); i++)
 		if (History_Get(i).kind == 'P')
@@ -322,13 +388,13 @@ void Gui_Open_Rom_CD(void)
 	y += 30;
 	d.rom = new Fl_Input(M + LW, y, W - 2 * M - LW - 35, 25, tr("ROM:"));
 	d.rom->when(FL_WHEN_CHANGED);
-	d.rom->callback(cb_changed);
+	d.rom->callback(cb_rom_typed);
 	d.rom_pick = new Fl_Button(W - M - 30, y, 30, 25, "...");
 	d.rom_pick->callback(cb_pick_rom);
 	y += 30;
 	d.cd = new Fl_Input(M + LW, y, W - 2 * M - LW - 35, 25, tr("CD image:"));
 	d.cd->when(FL_WHEN_CHANGED);
-	d.cd->callback(cb_changed);
+	d.cd->callback(cb_cd_typed);
 	Fl_Button *cd_pick = new Fl_Button(W - M - 30, y, 30, 25, "...");
 	cd_pick->callback(cb_pick_cd);
 	y += 30;
