@@ -1,5 +1,7 @@
 # gens64: libnatpmp as a static library for gens-fltk (netplay: opening the server's port on routers
 # with NAT-PMP when UPnP is not there)
+# VERSION renamed to VERSION.txt: on case-insensitive file systems (macOS) the file in this include
+# directory replaced the C++ header <version>.
 set(_NP ${CMAKE_CURRENT_LIST_DIR})
 set(_NP_SRC ${_NP}/natpmp.c ${_NP}/getgateway.c)
 if (WIN32)
