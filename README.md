@@ -5,7 +5,7 @@ on [Gens Re-Recording](https://github.com/TASEmulators/gens-rerecording) (v11c, 
 native 64-bit program. Movies (.gmv) recorded with Gens Re-Recording r341 play back in sync: the test
 suite of 19 movies (Mega Drive, Sega CD, 32X) matches the original build frame by frame.
 
-Version: 2.30.
+Version: 2.31.
 
 Forum topic: https://www.emu-land.net/forum/index.php?topic=93643
 
@@ -21,12 +21,14 @@ There are two programs:
 - 64-bit builds. The assembly code of the CPU and video cores was translated to C, and each part was
   checked against the original code and the movie suite. The emulation core is a library without the
   Windows API and builds on Linux.
-- Sega CD: mode 1 (a cartridge with the Sega CD), Sega CD + 32X from the disc (Night Trap 32X) and with
-  a cartridge (Doom CD32X Fusion), the 32X RAM cartridge (OpenLara), WAV audio tracks (CUE and
-  ISO + NN.wav), CHD images, disc images in zip / 7z archives.
+- Sega CD: mode 1 (a cartridge with the Sega CD, also the "Mode 1" CD music hacks), Sega CD + 32X from
+  the disc (Night Trap 32X) and with a cartridge (Doom CD32X Fusion), the 32X RAM cartridge (OpenLara),
+  audio tracks in WAV, MP3, Ogg Vorbis and FLAC (decoded as they play; CUE and ISO + NN.ext), cues with
+  audio tracks only (music CDs play in the BIOS's CD player), CHD images, disc images in zip / 7z archives.
 - Cartridge hardware: Paprium (high-level emulation of the cartridge's processor and its music), the SVP
   chip (SSP1601 DSP), the T-5740 mapper with SPI EEPROM saves, flash memory saves, Super Fighter Team
-  boards, the MP3 music player of the KAISER WAVE board, the ROM write mode of the MegaSD, DMA from the
+  boards, the MP3 music player of the KAISER WAVE board, the MegaSD (ROM write mode, and CD music of the
+  "MD+" hacks), DMA from the
   cartridge's SRAM, ROMs up to 128 MB (Sega and Mega Everdrive mappers, also for the 32X), TMSS.
 - 32X fixes: PWM fed by DMA (DREQ1 from the PWM timer), CMD interrupt flags readable until the SH2
   clears them, SH2 DMA lengths, the SH2 timers and the priority bit of the 32X layer.
@@ -58,8 +60,13 @@ There are two programs:
   and OpenGL 3.3. Without it the picture is shown without shaders.
 - **MP4 / MKV recording** needs ffmpeg (found in PATH, or set its path in Tools > Video > Recording
   Settings).
-- File > Load Content opens ROMs and disc images; File > Load ROM + CD opens a cartridge with a disc.
-  Saves (.srm, .brm) are kept next to the ROM or image.
+- File > Load Content opens ROMs and disc images; a disc image that is not a Sega CD game (a music CD,
+  for example) starts the Sega CD BIOS with it. Saves (.srm, .brm) are kept next to the ROM or image.
+- File > Load ROM + CD opens a cartridge with a disc image (a .cue or .chd). Add-on: **Sega CD** (mode 1:
+  Pier Solar, Doom CD32X Fusion, the "Mode 1" CD music hacks such as Earthworm Jim 2 or Top Gear 2),
+  **MegaSD** (the CD music of the "MD+" hacks: Streets of Rage, Comix Zone, Rocket Knight Adventures), or
+  **Auto**: MegaSD if the .cue has the MegaSD's `REM LOOP` / `REM NOLOOP` lines, otherwise the Sega CD.
+  The MegaSD needs no BIOS.
 
 ## Memory editor (Tools > RAM Dump)
 

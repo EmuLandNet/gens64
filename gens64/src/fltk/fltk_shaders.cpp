@@ -1158,6 +1158,27 @@ static void dialog_toggle(int line)
 	dialog_update();
 }
 
+// 25.12: "+" (Add) and "-" (Remove) drawn with lines (not every font has the signs; as Clear_Button of
+// fltk_options.cpp)
+class Sign_Button : public Fl_Button
+{
+	bool plus;
+public:
+	Sign_Button(int x, int y, int w, int h, bool p) : Fl_Button(x, y, w, h), plus(p) {}
+	void draw() override
+	{
+		Fl_Button::draw();
+		int c = h() < w() ? h() : w(), r = c / 4;
+		int cx = x() + w() / 2, cy = y() + h() / 2;
+		fl_color(active_r() ? labelcolor() : fl_inactive(labelcolor()));
+		fl_line_style(FL_SOLID, 2);
+		fl_line(cx - r, cy, cx + r, cy);
+		if (plus)
+			fl_line(cx, cy - r, cx, cy + r);
+		fl_line_style(0);
+	}
+};
+
 static void cb_add(Fl_Widget *, void *)
 {
 	Fl_Native_File_Chooser fc;
@@ -1286,8 +1307,14 @@ void Gui_Shaders(void)
 		t1->align(FL_ALIGN_LEFT | FL_ALIGN_INSIDE);
 		dlg_list = new Chain_Browser(10, 30, 300, 300);
 		int bx = 10, by = 336;
-		(new Fl_Button(bx, by, 70, 26, tr("Add...")))->callback(cb_add);
-		(new Fl_Button(bx + 76, by, 70, 26, tr("Remove")))->callback(cb_remove);
+		// 25.12: Add and Remove are icons, their texts in the tooltips (the Russian texts did not fit); the
+		// other buttons keep their places
+		Fl_Button *add = new Sign_Button(bx, by, 34, 26, true);
+		add->callback(cb_add);
+		add->tooltip(tr("Add..."));
+		Fl_Button *rem = new Sign_Button(bx + 38, by, 34, 26, false);
+		rem->callback(cb_remove);
+		rem->tooltip(tr("Remove"));
 		(new Fl_Button(bx + 152, by, 34, 26, "@8->"))->callback(cb_move, (void *) (intptr_t) -1);
 		(new Fl_Button(bx + 190, by, 34, 26, "@2->"))->callback(cb_move, (void *) (intptr_t) 1);
 		(new Fl_Button(bx + 230, by, 70, 26, tr("Clear")))->callback(cb_clear);

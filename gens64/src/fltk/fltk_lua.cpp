@@ -605,7 +605,10 @@ void Gui_Lua_Command(int command)
 	{
 		char temp[1024];
 		strcpy(temp, Recent_Scripts[command - GUI_LUA_RECENT_FIRST]);
-		if (temp[0] && !script_file_open(temp))
+		Lua_Window *open = temp[0] ? script_file_open(temp) : NULL;
+		if (open)
+			open->win->show();	// 25.12: already open: its window to the front (was: nothing)
+		else if (temp[0])
 		{
 			Lua_Window *w = new_window();
 			if (w)
