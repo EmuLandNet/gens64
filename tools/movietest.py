@@ -174,6 +174,8 @@ def run_one_inner(t, args):
 def compare(t, frames, ref, prefix_only):
     if ref is None:
         return 'NOREF', 'no reference hashes (run with --update to create them)'
+    if not frames:  # 25.12: nothing emulated (the ROM / image or its BIOS did not load): not a pass, also with --quick
+        return 'FAIL', 'no frames emulated (see stderr.txt: the ROM, image or BIOS did not load?)'
     n = min(len(frames), len(ref)) if prefix_only else max(len(frames), len(ref))
     for i in range(n):
         a = frames[i] if i < len(frames) else None

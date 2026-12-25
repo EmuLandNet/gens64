@@ -2300,18 +2300,12 @@ DEFINE_LUA_FUNCTION(state_create, "[location]")
 		return 1;
 	}
 
-	int len = GENESIS_STATE_LENGTH;
-	if (SegaCD_Started) len += SEGACD_LENGTH_EX;
-	if (_32X_Started) len += G32X_LENGTH_EX;
+	// gens64 (25.12): the length of a state of now (Gens64_State_Length: the Sega CD + 32X, its RAM cartridge,
+	// the parts of the cartridge...); save / load check it (an object of another game is too small)
+	int len = Gens64_State_Length();
 	if (!Game)
 		len += max(SEGACD_LENGTH_EX, G32X_LENGTH_EX);
-	if (Ram_68k_2MB || Ram_2MB_Setting) len += RAM_EXT_SIZE; // gens64: 2 MB RAM
-	if (Rom_Mapper == ROM_MAPPER_PAPRIUM) len += PAPRIUM_STATE_SIZE; // gens64: Paprium
-	if (Rom_Mapper == ROM_MAPPER_T5740) len += EEPROM_SPI_STATE_SIZE; // gens64: Pier Solar EEPROM
-	if (Flash_CFI_On) len += Flash_CFI_State_Size(); // gens64: flash save
-	if (SVP_On) len += SVP_STATE_SIZE; // gens64: SVP
-	if (SF_Type) len += SF_STATE_SIZE; // gens64: Super Fighter Team boards
-	if (Rom_Mapper == ROM_MAPPER_MEGASD) len += MEGASD_STATE_SIZE; // gens64: MegaSD cartridge area
+	if (!Ram_68k_2MB && Ram_2MB_Setting) len += RAM_EXT_SIZE; // gens64: 2 MB RAM from the next reset
 
 	// allocate the in-memory/anonymous savestate
 	unsigned char* stateBuffer = (unsigned char*)lua_newuserdata(L, len + 16); // 16 is for performance alignment reasons
@@ -2358,9 +2352,10 @@ DEFINE_LUA_FUNCTION(state_save, "location[,option]")
 			unsigned char* stateBuffer = (unsigned char*)lua_touserdata(L,1);
 			if(stateBuffer)
 			{
-				// gens64: a savestate object made before the 2 MB RAM was turned on is too small
-				if (Ram_68k_2MB && lua_objlen(L,1) < (size_t)(GENESIS_STATE_LENGTH + RAM_EXT_SIZE + 16))
-					luaL_error(L, "savestate.save: this savestate object was created without the 2 MB 68000 RAM; create a new one");
+				// gens64 (25.12): an object made for another game / mode (or before the 2 MB RAM was turned on) is
+				// too small: the state would be written past it
+				if (lua_objlen(L,1) < (size_t)Gens64_State_Length() + 16)
+					luaL_error(L, "savestate.save: this savestate object is too small for the current game (created for another game or mode); create a new one");
 				stateBuffer += ((16 - (int)stateBuffer) & 15); // for performance alignment reasons
 				Save_State_To_Buffer(stateBuffer);
 			}
@@ -2411,6 +2406,9 @@ DEFINE_LUA_FUNCTION(state_load, "location[,option]")
 			unsigned char* stateBuffer = (unsigned char*)lua_touserdata(L,1);
 			if(stateBuffer)
 			{
+				// gens64 (25.12): an object too small for the current game would be read past its end
+				if (lua_objlen(L,1) < (size_t)Gens64_State_Length() + 16)
+					luaL_error(L, "savestate.load: this savestate object is too small for the current game (created for another game or mode)");
 				stateBuffer += ((16 - (int)stateBuffer) & 15); // for performance alignment reasons
 				if(stateBuffer[0])
 					Load_State_From_Buffer(stateBuffer);

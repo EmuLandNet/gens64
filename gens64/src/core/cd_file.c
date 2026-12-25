@@ -231,9 +231,10 @@ int Load_ISO(char *buf, char *iso_name)
 					case TYPE_ISO:
 					case TYPE_BIN:
 						{
-							int j, Prev_LBA;
-							j = i ? i-1 : j;
+							int j = i - 1, Prev_LBA;
 							Cur_LBA = MSF_to_LBA(&SCD.TOC.Tracks[i].MSF);
+							if(i > 0) // gens64 (25.12): the first track audio (a music CD) has no track before it (j was not set)
+							{
 							Prev_LBA = MSF_to_LBA(&SCD.TOC.Tracks[j].MSF);
 							if(Tracks[j].Type == TYPE_ISO || Tracks[j].Type == TYPE_BIN)
 							{
@@ -251,6 +252,7 @@ int Load_ISO(char *buf, char *iso_name)
 							{
 								int Expected_LBA = Prev_LBA + Tracks[j].Length;
 								LBA_Deficit += Expected_LBA - Cur_LBA;
+							}
 							}
 							if(LBA_Deficit)
 							{
@@ -515,7 +517,9 @@ int Load_ISO(char *buf, char *iso_name)
 			track = &SCD.TOC.Tracks[num_track - SCD.TOC.First_Track];
 			LBA_to_MSF(Max_LBA, &track->MSF);
 			AddToMSF(&track->MSF, LBA_Deficit, 0,2,0);
-			Tracks[g_cuefile_TOC.Last_Track - SCD.TOC.First_Track].Length = Max_LBA - Cur_LBA;
+			// gens64 (25.12): the last track of a .cue only (an .iso with MP3 tracks wrote Tracks[-1], before the array)
+			if(CD_Load_System == FILE_CUE && g_cuefile_TOC.Last_Track - SCD.TOC.First_Track >= 0 && g_cuefile_TOC.Last_Track - SCD.TOC.First_Track < 100)
+				Tracks[g_cuefile_TOC.Last_Track - SCD.TOC.First_Track].Length = Max_LBA - Cur_LBA;
 		}
 
 	#ifdef DEBUG_CD

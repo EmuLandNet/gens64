@@ -122,7 +122,7 @@ void PutSubMovieErrorInStr_Tmp(int gmiRV, const char* filename, char* header)
 			{
 				for(int i = 0; i < 15; i++)
 					if(!header[i])
-						strcpy(header+i,header+i+1);
+						memmove(header+i,header+i+1,strlen(header+i+1)+1);	// gens64: overlapping (strcpy: undefined)
 				sprintf(Str_Tmp, "ERROR: File \"%s\" starts with \"%s\" instead of \"Gens Movie\" and thus cannot be a GMV.", filename, header);
 			}
 			break;

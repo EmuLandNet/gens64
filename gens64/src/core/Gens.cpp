@@ -959,7 +959,7 @@ int Init_Genesis(struct Rom *MD_Rom)
 	// Modif N. - remove double-spaces from title bar
 	for(int i = 0 ; i < (int)strlen(Str_Err)-1 ; i++)
 		if(Str_Err[i] == Str_Err[i+1] && Str_Err[i] == ' ')
-			strcpy(Str_Err+i, Str_Err+i+1), i--;
+			memmove(Str_Err+i, Str_Err+i+1, strlen(Str_Err+i+1)+1), i--;	// gens64: the strings overlap (strcpy: undefined)
 
 	Core_Set_Title(Str_Err);
 
@@ -1524,7 +1524,7 @@ int Init_32X(struct Rom *MD_Rom)
 	// Modif N. - remove double-spaces from title bar
 	for(int i = 0 ; i < (int)strlen(Str_Err)-1 ; i++)
 		if(Str_Err[i] == Str_Err[i+1] && Str_Err[i] == ' ')
-			strcpy(Str_Err+i, Str_Err+i+1), i--;
+			memmove(Str_Err+i, Str_Err+i+1, strlen(Str_Err+i+1)+1), i--;	// gens64: the strings overlap (strcpy: undefined)
 
 	Core_Set_Title(Str_Err);
 
@@ -2509,7 +2509,7 @@ int Init_SegaCD(char *iso_name)
 	// Modif N. - remove double-spaces from title bar
 	for(int i = 0 ; i < (int)strlen(Str_Err)-1 ; i++)
 		if(Str_Err[i] == Str_Err[i+1] && Str_Err[i] == ' ')
-			strcpy(Str_Err+i, Str_Err+i+1), i--;
+			memmove(Str_Err+i, Str_Err+i+1, strlen(Str_Err+i+1)+1), i--;	// gens64: the strings overlap (strcpy: undefined)
 
 	Core_Set_Title(Str_Err);
 

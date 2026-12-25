@@ -367,6 +367,12 @@ static void rom_md5(uint8_t out[16])
 				uint8_t b[4] = { k.Type, k.MSF.M, k.MSF.S, k.MSF.F };
 				mnp_md5_update(&c, b, 4);
 			}
+			// 25.12: the Sega CD with the 32X (from the disc, with a cartridge) and its RAM cartridge are other
+			// games than the disc alone (the 32X could be chosen by hand: a client with the disc alone desynced)
+			if (_32X_Started)
+				mnp_md5_update(&c, "32X", 3);
+			if (CD32X_RamCart)
+				mnp_md5_update(&c, "RAM", 3);
 		}
 	}
 	mnp_md5_final(&c, out);

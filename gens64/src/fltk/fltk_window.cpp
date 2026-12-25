@@ -199,7 +199,7 @@ static void build_menu(void)
 	menubar->clear();
 
 	item("&File/&Load Content...", "OpenROMKey", cb_cmd, GUI_OPEN_ROM);	// 24.12: ROMs and disc images (as RetroArch)
-	item("&File/Open ROM + &CD...", NULL, cb_romcd, 0, Netplay_Active() ? FL_MENU_INACTIVE : 0);	// 24.12 (fltk_romcd.cpp)
+	item("&File/Load ROM + &CD...", NULL, cb_romcd, 0, Netplay_Active() ? FL_MENU_INACTIVE : 0);	// 24.12 (fltk_romcd.cpp)
 	// the history (fltk_history.cpp): ROMs, images, ROM + CD pairs, short names (Gui_History_Label)
 	int n = 0, last = -1;
 	for (int i = 0; i < History_Count() && i < HISTORY_MENU; i++)

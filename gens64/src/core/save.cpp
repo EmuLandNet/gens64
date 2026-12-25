@@ -318,6 +318,12 @@ int Load_State(char *Name)
 		fseek(f, GENESIS_SETTINGS_OFFSET, SEEK_SET);
 		if (fread(st, 1, 4, f) == 4 && st[0] == 'S' && (st[3] & 1))
 			len += RAM_EXT_SIZE;
+		fseek(f, 0, SEEK_SET);
+	}
+	// gens64 (25.12): the parts of the cartridge also in mode 1 (Pier Solar's EEPROM with the Sega CD), as
+	// Save_State_To_Buffer writes them (the file was read 16 bytes short: the end of the Sega CD block lost)
+	if (version >= 9 && (!SegaCD_Started || SegaCD_Mode1) && !_32X_Started)
+	{
 		if (Rom_Mapper == ROM_MAPPER_PAPRIUM) // gens64: Paprium's chip
 			len += PAPRIUM_STATE_SIZE;
 		if (Rom_Mapper == ROM_MAPPER_T5740) // gens64: Pier Solar's EEPROM
@@ -536,6 +542,26 @@ int Save_State_To_Buffer (unsigned char *buf)
 	return r;
 }
 
+// gens64 (25.12): the length Save_State_To_Buffer writes now (the Lua savestate objects are checked with it)
+int Gens64_State_Length(void)
+{
+	int len = GENESIS_STATE_LENGTH;
+	if (SegaCD_Started) len += SEGACD_LENGTH_EX;
+	if (_32X_Started) len += G32X_LENGTH_EX; // gens64: both with the Sega CD + 32X (24.12)
+	if (CD32X_RamCart) len += 0x400000; // gens64: its RAM cartridge (25.12)
+	if (Ram_68k_2MB) len += RAM_EXT_SIZE;
+	if ((!SegaCD_Started || SegaCD_Mode1) && !_32X_Started)
+	{
+		if (Rom_Mapper == ROM_MAPPER_PAPRIUM) len += PAPRIUM_STATE_SIZE;
+		if (Rom_Mapper == ROM_MAPPER_T5740) len += EEPROM_SPI_STATE_SIZE;
+		if (Flash_CFI_On) len += Flash_CFI_State_Size();
+		if (SVP_On) len += SVP_STATE_SIZE;
+		if (SF_Type) len += SF_STATE_SIZE;
+		if (Rom_Mapper == ROM_MAPPER_MEGASD) len += MEGASD_STATE_SIZE;
+	}
+	return len;
+}
+
 int Save_State_To_Buffer_ (unsigned char *buf)
 {
 	if (Debugger_Stopped) // gens64: the CPU is stopped mid-instruction at a debugger breakpoint
@@ -546,18 +572,7 @@ int Save_State_To_Buffer_ (unsigned char *buf)
 	assert((((int)buf)&15) == 0); // want this for alignment performance reasons
 	int len;
 
-	len = GENESIS_STATE_LENGTH; //Upthmodif - tweaked the length determination system;Modif N - used to be GENESIS_STATE_FILE_LENGTH, which I think is a major bug because then the amount written and the amount read are different - this change was necessary to append anything to the save (i.e. for bulletproof re-recording)
-	if (SegaCD_Started) len += SEGACD_LENGTH_EX; //upthmodif - fixed for new, additive, length determination
-	if (_32X_Started) len += G32X_LENGTH_EX; // gens64: both with the Sega CD + 32X (24.12)
-	if (CD32X_RamCart) len += 0x400000; // gens64: its RAM cartridge (25.12)
-
-	if (Ram_68k_2MB) len += RAM_EXT_SIZE; // gens64
-	if (Rom_Mapper == ROM_MAPPER_PAPRIUM && (!SegaCD_Started || SegaCD_Mode1) && !_32X_Started) len += PAPRIUM_STATE_SIZE; // gens64
-	if (Rom_Mapper == ROM_MAPPER_T5740 && (!SegaCD_Started || SegaCD_Mode1) && !_32X_Started) len += EEPROM_SPI_STATE_SIZE; // gens64
-	if (Flash_CFI_On && (!SegaCD_Started || SegaCD_Mode1) && !_32X_Started) len += Flash_CFI_State_Size(); // gens64
-	if (SVP_On && (!SegaCD_Started || SegaCD_Mode1) && !_32X_Started) len += SVP_STATE_SIZE; // gens64
-	if (SF_Type && (!SegaCD_Started || SegaCD_Mode1) && !_32X_Started) len += SF_STATE_SIZE; // gens64
-	if (Rom_Mapper == ROM_MAPPER_MEGASD && (!SegaCD_Started || SegaCD_Mode1) && !_32X_Started) len += MEGASD_STATE_SIZE; // gens64
+	len = Gens64_State_Length(); // gens64 (25.12): the parts counted in one place (Upthmodif: additive length)
 
 	memset(buf, 0, len);
 

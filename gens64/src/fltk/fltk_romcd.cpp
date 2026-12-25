@@ -1,4 +1,4 @@
-// gens64: File > Open ROM + CD (24.12, docs/cd-modes.md): a cartridge (or none, or the 32X RAM cartridge)
+// gens64: File > Load ROM + CD (25.12: was Open ROM + CD; 24.12, docs/cd-modes.md): a cartridge (or none, or the 32X RAM cartridge)
 // with a Sega CD image, and the 32X (Auto / Yes / No). The mode follows:
 //   - a Mega Drive ROM + CD: mode 1 (the cartridge boots, the Sega CD at 400000) — Pier Solar's
 //     Enhanced Soundtrack;
@@ -373,7 +373,7 @@ void Gui_Open_Rom_CD(void)
 		}
 	const int W = 640, M = 10, LW = 110;
 	int y = M;
-	d.win = new Fl_Double_Window(W, 220, tr("Open ROM + CD"));
+	d.win = new Fl_Double_Window(W, 220, tr("Load ROM + CD"));
 	d.win->set_modal();
 	Fl_Box *l1 = new Fl_Box(M, y, LW, 25, tr("Cartridge:"));
 	l1->align(FL_ALIGN_INSIDE | FL_ALIGN_LEFT);

@@ -48,6 +48,7 @@ FILE *Get_State_File();
 void Get_State_File_Name(char *name);
 int Load_State_From_Buffer(unsigned char *buf);
 int Save_State_To_Buffer(unsigned char *buf);
+int Gens64_State_Length(void);	// gens64 (25.12): the length Save_State_To_Buffer writes now
 int Save_State_To_Buffer_(unsigned char *buf);
 extern int Gens64_State_Volatile[8][2];	/* gens64: offset, size of the bytes with host addresses */
 extern int Gens64_State_Volatile_Count;
