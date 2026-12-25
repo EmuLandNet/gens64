@@ -89,10 +89,10 @@ void Options_Default_Dirs(const char *data)
 void Options_Load_Config(void)
 {
 	Fast_Blur = Ini_Get_Int("Options", "Fast Blur", 0);
-	// 25.12: the ports with nothing plugged in (io_asm.c); port 2 by default (a game seeing a second pad may take
-	// its buttons instead of the first's: Corpse Killer)
+	// 25.12: the ports with nothing plugged in (io_asm.c), on request: a game seeing a second pad may take its
+	// buttons instead of the first's (Corpse Killer: set port 2 to none)
 	Gens64_Port_Unplugged[0] = Ini_Get_Int("Input", "P1.Connected", 1) == 0;
-	Gens64_Port_Unplugged[1] = Ini_Get_Int("Input", "P2.Connected", 0) == 0;
+	Gens64_Port_Unplugged[1] = Ini_Get_Int("Input", "P2.Connected", 1) == 0;	// 25.12: port 2 a joypad by default again (netplay: a host with "none" left player 2 without input)
 	Show_FPS = Ini_Get_Int("Options", "FPS", 0);
 	FPS_Style = Ini_Get_Int("Options", "FPS Style", 0);
 	Show_Message = Ini_Get_Int("Options", "Message", 1);
