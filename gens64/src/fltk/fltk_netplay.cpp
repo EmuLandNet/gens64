@@ -14,8 +14,9 @@
 //   HASH   - every 120 frames, the MD5 of the state; the host compares and, if a player differs,
 //            sends its state again (resync)
 // A player plays when his ROM and settings are the host's and a state came; otherwise he waits in the
-// room (the frames are read and dropped; the reason is shown, and "Use the host's settings").
-// Settings taken from the host are put back when netplay ends.
+// room (the frames are read and dropped; the reason is shown). With the host's game open, the host's
+// settings are taken by themselves whenever they differ (25.12; a line in the log says what), and put
+// back when netplay ends.
 //
 // The room: without a game key the game id is the MD5 of the ROM (Mednafen's way: players with
 // different ROMs do not meet); with a key it is the MD5 of "Gens64" and the key, so that players who
@@ -294,7 +295,7 @@ static Fl_Input_Choice *in_server;	// the server with its history (20.12)
 static Fl_Input *in_nick, *in_key, *in_chat;
 static Fl_Secret_Input *in_password;
 static Fl_Int_Input *in_port;
-static Fl_Button *b_connect, *b_server, *b_take, *b_start, *b_load, *b_ctrl, *b_open;
+static Fl_Button *b_connect, *b_server, *b_start, *b_load, *b_ctrl, *b_open;
 static Fl_Choice *ch_maxp;	// the number of players (the host)
 static std::vector<std::string> list_nicks;	// the nick of each line of the list ("" for the headings)
 static Fl_Button *b_hist;	// the ROM history as a menu (20.12; was a list)
@@ -451,8 +452,32 @@ static std::string compatible(void)
 	return "";
 }
 
+// the host's settings, taken whenever ours differ and we have the host's game (25.12: they were taken
+// only at "Start for all" and when opening the host's game; a later INFO of the host left the player
+// waiting with "other settings", and a button to take them). The log says what was taken.
+static void take_host_settings(void)
+{
+	Net_Player *h = host_player();
+	if (!h || h->self || !h->info.valid || h->info.rom_md5.empty() || !Game ||
+		my_info.rom_md5 != h->info.rom_md5 || my_info.system != h->info.system)
+		return;
+	Net_Settings c = current_settings();
+	if (h->info.set == c)
+		return;
+	std::string d = settings_diff(h->info.set, c);
+	if (!settings_saved)
+	{
+		saved_settings = c;
+		settings_saved = true;
+	}
+	apply_settings(h->info.set);
+	send_info();	// the host sees it and sends the state
+	log_line(tr_fmt("* The host's settings taken: %s", d.c_str()).c_str(), LOG_SYSTEM);
+}
+
 static void update_playing(void)
 {
+	take_host_settings();
 	std::string why = compatible();
 	bool can = why.empty();
 	if (i_am_host())
@@ -643,13 +668,7 @@ static void service(const char *nick, const char *line)
 		if (h && !h->self && h->info.valid && Game && my_info.rom_md5 == h->info.rom_md5 &&
 			my_info.system == h->info.system)
 		{
-			if (!settings_saved)
-			{
-				saved_settings = current_settings();
-				settings_saved = true;
-			}
-			apply_settings(h->info.set);
-			send_info();
+			take_host_settings();
 			log_line(tr("* The host started the game"));
 		}
 		update_playing();
@@ -1006,7 +1025,7 @@ static bool connect_to(const char *address, const char *nick, const char *key, c
 	}
 	l.local_players = 1;
 	l.nick = nick && nick[0] ? nick : "Player";
-	l.emulator = "Gens64 NP0.3";	// 0.x until the release (0.2: the frame counter out of the hash; 0.3: INFO v=3)	// the version of the service lines: other versions do not meet
+	l.emulator = "Gens64 NP1.0";	// 1.0 since the release 2.30 (before: 0.x; 0.2: the frame counter out of the hash; 0.3: INFO v=3)	// the version of the service lines: other versions do not meet
 	l.fps = (CPU_Mode ? 50u : 60u) << 24;
 	mnp_callbacks cb = { NULL, cb_text, cb_players, cb_save, cb_load, cb_command, cb_md5, cb_ping };
 	char err[256];
@@ -1189,18 +1208,7 @@ static void check_rom_change(void)
 		stopped = true;
 		log_line(tr("* Another game opened: the game is paused"));
 	}
-	Net_Player *h = host_player();
-	if (!now.empty() && h && !h->self && h->info.valid && h->info.rom_md5 == now && h->info.set != current_settings())
-	{
-		// the host's game: its settings too
-		if (!settings_saved)
-		{
-			saved_settings = current_settings();
-			settings_saved = true;
-		}
-		apply_settings(h->info.set);
-	}
-	send_info();
+	send_info();	// then the host's settings by update_playing (take_host_settings)
 	if (stopped && !was_stopped && i_am_host())
 		send_service("STOP");
 	got_state = false;
@@ -1630,9 +1638,6 @@ static void update_window(void)
 		st = tr_fmt("Waiting: %s", wait_reason.c_str());
 	status_box->copy_label(st.c_str());
 	bool host = joined && i_am_host();
-	bool can_take = joined && !host && Game && host_player() && host_player()->info.valid &&
-		host_player()->info.rom_md5 == my_info.rom_md5 && host_player()->info.set != current_settings();
-	if (can_take) b_take->activate(); else b_take->deactivate();
 	// one button of the host (20.12): "Start game" (a new game), "Pause game", "Continue game"
 	if (host && Game && (stopped || playing)) b_start->activate(); else b_start->deactivate();
 	b_start->label(!host || !stopped ? tr("Pause game") : (Game && rom_id_now() == played_md5 ? tr("Continue game") : tr("Start game")));
@@ -1726,21 +1731,6 @@ static void cb_chat(Fl_Widget *, void *)
 		mnp_text(net, in_chat->value());
 		in_chat->value("");
 	}
-}
-
-static void cb_take(Fl_Widget *, void *)
-{
-	Net_Player *h = host_player();
-	if (!h || !h->info.valid)
-		return;
-	if (!settings_saved)
-	{
-		saved_settings = current_settings();
-		settings_saved = true;
-	}
-	apply_settings(h->info.set);
-	send_info();	// the host sees it and sends the state
-	update_playing();
 }
 
 static void cb_stop(Fl_Widget *, void *);
@@ -1993,8 +1983,6 @@ void Gui_Netplay_Window(void)
 		b_ctrl->callback(cb_ctrl);
 		b_ctrl->tooltip(tr("Take this controller (from whoever has it; you can have several),\n"
 			"give it back (Release) if it is yours, or give back all and just watch"));
-		b_take = new Fl_Button(440, 345, 250, 25, tr("Use the host's settings"));
-		b_take->callback(cb_take);
 		in_chat = new Fl_Input(10, 380, 420, 25);
 		in_chat->when(FL_WHEN_ENTER_KEY_ALWAYS);
 		in_chat->callback(cb_chat);
