@@ -166,6 +166,8 @@ int Load_ISO(char *buf, char *iso_name)
 		}
 		if (n == 12 && !memcmp(sync, ref, 12) && size % 2352 == 0)
 			Tracks[0].Type = TYPE_BIN;
+		else if (CD_Load_System == FILE_CUE && g_cuefile_TOC.Tracks[0].Type == 0)
+			Tracks[0].Type = TYPE_BIN;	// gens64 (25.12): a music CD (one BINARY file, audio tracks only: the Mode 1 hacks)
 		else if (size > 0 && size % 2048 == 0)
 			Tracks[0].Type = TYPE_ISO;
 		else

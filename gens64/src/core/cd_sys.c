@@ -247,6 +247,8 @@ void Check_CD_Command(void)
 }
 
 
+static int CD_Drives;	// gens64 (25.12): physical CD drives (gens-fltk, gens-movietest: none)
+
 int Init_CD_Driver(void)
 {
 #ifdef DEBUG_CD
@@ -255,7 +257,7 @@ int Init_CD_Driver(void)
 
 	// ASPI support
 	
-	ASPI_Init();
+	CD_Drives = ASPI_Init();	// gens64: the number of CD drives
 
 //	if (ASPI_Init() == 0)
 //	{
@@ -931,6 +933,11 @@ int Open_Tray_CDD_cD(void)
 	CHECK_TRAY_OPEN
 
 	SCD.Status_CDC &= ~1;			// Stop CDC read
+
+	// gens64 (25.12): the Sega CD started without a disc and no drive (Boot Sega CD in gens-fltk): the tray
+	// opens as with an image, closing it asks for an image (Close_Tray_CDD_cC)
+	if (CD_Load_System == CDROM_ && !CD_Drives)
+		CD_Load_System = FILE_ISO;
 
 	if (CD_Load_System == CDROM_)
 	{
