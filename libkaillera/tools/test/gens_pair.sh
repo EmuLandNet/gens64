@@ -4,7 +4,7 @@
 # /tmp/kn/p1 and p2 hold coloco.bin; window positions assume no window manager.
 # two Gens64 + kailleraclient.dll against the local EmuLinker; DISPLAY :99
 export DISPLAY=:99
-DLL=${DLL:-/tmp/kclb-x86_64/kailleraclient.dll}; EXE=${EXE:-/home/claude/gens64/build/w64/Gens.exe}; WP=${WP:-/tmp/wp64}
+DLL=${DLL:-/tmp/kclb-x86_64/kailleraclient.dll}; EXE=${EXE:-$(cd "$(dirname "$0")/../../.." && pwd)/build/w64/Gens.exe}; WP=${WP:-/tmp/wp64}
 env -i HOME=/root PATH=/usr/bin:/bin WINEPREFIX=$WP wineserver -k; sleep 2
 win() { for i in $(seq 120); do w=$(xdotool search --onlyvisible --name "$1" 2>/dev/null | tail -1); [ -n "$w" ] && { echo $w; return; }; sleep 0.25; done; }
 newwin() { for i in $(seq 120); do for w in $(xdotool search --onlyvisible --name "$1" 2>/dev/null); do case " $2 " in *" $w "*) ;; *) echo $w; return;; esac; done; sleep 0.25; done; }
