@@ -238,13 +238,7 @@ set(GENS_CORE_SOURCES
   src/core/save.cpp
   src/core/Gens.cpp
   src/core/Rom.cpp
-  dependencies/mp3_dec/common.c
-  dependencies/mp3_dec/dct64_i386.c
-  dependencies/mp3_dec/decode_i386.c
-  dependencies/mp3_dec/interface.c
-  dependencies/mp3_dec/layer3.c
-  dependencies/mp3_dec/tabinit.c
-  src/core/cdda_mp3.cpp
+  src/core/cdda_dec.c
   src/core/movie.cpp
   src/core/sound_core.c
   src/core/ggenie.cpp

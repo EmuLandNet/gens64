@@ -7,8 +7,9 @@
 //     — not yet;
 //   - no cartridge: the Sega CD, with the 32X if the disc has "SEGA 32X" at 0x100 of its header (Night
 //     Trap 32X...; Auto) or as chosen.
-// "No" 32X with a 32X ROM: its 68000 part on a Mega Drive with the Sega CD (mode 1). Images: .cue (with
-// its data file) or .chd; no MP3 tracks. The pairs opened go into File > History (fltk_history.cpp).
+// "No" 32X with a 32X ROM: its 68000 part on a Mega Drive with the Sega CD (mode 1). Images: .cue (a data file
+// and audio tracks: BINARY, MP3, WAV, Ogg Vorbis, FLAC; 25.12: audio tracks only, the music of the Mode 1
+// hacks) or .chd. The pairs opened go into File > History (fltk_history.cpp).
 #include <stdio.h>
 #include <string.h>
 #include <string>

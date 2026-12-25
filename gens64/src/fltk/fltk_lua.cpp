@@ -24,6 +24,7 @@
 #include <FL/Fl_Input.H>
 #include <FL/Fl_Int_Input.H>
 #include <FL/Fl_Button.H>
+#include <FL/fl_draw.H>
 #include <FL/Fl_Return_Button.H>
 #include <FL/Fl_Text_Display.H>
 #include <FL/Fl_Text_Buffer.H>
@@ -203,7 +204,8 @@ static void on_start(int uid)	// OnStart
 	w->started = true;
 	w->browse->deactivate();	// misbehaves if clicked in a frame advance loop
 	w->stop->activate();
-	w->run->label(tr("Restart"));
+	w->run->label("@-2reload");	// 25.12: icons, the texts in the tooltips
+	w->run->tooltip(tr("Restart"));
 	w->buf->text("");
 	Show_Genesis_Screen();	// else the first thing the script draws might never show
 }
@@ -223,7 +225,8 @@ static void on_stop(int uid, bool status_ok)	// OnStop
 	w->started = false;
 	w->browse->activate();
 	w->stop->deactivate();
-	w->run->label(tr("Run"));
+	w->run->label("@-2>");
+	w->run->tooltip(tr("Run"));
 	if (status_ok)
 		Show_Genesis_Screen();	// else the last thing the script draws might never show
 	if (w->close_on_stop)
@@ -293,12 +296,14 @@ static void file_entered(Lua_Window *w, bool typing = false)
 		bool readonly = rw == NULL;
 		if (rw)
 			fclose(rw);
-		w->edit->label(is_lua ? (readonly ? tr("View") : tr("Edit")) : tr("Open"));
+		w->edit->label(is_lua && readonly ? "@-2search" : "@-2filenew");
+		w->edit->tooltip(is_lua ? (readonly ? tr("View") : tr("Edit")) : tr("Open"));
 		w->edit->activate();
 	}
 	else
 	{
-		w->edit->label(tr("Create"));
+		w->edit->label("@-2filenew");
+		w->edit->tooltip(tr("Create"));
 		if (is_lua)
 			w->edit->activate();
 		else
@@ -464,6 +469,8 @@ static Lua_Window *new_window(void)
 		return NULL;
 	Lua_Window *w = new Lua_Window;
 	w->uid = next_uid++;
+	// 25.12: the buttons are icons (FLTK symbols), their texts in the tooltips (the Russian texts did not fit)
+	const int bw = 30, left = 10 + bw + 4 + bw, right = bw + 4 + bw + 10;
 	const int W = 405, H = 244;
 	Lua_Win *win = new Lua_Win(W, H, tr("Lua Script"));
 	win->lw = w;
@@ -473,14 +480,14 @@ static Lua_Window *new_window(void)
 	w->path = new Fl_Input(10, 24, W - 20, 24);
 	w->path->when(FL_WHEN_CHANGED | FL_WHEN_ENTER_KEY_ALWAYS);
 	w->path->callback(cb_path, w);
-	w->browse = new Fl_Button(10, 52, 72, 24, tr("Browse..."));
-	w->edit = new Fl_Button(86, 52, 70, 24, tr("Edit"));
-	w->stop = new Fl_Button(W - 162, 52, 74, 24, tr("Stop"));
-	w->run = new Fl_Button(W - 84, 52, 74, 24, tr("Run"));
-	w->browse->labelsize(12);	// the Russian texts fit
-	w->edit->labelsize(12);
-	w->stop->labelsize(12);
-	w->run->labelsize(12);
+	w->browse = new Fl_Button(10, 52, bw, 24, "@-2fileopen");
+	w->edit = new Fl_Button(14 + bw, 52, bw, 24, "@-2filenew");
+	w->stop = new Fl_Button(W - right, 52, bw, 24, "@-4square");
+	w->run = new Fl_Button(W - 10 - bw, 52, bw, 24, "@-2>");
+	w->browse->tooltip(tr("Browse..."));
+	w->edit->tooltip(tr("Edit"));
+	w->stop->tooltip(tr("Stop"));
+	w->run->tooltip(tr("Run"));
 	w->browse->callback(cb_browse, w);
 	w->edit->callback(cb_edit, w);
 	w->stop->callback(cb_stop, w);
@@ -495,10 +502,10 @@ static Lua_Window *new_window(void)
 	w->console->textfont(FL_COURIER);
 	w->console->textsize(12);
 	// Stop and Run move with the right edge, the file and the console grow
-	Fl_Box *rs = new Fl_Box(160, 98, W - 330, H - 108);
+	Fl_Box *rs = new Fl_Box(left + 4, 98, W - left - right - 8, H - 108);
 	rs->hide();
 	win->resizable(rs);
-	win->size_range(333, 117 + 60);
+	win->size_range(left + 12 + right, 117 + 60);
 	win->end();
 	win->callback(cb_close, w);
 	lua_windows.push_back(w);

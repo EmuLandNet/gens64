@@ -21,6 +21,7 @@ links = {'BaseTsd.h': os.path.join(mingw_inc, 'basetsd.h')}
 dirs = srcdirs + [root+'/dependencies', root+'/7z/CPP', root+'/7z', root]
 index = {}
 for d in srcdirs + [root+'/dependencies', root+'/dependencies/DirectX', root+'/dependencies/lua/src', root+'/dependencies/mp3_dec']:
+    if not os.path.isdir(d): continue  # mp3_dec: only in the old revisions
     for f in sorted(os.listdir(d)): index.setdefault(f.lower(), os.path.join(d, f))
 for s in sorted(sum([glob.glob(d+'/*.[ch]') + glob.glob(d+'/*.cpp') for d in srcdirs], []) + glob.glob(root+'/dependencies/mp3_dec/*')):
     for inc in re.findall(r'#\s*include\s*"([^"]+)"', open(s, errors='replace').read()):

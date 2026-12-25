@@ -24,7 +24,7 @@ bool Def_Read_Only = true; //Upth-Add - For the new Default Read Only toggle
 char track = 1 | 2 | 4;
 extern int AVIRecording;
 typeMovie MainMovie;
-extern "C" char preloaded_tracks [100], played_tracks_linear [105]; // Modif N. -- added
+extern "C" char played_tracks_linear [105]; // Modif N. -- added
 
 void Update_Recent_Movie(const char *Path)
 {
@@ -350,10 +350,7 @@ void ExtractPreloadedTracksFromNote(char* note)
 	for(j = 0; i < 40 && j < 13; i++, j++)
 		compressed[j] = note[i];
 	DecompressBoolArray(played_tracks_linear, min(104, j*8), compressed, j);
-	ExtractBRAMSizeFromTracks();
-	for(i = 0; i < min(100, j*8); i++)
-		if(played_tracks_linear[i])
-			preloaded_tracks[i] = 2; // 2 == "force preload if MP3"
+	ExtractBRAMSizeFromTracks();	// gens64: the MP3 tracks are no longer decoded ahead (cdda_dec.c)
 	return;
 }
 

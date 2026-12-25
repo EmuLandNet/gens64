@@ -10,6 +10,8 @@ extern "C" {
 #define TYPE_MP3 3
 #define TYPE_WAV 4
 #define TYPE_CHD 5	/* gens64: track of a CHD image (cd_chd.c) */
+#define TYPE_OGG 6	/* gens64: Ogg Vorbis file (cdda_dec.c) */
+#define TYPE_FLAC 7	/* gens64: FLAC file (cdda_dec.c) */
 
 
 struct _file_track {

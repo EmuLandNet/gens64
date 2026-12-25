@@ -39,6 +39,12 @@ extern "C" void Gens64_Update_Ram_Write_Hook(void); extern "C" int Gens64_Prefet
 #include "core_state.h"
 #include "sound_core.h"	// gens64: instead of the interface headers
 
+// gens64 (25.12): in Sega CD mode 1 the sub 68000 stopped (reset or bus request, S68K_State != 1) runs no
+// instruction: Starscream runs one per call without cycles, and while the cartridge unpacked the BIOS into
+// the program RAM, the sub CPU in reset wrote over its vectors (the Mode 1 hacks of Earthworm Jim 2,
+// Top Gear 2 hung). Not changed in mode 2 (r341: the movies keep their sync).
+#define sub68k_exec(c) ((SegaCD_Mode1 && S68K_State != 1) ? 0 : (sub68k_exec)(c))
+
 
 // uncomment this to run a simple test every frame for potential desyncs
 // you do not need to start any movie for the test to work, just play

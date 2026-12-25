@@ -8,7 +8,7 @@ int _stricmp(const char *a, const char *b);
 #include "cd_file.h"
 #include "cd_chd.h"
 #include "lc89510.h"
-#include "cdda_mp3.h"
+#include "cdda_dec.h"
 #include "star_68k.h"
 #include "rom.h"
 #include "mem_S68K.h"
@@ -58,13 +58,11 @@ static int Wav_Open(FILE *f, int *data_offset)
 }
 
 int g_dontResetAudioCache = 0;
-extern char preloaded_tracks [100], played_tracks_linear [105]; // added for synchronous MP3 code
-void Delete_Preloaded_MP3s(void);
+extern char played_tracks_linear [105]; // added for synchronous MP3 code
 
 
 int FILE_Init(void)
 {
-	MP3_Init();
 	Unload_ISO();
 
 	return 0;
@@ -137,11 +135,15 @@ int Load_ISO(char *buf, char *iso_name)
 	int i, num_track, Cur_LBA=0, Max_LBA=0, LBA_Deficit=0; // Modif N.
 	FILE *tmp_file;
 	char tmp_name[1024], tmp_ext[10];
-	char exts[20][16] = {
+	char exts[40][16] = {
 		"%02d.mp3", " %02d.mp3", "-%02d.mp3", "_%02d.mp3", " - %02d.mp3",
 		"%d.mp3", " %d.mp3", "-%d.mp3", "_%d.mp3", " - %d.mp3",
 		"%02d.wav", " %02d.wav", "-%02d.wav", "_%02d.wav", " - %02d.wav",
-		"%d.wav", " %d.wav", "-%d.wav", "_%d.wav", " - %2d.wav"};
+		"%d.wav", " %d.wav", "-%d.wav", "_%d.wav", " - %2d.wav",
+		"%02d.ogg", " %02d.ogg", "-%02d.ogg", "_%02d.ogg", " - %02d.ogg",	/* gens64: Ogg Vorbis and FLAC, as WAV */
+		"%d.ogg", " %d.ogg", "-%d.ogg", "_%d.ogg", " - %d.ogg",
+		"%02d.flac", " %02d.flac", "-%02d.flac", "_%02d.flac", " - %02d.flac",
+		"%d.flac", " %d.flac", "-%d.flac", "_%d.flac", " - %d.flac"};
 	
 	Unload_ISO();
 
@@ -176,7 +178,6 @@ int Load_ISO(char *buf, char *iso_name)
 	else Tracks[0].Length /= 2352;								// size in sectors
 
 	Tracks[0].F = fopen(iso_name, "rb");
-	Tracks[0].F_decoded = NULL;
 
 	if (Tracks[0].F == NULL)
 	{
@@ -267,7 +268,6 @@ int Load_ISO(char *buf, char *iso_name)
 									Tracks[i].F = tmp_file;
 								else
 									Tracks[i].F = Tracks[0].F;
-								Tracks[i].F_decoded = NULL;
 
 								strncpy(Tracks[i].filename, g_cuefile_TOC_filenames[i], 512);
 								Tracks[i].filename[511] = 0;
@@ -276,20 +276,27 @@ int Load_ISO(char *buf, char *iso_name)
 						break;
 					case TYPE_MP3:
 					case TYPE_WAV:
+					case TYPE_OGG:	/* gens64 */
+					case TYPE_FLAC:
 						{
 							float fs;
 
 							tmp_file = fopen(g_cuefile_TOC_filenames[i], "rb");
 							int wav_len = 0, wav_offset = 0;
-							if(tmp_file && g_cuefile_TOC_filetype[i] == TYPE_WAV) // gens64: WAV tracks
+							if(tmp_file && g_cuefile_TOC_filetype[i] != TYPE_MP3) // gens64: WAV, Ogg Vorbis and FLAC tracks: exact length
 							{
-								wav_len = Wav_Open(tmp_file, &wav_offset);
+								if(g_cuefile_TOC_filetype[i] == TYPE_WAV)
+									wav_len = Wav_Open(tmp_file, &wav_offset);
+								else
+									wav_len = CDDA_Length(tmp_file, g_cuefile_TOC_filetype[i]);
 								if(!wav_len)
 								{
 									fclose(tmp_file);
-									tmp_file = NULL;
+									tmp_file = (FILE *)1;	/* (for the message) */
 								}
 							}
+							if(tmp_file == (FILE *)1)
+								tmp_file = NULL, wav_offset = -1;
 							if(tmp_file)
 							{
 								fs = (float) Core_File_Size(g_cuefile_TOC_filenames[i]);	// used to calculate length
@@ -330,8 +337,8 @@ int Load_ISO(char *buf, char *iso_name)
 
 								if(wav_len)
 								{
-									// gens64: WAV File, exact length
-									Tracks[i].Type = TYPE_WAV;
+									// gens64: WAV, Ogg Vorbis or FLAC file, exact length
+									Tracks[i].Type = g_cuefile_TOC_filetype[i];
 									Tracks[i].Wav_Offset = wav_offset;
 									Tracks[i].Length = wav_len;
 									Cur_LBA += Tracks[i].Length;
@@ -359,17 +366,10 @@ int Load_ISO(char *buf, char *iso_name)
 								Tracks[i].Type = TYPE_ISO;
 								Tracks[i].Length = 0;
 								Tracks[i].F = NULL;
-								Tracks[i].F_decoded = NULL;
 								if(g_cuefile_TOC_filetype[i] == TYPE_WAV)
-								{
-									if(tmp_file)
-									{
-										sprintf(errmsg, "Couldn't use audio file \"%s\" for track %02d: only 16-bit stereo 44.1 kHz PCM WAV files are supported.", g_cuefile_TOC_filenames[i], SCD.TOC.Tracks[i].Num);
-										fclose(tmp_file);
-									}
-									else
-										sprintf(errmsg, "Couldn't use audio file \"%s\" for track %02d (missing, or not a 16-bit stereo 44.1 kHz PCM WAV file).", g_cuefile_TOC_filenames[i], SCD.TOC.Tracks[i].Num);
-								}
+									sprintf(errmsg, "Couldn't use audio file \"%s\" for track %02d (missing, or not a 16-bit stereo 44.1 kHz PCM WAV file).", g_cuefile_TOC_filenames[i], SCD.TOC.Tracks[i].Num);
+								else if(wav_offset < 0)
+									sprintf(errmsg, "Couldn't use audio file \"%s\" for track %02d: not a valid %s file.", g_cuefile_TOC_filenames[i], SCD.TOC.Tracks[i].Num, g_cuefile_TOC_filetype[i] == TYPE_OGG ? "Ogg Vorbis" : "FLAC");
 								else
 									sprintf(errmsg, "Couldn't find audio file \"%s\" for track %02d.", g_cuefile_TOC_filenames[i], SCD.TOC.Tracks[i].Num);
 								Core_Message("Cue File Warning", errmsg);
@@ -393,11 +393,11 @@ int Load_ISO(char *buf, char *iso_name)
 			for(num_track = 2, i = 0; i < 100; i++)
 			{
 				int jj;
-				for(jj = 0; jj < 40; jj++)
+				for(jj = 0; jj < 80; jj++)
 				{
-					int j = jj % 20;
+					int j = jj % 40;
 					strcpy(tmp_name, iso_name);
-					if(jj < 20)
+					if(jj < 40)
 					{
 						if(isoNamelen <= 4) break;
 						tmp_name[isoNamelen - 4] = 0;
@@ -419,7 +419,6 @@ int Load_ISO(char *buf, char *iso_name)
 						fs = (float) Core_File_Size(tmp_name);				// used to calculate length
 
 						Tracks[num_track - SCD.TOC.First_Track].F = tmp_file; 
-						Tracks[num_track - SCD.TOC.First_Track].F_decoded = NULL;
 
 						strncpy(Tracks[num_track - SCD.TOC.First_Track].filename, tmp_name, 512);
 						Tracks[num_track - SCD.TOC.First_Track].filename[511] = 0;
@@ -445,6 +444,20 @@ int Load_ISO(char *buf, char *iso_name)
 							fs /= (float) (MP3_Get_Bitrate(Tracks[num_track - 1].F) >> 3);
 							fs *= 75;
 							Tracks[num_track - SCD.TOC.First_Track].Length = (int) fs;
+							Cur_LBA += Tracks[num_track - SCD.TOC.First_Track].Length;
+						}
+						else if (j >= 20)
+						{
+							// gens64: Ogg Vorbis or FLAC file, exact length (unusable: silence of 1000 sectors as WAV)
+							int type = j < 30 ? TYPE_OGG : TYPE_FLAC, len = CDDA_Length(tmp_file, type);
+							Tracks[num_track - SCD.TOC.First_Track].Type = type;
+							Tracks[num_track - SCD.TOC.First_Track].Wav_Offset = 0;
+							Tracks[num_track - SCD.TOC.First_Track].Length = len ? len : 1000;
+							if(!len)
+							{
+								fclose(tmp_file);
+								Tracks[num_track - SCD.TOC.First_Track].F = NULL;
+							}
 							Cur_LBA += Tracks[num_track - SCD.TOC.First_Track].Length;
 						}
 						else
@@ -535,7 +548,7 @@ int Load_ISO(char *buf, char *iso_name)
 			if(maxLBA > ninetyNineLBA)
 			{
 				for(i = 0; i < 100; i++)
-					if(Tracks[i].Type == TYPE_MP3 || Tracks[i].Type == TYPE_WAV)
+					if(Tracks[i].Type == TYPE_MP3 || Tracks[i].Type == TYPE_WAV || Tracks[i].Type == TYPE_OGG || Tracks[i].Type == TYPE_FLAC)
 						break;
 				firstMP3 = i;
 
@@ -576,11 +589,6 @@ int Load_ISO(char *buf, char *iso_name)
 		}
 	}
 
-	{
-		void Preload_Used_MP3s(void);
-		Preload_Used_MP3s();
-	}
-
 	return 0;
 }
 
@@ -589,7 +597,6 @@ void Unload_ISO(void)
 {
 	int i;
 
-	MP3_CancelAllPreloading();
 	CHD_Close();	// gens64
 
 	Track_Played = 99;
@@ -599,21 +606,15 @@ void Unload_ISO(void)
 
 	if(!g_dontResetAudioCache)
 	{
+		CDDA_Close_All();	// gens64
 		for(i = 0; i < 100; i++)
 		{
 			if (Tracks[i].F) fclose(Tracks[i].F);
-			if (Tracks[i].F_decoded)
-				fclose(Tracks[i].F_decoded);
 			Tracks[i].F = NULL;
-			Tracks[i].F_decoded = NULL;
 			Tracks[i].Length = 0;
 			Tracks[i].Type = 0;
 			Tracks[i].filename[0] = 0;
-			if(preloaded_tracks[i] == 1) // intentionally does not clear if the value is 2
-				preloaded_tracks[i] = 0;
 		}
-
-		Delete_Preloaded_MP3s();
 	}
 }
 
@@ -755,11 +756,78 @@ FILE "Some Sega CD Game.iso" BINARY
     INDEX 01 23:00:00
 */
 
+/* gens64: a .cue with audio tracks only (MP3, WAV, Ogg Vorbis, FLAC files; the music of a cartridge in mode 1,
+   as Genesis Plus GX): track 1 at the start of the disc, each file one track, after its PREGAP. No data:
+   the data sectors are read as zeros. */
+static int Load_Audio_CUE(char *buf, int n)
+{
+	int i, lba = 0;
+
+	Unload_ISO();
+	memset(buf, 0, 0x200);
+	if (g_dontResetAudioCache && Tracks[0].F)	// a movie open with the disc: the tracks kept
+		return 0;
+
+	SCD.TOC.First_Track = g_cuefile_TOC.First_Track;
+	SCD.TOC.Last_Track = g_cuefile_TOC.First_Track + n - 1;
+	for (i = 0; i < n; i++)
+	{
+		int type = g_cuefile_TOC_filetype[i], len = 0, offset = 0;
+		FILE *f = fopen(g_cuefile_TOC_filenames[i], "rb");
+
+		if (f)
+		{
+			if (type == TYPE_WAV)
+				len = Wav_Open(f, &offset);
+			else if (type == TYPE_MP3)
+			{
+				int br = MP3_Get_Bitrate(f) >> 3;
+				len = br > 0 ? (int)((float) Core_File_Size(g_cuefile_TOC_filenames[i]) / br * 75) - 294 : 0;
+			}
+			else
+				len = CDDA_Length(f, type);
+			if (len <= 0)
+			{
+				char errmsg [1280];
+				sprintf(errmsg, "Couldn't use audio file \"%s\" for track %02d (not a supported audio file).", g_cuefile_TOC_filenames[i], i + SCD.TOC.First_Track);
+				Core_Message("Cue File Warning", errmsg);
+				fclose(f);
+				f = NULL;
+				len = 0;
+			}
+		}
+		else
+		{
+			char errmsg [1280];
+			sprintf(errmsg, "Couldn't find audio file \"%s\" for track %02d.", g_cuefile_TOC_filenames[i], i + SCD.TOC.First_Track);
+			Core_Message("Cue File Warning", errmsg);
+		}
+		if (g_cuefile_TOC_pregap[i] > 0)
+			lba += g_cuefile_TOC_pregap[i];
+
+		SCD.TOC.Tracks[i].Num = i + SCD.TOC.First_Track;
+		SCD.TOC.Tracks[i].Type = 0;	// AUDIO
+		LBA_to_MSF(lba, &SCD.TOC.Tracks[i].MSF);
+		Tracks[i].F = f;
+		Tracks[i].Type = f ? type : TYPE_WAV;	// a missing file: silence
+		Tracks[i].Length = len;
+		Tracks[i].Wav_Offset = offset;
+		strncpy(Tracks[i].filename, g_cuefile_TOC_filenames[i], 511);
+		Tracks[i].filename[511] = 0;
+		lba += len;
+	}
+	SCD.TOC.Tracks[n].Num = n + SCD.TOC.First_Track;	// lead-out, 2 s after the last track (as Load_CHD)
+	SCD.TOC.Tracks[n].Type = 0;
+	LBA_to_MSF(lba, &SCD.TOC.Tracks[n].MSF);
+	AddToMSF(&SCD.TOC.Tracks[n].MSF, 0, 0, 2, 0);
+	return 0;
+}
+
 int Load_CUE(char *buf, char *cue_name)
 {
 	FILE* cueFile = fopen(cue_name, "r");
 	char line [1024], orig_line [1024], temp [1024], filename [1024];
-	char* ptr,* tempPtr;
+	char* ptr,* tempPtr,* typePtr = line;
 	int trackIndex = -1, filetype = TYPE_ISO;
 
 	memset(&g_cuefile_TOC, 0, sizeof(g_cuefile_TOC));
@@ -808,22 +876,34 @@ int Load_CUE(char *buf, char *cue_name)
 				ptr++;
 			}
 			*tempPtr = 0;
+			typePtr = *ptr ? ptr + 1 : ptr;	// gens64: the type after the file name
 		}
 
 		if(temp[0]) // if a filename was found
 		{
 			char* ptr;
+			const char* ext;
 			for(ptr=temp;*ptr;ptr++)
 				if(*ptr == '\"')
 					*ptr = 0;
 			ptr=temp; if(!*ptr) ptr++;
 			strcpy(filename, ptr);
-			if(strstr(line, "BINARY") || strstr(line, "ISO"))
+			ext = strrchr(filename, '.');
+			if(!ext) ext = "";
+			// gens64: the type of the file after its name; an Ogg Vorbis or FLAC file by its extension
+			// (written "WAVE", "OGG", "FLAC", "BINARY"...), an MP3 or WAV file for "WAVE" by it, as Genesis Plus GX
+			if(!_stricmp(ext, ".ogg"))
+				filetype = TYPE_OGG;
+			else if(!_stricmp(ext, ".flac"))
+				filetype = TYPE_FLAC;
+			else if(strstr(typePtr, "BINARY") || strstr(typePtr, "ISO") || strstr(typePtr, "MOTOROLA"))
 				filetype = TYPE_ISO;
-			else if(strstr(line, "MP3"))
+			else if(strstr(typePtr, "MP3") || !_stricmp(ext, ".mp3"))
 				filetype = TYPE_MP3;
-			else if(strstr(line, "WAV"))
+			else if(strstr(typePtr, "WAV"))
 				filetype = TYPE_WAV;
+			else
+				filetype = TYPE_ISO;
 			continue;
 		}
 
@@ -870,6 +950,27 @@ int Load_CUE(char *buf, char *cue_name)
 	if(g_cuefile_TOC.First_Track > g_cuefile_TOC.Last_Track)
 		g_cuefile_TOC.First_Track = g_cuefile_TOC.Last_Track;
 
+	// gens64: tracks numbered from TRACK 00 (the Mode 1 hacks): from 1, as Genesis Plus GX (it numbers the
+	// tracks in their order)
+	if(trackIndex >= 0 && g_cuefile_TOC.First_Track == 0)
+	{
+		int i;
+		for(i = 0; i <= trackIndex; i++)
+			g_cuefile_TOC.Tracks[i].Num++;
+		g_cuefile_TOC.First_Track++;
+		g_cuefile_TOC.Last_Track++;
+	}
+
+	// gens64: no data file (BINARY): a .cue with audio tracks only (the music of a cartridge in mode 1)
+	{
+		int i, data = 0;
+		for(i = 0; i <= trackIndex; i++)
+			if(g_cuefile_TOC_filetype[i] == TYPE_ISO || g_cuefile_TOC_filetype[i] == TYPE_BIN)
+				data = 1;
+		if(trackIndex >= 0 && !data)
+			return Load_Audio_CUE(buf, trackIndex + 1);
+	}
+
 	Get_CUE_ISO_Filename(filename, 1024, cue_name);
 
 	if(filename)
@@ -906,7 +1007,6 @@ int Load_CHD(char *buf, char *chd_name)
 		LBA_to_MSF(CHD_Track_Start(i), &SCD.TOC.Tracks[i].MSF);
 		Tracks[i].Type = TYPE_CHD;
 		Tracks[i].F = NULL;
-		Tracks[i].F_decoded = NULL;
 		Tracks[i].Length = CHD_Track_End(i) - CHD_Track_Start(i);
 		strncpy(Tracks[i].filename, chd_name, 511);
 		Tracks[i].filename[511] = 0;
@@ -931,6 +1031,11 @@ int FILE_Read_One_LBA_CDC(void)
 	else if (CDD.Control & 0x0100)					// DATA
 	{
 		if (Tracks[0].F == NULL) return -1;
+		if (Tracks[0].Type != TYPE_ISO && Tracks[0].Type != TYPE_BIN)	// gens64: a .cue with audio tracks only
+		{
+			memset(cp_buf, 0, 2048);
+			goto data_read;
+		}
 
 		if (SCD.Cur_LBA < 0) where_read = 0;
 		else if (SCD.Cur_LBA >= Tracks[0].Length) where_read = Tracks[0].Length - 1;
@@ -945,6 +1050,7 @@ int FILE_Read_One_LBA_CDC(void)
 
 		fseek(Tracks[0].F, where_read, SEEK_SET);
 		fread(cp_buf, 1, 2048, Tracks[0].F);
+data_read:;
 
 #ifdef DEBUG_CD
 		fprintf(debug_SCD_file, "\n\nRead file CDC 1 data sector :\n");
@@ -952,50 +1058,13 @@ int FILE_Read_One_LBA_CDC(void)
 	}
 	else										// AUDIO
 	{
-		int rate, channel, index;
-		extern int fatal_mp3_error;
+		int index;
 		index = SCD.Cur_Track - SCD.TOC.First_Track;
 		
-		if (Tracks[index].Type == TYPE_MP3)
+		if (Tracks[index].Type == TYPE_MP3 || Tracks[index].Type == TYPE_OGG || Tracks[index].Type == TYPE_FLAC)
 		{
-#ifdef _WIN32
-			int forceNoDecode = 1;
-#else
-			int forceNoDecode = 0;
-#endif
-
-			int fileNeedsClose = 0;
-			FILE* decodedFile = GetMP3TrackFile(index, &fileNeedsClose, &where_read);
-
-			if(decodedFile || forceNoDecode)
-			{
-				// copy audio data to buffer
-				int outRead = 0;
-				if(decodedFile)
-				{
-					fseek(decodedFile, where_read, SEEK_SET);
-					outRead = fread(cp_buf, 1, 588*4, decodedFile);
-				}
-				if(outRead < 588*4)
-					memset(cp_buf, 0, 588*4); // failed to read, use silence
-
-				Write_CD_Audio((short *) cp_buf, 44100, 2, 588);
-
-				if(fileNeedsClose)
-					fclose(decodedFile);
-			}
-			else // stream it
-			{
-				if(fatal_mp3_error) // Modif N. -- added check to prevent highly unpleasant noises if the MP3 decoder explodes (e.g. from a corrupted MP3 file)
-				{
-					memset(cp_buf, 0, 588*4);
-					rate = 44100;
-					channel = 2;
-				}
-				else
-					MP3_Update(cp_buf, &rate, &channel, 0);
-				Write_CD_Audio((short *) cp_buf, rate, channel, 588);
-			}
+			// gens64: MP3, Ogg Vorbis or FLAC file, decoded as it plays (cdda_dec.c)
+			CDDA_Play_Sector(index, SCD.Cur_LBA - Track_to_LBA(SCD.Cur_Track));
 		}
 		else if(Tracks[index].Type == TYPE_CHD) // gens64: CHD audio track
 		{
@@ -1178,9 +1247,10 @@ int FILE_Play_CD_LBA(int async)
 	Track_LBA_Pos = SCD.Cur_LBA - Track_to_LBA(SCD.Cur_Track);
 	if (Track_LBA_Pos < 0) Track_LBA_Pos = 0;
 
-	if (Tracks[SCD.Cur_Track - SCD.TOC.First_Track].Type == TYPE_MP3)
+	if (Tracks[SCD.Cur_Track - SCD.TOC.First_Track].Type == TYPE_MP3 || Tracks[SCD.Cur_Track - SCD.TOC.First_Track].Type == TYPE_OGG || Tracks[SCD.Cur_Track - SCD.TOC.First_Track].Type == TYPE_FLAC)
 	{
-		return MP3_Play(SCD.Cur_Track - SCD.TOC.First_Track, Track_LBA_Pos, async);
+		Track_Played = SCD.Cur_Track - SCD.TOC.First_Track;	// gens64: as MP3_Play (in savestates); the sound is decoded as it plays
+		return 0;
 	}
 	else if (Tracks[SCD.Cur_Track - SCD.TOC.First_Track].Type == TYPE_WAV)
 	{

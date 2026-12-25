@@ -57,8 +57,8 @@ extern "C" int Gens64_Prefetch_Hack; extern "C" void Gens64_Prefetch_Flush(void)
 
 extern char Lua_Dir [1024];
 extern int Netplay_Own_M68K;	// G_main.cpp
-extern "C" unsigned int Current_OUT_Pos, Current_OUT_Size; // cdda_mp3.c
-extern "C" int fatal_mp3_error; // cdda_mp3.c
+extern "C" unsigned int Current_OUT_Pos, Current_OUT_Size; // cdda_dec.c (not used: the old format)
+extern "C" int fatal_mp3_error; // cdda_dec.c (not used: the old format)
 extern "C" char played_tracks_linear [105]; // cd_sys.c
 extern "C" char Track_Played; // cd_file.c
 extern "C" int FILE_Play_CD_LBA(int async);

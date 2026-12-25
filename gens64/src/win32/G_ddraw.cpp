@@ -17,7 +17,7 @@
 #include "net.h"
 #include "save.h"
 
-#include "cdda_mp3.h"
+#include "cdda_dec.h"
 
 #include "movie.h"
 #include "moviegfx.h"

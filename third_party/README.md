@@ -9,7 +9,10 @@ headers in `gens64/src` (identical files), taken from the upstream git tags:
   MMX assembler readers `pnggccrd.c`/`pngvcrd.c` are not used, `PNG_NO_ASSEMBLER_CODE`).
 - `minimp3/` — https://github.com/lieff/minimp3 (`minimp3.h`, `minimp3_ex.h`; public domain, CC0),
   the copy shipped with Genesis Plus GX (`core/sound/minimp3`). MP3 music of the YX5200 player
-  (Death & Lead, The Secret Of The Four Winds).
+  (Death & Lead, The Secret Of The Four Winds). Also the MP3 audio tracks of Sega CD discs (`src/core/cdda_dec.c`, 25.12).
+- `stb_vorbis-1.25/` — `stb_vorbis.c` v1.25 of https://github.com/nothings/stb (commit 21866938, public
+  domain or MIT, Sean Barrett). Ogg Vorbis audio tracks of Sega CD discs (`src/core/cdda_dec.c`); FLAC tracks
+  use the `dr_flac.h` of `libchdr/` below.
 - `libchdr/` — https://github.com/rtissera/libchdr (BSD 3-clause, Romain Tisserand), the copy shipped
   with Genesis Plus GX (`libretro/deps/libchdr`), with its dependencies from the same place:
   `deps/zstd` (Zstandard, BSD, Meta), `deps/lzma-19.00` (LZMA SDK, public domain, Igor Pavlov),

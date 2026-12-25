@@ -10,7 +10,7 @@ int stricmp(const char *a, const char *b);
 #include "cd_chd.h"
 #include "core_host.h"
 #include "gens.h"
-#include "cdda_mp3.h"
+#include "cdda_dec.h"
 #include "cd32x_audio.h"	/* gens64: the CD audio heard */
 #include "lc89510.h"
 #include "Star_68k.h"
