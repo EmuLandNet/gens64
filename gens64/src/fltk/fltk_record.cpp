@@ -44,6 +44,8 @@
 #include <FL/Fl_Box.H>
 #include <FL/Fl_Button.H>
 #include <FL/Fl_Return_Button.H>
+#include <FL/fl_draw.H>
+#include <FL/filename.H>
 #include <FL/Fl_Check_Button.H>
 #include <FL/Fl_Choice.H>
 #include <FL/Fl_Input.H>
@@ -87,12 +89,11 @@ static int Rec_Scale = 2;		// MP4: the picture times 1-4 (nearest neighbour)
 static char Rec_FFmpeg[1024];		// the ffmpeg program; empty: searched in PATH
 
 static bool needs_ffmpeg(int f) { return f == FMT_MP4 || f == FMT_MKV; }
+static const char *ffmpeg_path(void);
 
 void Record_Load_Config(void)
 {
-	Rec_Format = Ini_Get_Int("Record", "Format", FMT_ZMBV);
-	if (Rec_Format < 0 || Rec_Format >= FMT_COUNT)
-		Rec_Format = FMT_ZMBV;
+	Rec_Format = Ini_Get_Int("Record", "Format", -1);
 	Rec_Sound = Ini_Get_Int("Record", "Sound", 1) != 0;
 	Rec_Wait_Movie = Ini_Get_Int("Record", "Sync With Movie", 0) != 0;
 	Rec_Split_Res = Ini_Get_Int("Record", "Split On Resolution", 0) != 0;
@@ -101,6 +102,11 @@ void Record_Load_Config(void)
 	if (Rec_Scale < 1 || Rec_Scale > 4)
 		Rec_Scale = 2;
 	Ini_Get_String("Record", "FFmpeg", "", Rec_FFmpeg, sizeof(Rec_FFmpeg));
+	// 25.12: no format set yet (a new gens.cfg): MP4 (H.264) when ffmpeg is there, else ZMBV
+	if (Rec_Format == -1)
+		Rec_Format = ffmpeg_path() ? FMT_MP4 : FMT_ZMBV;
+	if (Rec_Format < 0 || Rec_Format >= FMT_COUNT)
+		Rec_Format = FMT_ZMBV;
 }
 
 void Record_Save_Config(void (*set)(const char *section, const char *key, const char *value))
@@ -1339,6 +1345,23 @@ void Record_Stop_All(void)
 // ---------------------------------------------------------------------------------------------------
 // Tools > Video > Recording Settings
 
+// 25.12: soft colours, readable in the light and the dark theme (the red as the netplay log's errors)
+static const Fl_Color FOUND_COLOR = fl_rgb_color(0x3C, 0x9A, 0x4C), MISSING_COLOR = fl_rgb_color(0xB8, 0x31, 0x2F);
+static Fl_Button *set_link;	// ffmpeg's site, shown while ffmpeg is not found
+static Fl_Choice *set_format;
+static Fl_Return_Button *set_ok;	// off while the format needs ffmpeg and it is not found
+static bool set_found;
+
+static void ok_state(void)
+{
+	if (!set_ok || !set_format)
+		return;
+	if (needs_ffmpeg(set_format->value()) && !set_found)
+		set_ok->deactivate();
+	else
+		set_ok->activate();
+}
+
 static void ffmpeg_status(Fl_Box *status, Fl_Input *path)
 {
 	char keep[1024];
@@ -1347,19 +1370,40 @@ static void ffmpeg_status(Fl_Box *status, Fl_Input *path)
 	Rec_FFmpeg[sizeof(Rec_FFmpeg) - 1] = 0;
 	const char *f = ffmpeg_path();
 	std::string t;
+	set_found = f != NULL;
 	if (f)
 	{
 		t = tr_fmt("Found: %s", f);
-		status->labelcolor(FL_FOREGROUND_COLOR);
+		status->labelcolor(FOUND_COLOR);
 	}
 	else
 	{
-		t = Rec_FFmpeg[0] ? tr("Not found at this path.") : tr("Not found in PATH: set the path to the program below.");
-		status->labelcolor(FL_RED);
+		t = Rec_FFmpeg[0] ? tr("Not found at this path.") : tr("Not found in PATH: set the path to the ffmpeg program below.");
+		status->labelcolor(MISSING_COLOR);
 	}
 	status->copy_label(t.c_str());
-	status->redraw();
+	if (set_link)
+	{
+		// the link right after the text
+		fl_font(status->labelfont(), status->labelsize());
+		int w = 0, h = 0;
+		fl_measure(status->label(), w, h, 0);
+		set_link->position(status->x() + w + 10, set_link->y());
+		if (f)
+			set_link->hide();
+		else
+			set_link->show();
+	}
+	status->window()->redraw();
 	strcpy(Rec_FFmpeg, keep);
+	ok_state();
+}
+
+static void cb_ffmpeg_site(Fl_Widget *, void *)
+{
+	char msg[256];
+	if (!fl_open_uri("https://www.ffmpeg.org/", msg, sizeof(msg)))
+		fl_alert("%s", msg);
 }
 
 static Fl_Box *set_status;
@@ -1390,6 +1434,8 @@ void Record_Settings(void)
 	for (int i = 0; i < FMT_COUNT; i++)
 		format->add(tr(fmt_names[i]));
 	format->value(Rec_Format);
+	set_format = format;
+	format->callback([](Fl_Widget *, void *) { ok_state(); });
 	Fl_Check_Button *sound = new Fl_Check_Button(135, 48, 370, 22, tr("Add sound"));
 	sound->value(Rec_Sound);
 	Fl_Check_Button *wait = new Fl_Check_Button(135, 72, 370, 22, tr("Sync with movie (record while a movie plays)"));
@@ -1408,10 +1454,17 @@ void Record_Settings(void)
 
 	Fl_Box *note = new Fl_Box(15, 162, 490, 58,
 		tr("MP4 and MKV are made by ffmpeg, which must be installed in the system. "
-		"If it is not found, set the path to its program (ffmpeg.exe on Windows)."));
+		"If it is not found, set the path to the ffmpeg program."));
 	note->align(FL_ALIGN_LEFT | FL_ALIGN_INSIDE | FL_ALIGN_WRAP | FL_ALIGN_TOP);
 	set_status = new Fl_Box(15, 222, 490, 20);
 	set_status->align(FL_ALIGN_LEFT | FL_ALIGN_INSIDE);
+	set_link = new Fl_Button(15, 222, 110, 20, "www.ffmpeg.org");	// placed after the text (ffmpeg_status)
+	set_link->box(FL_NO_BOX);
+	set_link->align(FL_ALIGN_LEFT | FL_ALIGN_INSIDE);
+	set_link->visible_focus(0);
+	set_link->labelcolor(fl_rgb_color(0x30, 0x80, 0xFF));	// as the link of About
+	set_link->tooltip("https://www.ffmpeg.org/");
+	set_link->callback(cb_ffmpeg_site);
 	set_path = new Fl_Input(140, 246, 270, 25, tr("ffmpeg path:"));
 	set_path->value(Rec_FFmpeg);
 	set_path->when(FL_WHEN_CHANGED);
@@ -1421,15 +1474,15 @@ void Record_Settings(void)
 	Fl_Box *hint = new Fl_Box(140, 272, 365, 18, tr("Empty: searched in PATH"));
 	hint->labelsize(11);
 	hint->align(FL_ALIGN_LEFT | FL_ALIGN_INSIDE);
-	ffmpeg_status(set_status, set_path);
-
 	Fl_Return_Button *bok = new Fl_Return_Button(320, 312, 90, 28, "OK");
+	set_ok = bok;
 	Fl_Button *bcancel = new Fl_Button(415, 312, 90, 28, tr("Cancel"));
 	struct Ctx { int *done, *ok; } ctx = { &done, &ok };
 	bok->callback([](Fl_Widget *, void *v) { Ctx *c = (Ctx *) v; *c->ok = 1; *c->done = 1; }, &ctx);
 	bcancel->callback([](Fl_Widget *, void *v) { *((Ctx *) v)->done = 1; }, &ctx);
 	win.callback([](Fl_Widget *, void *v) { *((Ctx *) v)->done = 1; }, &ctx);
 	win.end();
+	ffmpeg_status(set_status, set_path);	// the status, the link, OK
 	win.set_modal();
 	win.show();
 	while (!done && win.shown())
@@ -1449,6 +1502,9 @@ void Record_Settings(void)
 	win.hide();
 	set_status = NULL;
 	set_path = NULL;
+	set_link = NULL;
+	set_format = NULL;
+	set_ok = NULL;
 }
 
 // ---------------------------------------------------------------------------------------------------
