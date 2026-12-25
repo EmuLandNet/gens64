@@ -21,6 +21,9 @@
 #else
 #include <unistd.h>
 #include <time.h>
+#ifdef __APPLE__
+#include <mach-o/dyld.h>	// _NSGetExecutablePath (25.12, docs/macos-build.md)
+#endif
 #define PATH_SEP "/"
 #endif
 
@@ -943,6 +946,12 @@ std::string Gui_Program_Dir(void)
 	for (char *p = path; *p; p++)
 		if (*p == '\\')
 			*p = '/';
+#elif defined(__APPLE__)
+	// macOS: the executable (Gens64.app/Contents/MacOS/... in the application bundle), links resolved
+	char raw[2048];
+	uint32_t size = sizeof(raw);
+	if (_NSGetExecutablePath(raw, &size) != 0 || !realpath(raw, path))
+		path[0] = 0;
 #else
 	ssize_t n = readlink("/proc/self/exe", path, sizeof(path) - 1);
 	path[n > 0 ? n : 0] = 0;
@@ -1056,6 +1065,37 @@ static bool choose_config(void)
 		return false;
 	}
 	std::string exe = Gui_Program_Dir();
+#ifdef __APPLE__
+	// macOS (25.12): ~/Library/Application Support/Gens64 (gens.cfg and the data folders), as the programs of
+	// the Mac; portable: a gens.cfg beside the program (a build outside a bundle) or beside Gens64.app (the
+	// application bundle is read-only and signed: nothing is written into it). No question at the first start.
+	{
+		const char *home = getenv("HOME");
+		std::string user = std::string(home && *home ? home : ".") + "/Library/Application Support/Gens64/";
+		std::string app;	// the folder of Gens64.app
+		size_t b = exe.find(".app/Contents/MacOS/");
+		if (b != std::string::npos)
+		{
+			size_t s = exe.rfind('/', b);
+			app = s == std::string::npos ? std::string("./") : exe.substr(0, s + 1);
+		}
+		std::string portable = app.empty() ? exe : app;
+		if (cfg_there(portable))
+		{
+			use_config_dir(portable);
+			return false;
+		}
+		if (cfg_there(user))
+		{
+			use_config_dir(user);
+			return false;
+		}
+		fl_make_path(user.c_str());
+		use_config_dir(user);
+		new_data_dir = user;
+		return true;
+	}
+#endif
 #ifndef _WIN32
 	const char *xc = getenv("XDG_CONFIG_HOME"), *xd = getenv("XDG_DATA_HOME"), *home = getenv("HOME");
 	std::string home_s = home && *home ? home : ".";

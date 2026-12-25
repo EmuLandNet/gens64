@@ -78,7 +78,7 @@ __attribute__((aligned(64))) struct gens64_vdp gens64_vdp = { { 0 } };
 typedef char gens64_vdp_bss_check[(sizeof(struct gens64_vdp) == 0x1070C) ? 1 : -1];
 
 #define VDP_ALIAS(name, base, off) \
-	".globl " GSYM #name "\n.set " GSYM #name ", " GSYM base "+" #off "\n"
+	GALT(#name) ".globl " GSYM #name "\n.set " GSYM #name ", " GSYM base "+" #off "\n"
 __asm__(
 	VDP_ALIAS(Genesis_Started, "gens64_vdp_data", 0x140)
 	VDP_ALIAS(SegaCD_Started, "gens64_vdp_data", 0x144)

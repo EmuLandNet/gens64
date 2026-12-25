@@ -63,6 +63,14 @@ extern char GADDR_IMAGE[];
 #define GSYM ""
 #endif
 
+/* macOS (Mach-O): an alias inside an array (.set name, array+offset) would start a new "atom" of ld64
+   (.subsections_via_symbols), which may move the rest of the array: ".alt_entry" keeps it one block */
+#if defined(__APPLE__)
+#define GALT(name) ".alt_entry " GSYM name "\n"
+#else
+#define GALT(name) ""
+#endif
+
 #ifdef __cplusplus
 extern "C" {
 #endif

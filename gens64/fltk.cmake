@@ -19,8 +19,8 @@ foreach(o FLTK_BUILD_TEST FLTK_BUILD_EXAMPLES FLTK_BUILD_FLUID FLTK_BUILD_FLTK_O
           FLTK_BUILD_PDF_DOCS FLTK_INSTALL_HTML_DOCS FLTK_INSTALL_PDF_DOCS)
   set(${o} OFF CACHE BOOL "gens64: fltk.cmake" FORCE)
 endforeach()
-if(WIN32)
-  set(FLTK_BACKEND_X11 OFF CACHE BOOL "gens64: fltk.cmake" FORCE)	# else FLTK links -lGL -lGLU on Windows too
+if(WIN32 OR APPLE)
+  set(FLTK_BACKEND_X11 OFF CACHE BOOL "gens64: fltk.cmake" FORCE)	# else FLTK links -lGL -lGLU on Windows too; macOS: Cocoa
 else()
   set(FLTK_BACKEND_X11 ON CACHE BOOL "gens64: fltk.cmake" FORCE)
 endif()
@@ -91,6 +91,18 @@ if(WIN32)
   foreach(f fopen freopen remove rename unlink stat _mkdir _rmdir _chdir _access)
     target_link_options(gens-fltk PRIVATE "-Wl,--wrap=${f}")
   endforeach()
+elseif(APPLE)
+  # macOS (25.12, docs/macos-build.md): the application bundle Gens64.app (Contents/MacOS/Gens64, the icon and
+  # the shader presets in Contents/Resources); FLTK on Cocoa, SDL3 on CoreAudio / IOKit / GameController
+  set(GENS_MACOS_ICON ${R}/src/fltk/macos/Gens64.icns)
+  set_source_files_properties(${GENS_MACOS_ICON} PROPERTIES MACOSX_PACKAGE_LOCATION Resources)
+  add_executable(gens-fltk MACOSX_BUNDLE ${GENS_FLTK_SOURCES} ${GENS_MACOS_ICON})
+  gens64_linux_options(gens-fltk)
+  set_target_properties(gens-fltk PROPERTIES OUTPUT_NAME Gens64
+    MACOSX_BUNDLE_INFO_PLIST ${R}/src/fltk/macos/Info.plist.in
+    MACOSX_BUNDLE_SHORT_VERSION_STRING 2.31 MACOSX_BUNDLE_BUNDLE_VERSION 2.31)
+  target_link_libraries(gens-fltk PRIVATE gens_core gens_lua gens_7z gens_zlib fltk::gl fltk::images fltk::fltk SDL3::SDL3-static
+    Threads::Threads ${CMAKE_DL_LIBS} "-framework IOKit" "-framework CoreFoundation")
 else()
   add_executable(gens-fltk ${GENS_FLTK_SOURCES})
   gens64_linux_options(gens-fltk)
@@ -121,8 +133,14 @@ target_compile_options(gens_lua PRIVATE -O2 -w)
 set_source_files_properties(src/fltk/fltk_record.cpp PROPERTIES INCLUDE_DIRECTORIES "${PROJECT_SOURCE_DIR}/third_party/zlib-1.1.3")
 set_source_files_properties(src/hostlib/host_archives.cpp PROPERTIES INCLUDE_DIRECTORIES "${SDK7Z};${PROJECT_SOURCE_DIR}/third_party/zlib-1.1.3" COMPILE_DEFINITIONS _7ZIP_ST)
 set_target_properties(gens-fltk PROPERTIES RUNTIME_OUTPUT_DIRECTORY ${PROJECT_BINARY_DIR})
-# the slang shader presets (shaders/, a subset of libretro/slang-shaders) beside the program
-add_custom_command(TARGET gens-fltk POST_BUILD
-  COMMAND ${CMAKE_COMMAND} -E copy_directory ${PROJECT_SOURCE_DIR}/shaders ${PROJECT_BINARY_DIR}/shaders)
+# the slang shader presets (shaders/, a subset of libretro/slang-shaders) beside the program (macOS: in the
+# bundle's Resources)
+if(APPLE)
+  add_custom_command(TARGET gens-fltk POST_BUILD
+    COMMAND ${CMAKE_COMMAND} -E copy_directory ${PROJECT_SOURCE_DIR}/shaders $<TARGET_BUNDLE_CONTENT_DIR:gens-fltk>/Resources/shaders)
+else()
+  add_custom_command(TARGET gens-fltk POST_BUILD
+    COMMAND ${CMAKE_COMMAND} -E copy_directory ${PROJECT_SOURCE_DIR}/shaders ${PROJECT_BINARY_DIR}/shaders)
+endif()
 # FLTK's sources: C++ of today, without the force-included compatibility header of the old code
 set_source_files_properties(${GENS_DARK_BOXES} src/fltk/fltk_theme.cpp src/fltk/fltk_sound.cpp PROPERTIES COMPILE_OPTIONS "-std=gnu++17")

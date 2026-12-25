@@ -65,6 +65,8 @@ static std::string program_dir(void)
 	wchar_t wpath[2048] = L"";
 	GetModuleFileNameW(NULL, wpath, 2047);
 	Host_Wide_To_Utf8(wpath, path, sizeof(path));	// UTF-8 (24.12)
+#elif defined(__APPLE__)
+	return Gui_Program_Dir();	// _NSGetExecutablePath (fltk_main.cpp)
 #else
 	ssize_t n = readlink("/proc/self/exe", path, sizeof(path) - 1);
 	path[n > 0 ? n : 0] = 0;
@@ -74,13 +76,24 @@ static std::string program_dir(void)
 	return p == std::string::npos ? std::string() : s.substr(0, p + 1);
 }
 
+#if defined(__APPLE__)
+#define LIBRA_FILE "librashader.dylib"	// beside the program or in Contents/Frameworks of the bundle
+#elif defined(_WIN32)
+#define LIBRA_FILE "librashader.dll"
+#else
+#define LIBRA_FILE "librashader.so"
+#endif
 #ifndef _WIN32
 void *gens64_librashader_dlopen(void)
 {
-	std::string beside = program_dir() + "librashader.so";
+	std::string beside = program_dir() + LIBRA_FILE;
 	void *h = dlopen(beside.c_str(), RTLD_LAZY);
+#ifdef __APPLE__
 	if (!h)
-		h = dlopen("librashader.so", RTLD_LAZY);
+		h = dlopen((program_dir() + "../Frameworks/" LIBRA_FILE).c_str(), RTLD_LAZY);
+#endif
+	if (!h)
+		h = dlopen(LIBRA_FILE, RTLD_LAZY);
 	return h;
 }
 #endif
@@ -95,12 +108,7 @@ static bool load_library(void)
 		lib_state = lib.instance_loaded && lib.instance_abi_version() == LIBRASHADER_CURRENT_ABI ? 1 : -1;
 		if (lib_state < 0)
 		{
-			const char *name =
-#ifdef _WIN32
-				"librashader.dll";
-#else
-				"librashader.so";
-#endif
+			const char *name = LIBRA_FILE;
 			if (lib.instance_loaded)
 				lib_why = tr_fmt("%s is of another ABI (not %d): take librashader 0.12.x", name, (int) LIBRASHADER_CURRENT_ABI);
 			else
@@ -186,6 +194,8 @@ std::string Shader_Builtin_Folder(void)
 		return absolute_dir(exe + "shaders");
 	if (is_dir(exe + "../share/gens64/shaders"))
 		return absolute_dir(exe + "../share/gens64/shaders");
+	if (is_dir(exe + "../Resources/shaders"))	// macOS: Gens64.app/Contents/Resources (25.12)
+		return absolute_dir(exe + "../Resources/shaders");
 	return absolute_dir(exe + "shaders");
 }
 

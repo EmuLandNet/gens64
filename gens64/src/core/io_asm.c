@@ -46,7 +46,7 @@ unsigned char Lag_Frame = 0;
 typedef char gens64_io_layout_check[(sizeof(struct gens64_io) == 448) ? 1 : -1];
 
 #define IO_ALIAS(name, off) \
-	".globl " GSYM #name "\n.set " GSYM #name ", " GSYM "gens64_io+" off "\n"
+	GALT(#name) ".globl " GSYM #name "\n.set " GSYM #name ", " GSYM "gens64_io+" off "\n"
 #define PAD_ALIASES(p, base) \
 	IO_ALIAS(Controller_##p##_Type, base "+0") \
 	IO_ALIAS(Controller_##p##_Up, base "+4") \

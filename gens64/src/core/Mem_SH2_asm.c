@@ -74,7 +74,7 @@ extern u8 X32_Cmd_Pending;	/* gens64: Mem_M68k_asm.c */
 #define BSS_SIZE 0x440D15
 __attribute__((aligned(64), nocommon)) u8 gens64_sh2mem_bss[BSS_SIZE];
 #define M (gens64_sh2mem_bss)
-#define MA(n, off) ".globl " GSYM #n "\n.set " GSYM #n ", " GSYM "gens64_sh2mem_bss+" #off "\n"
+#define MA(n, off) GALT(#n) ".globl " GSYM #n "\n.set " GSYM #n ", " GSYM "gens64_sh2mem_bss+" #off "\n"
 __asm__(
 	MA(_32X_Rom, 0x000000) MA(_32X_Ram, 0x400000) MA(_32X_MSH2_Rom, 0x440000) MA(_32X_SSH2_Rom, 0x440800)
 	MA(_MSH2_Reg, 0x440C00) MA(_SSH2_Reg, 0x440C40) MA(_SH2_VDP_Reg, 0x440C80) MA(_32X_Comm, 0x440C90)

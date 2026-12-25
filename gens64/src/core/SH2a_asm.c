@@ -61,7 +61,7 @@ struct gens64_sh2_bss {
 	SH2_CONTEXT S_SH2;
 };
 __attribute__((aligned(64), nocommon)) struct gens64_sh2_bss gens64_sh2_bss;
-#define SA(n, f) ".globl " GSYM #n "\n.set " GSYM #n ", " GSYM "gens64_sh2_bss+" #f "\n"
+#define SA(n, f) GALT(#n) ".globl " GSYM #n "\n.set " GSYM #n ", " GSYM "gens64_sh2_bss+" #f "\n"
 __asm__(SA(OP_Table, 0) SA(OPDS_Table, 0x40000) SA(Set_SR_Table, 0x80000) SA(M_SH2, 0x81000) SA(S_SH2, 0x84740));
 typedef char sh2_bss_m[(offsetof(struct gens64_sh2_bss, M_SH2) == 0x81000) ? 1 : -1];
 typedef char sh2_bss_s[(offsetof(struct gens64_sh2_bss, S_SH2) == 0x84740) ? 1 : -1];

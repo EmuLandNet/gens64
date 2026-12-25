@@ -9,6 +9,15 @@
 #include <stdlib.h>
 #include <string.h>
 #include <unordered_map>
+#ifdef __APPLE__
+#pragma push_macro("min")
+#pragma push_macro("max")
+#undef min
+#undef max	// core_compat.h's macros out of the system headers
+#include <CoreFoundation/CoreFoundation.h>
+#pragma pop_macro("max")
+#pragma pop_macro("min")
+#endif
 #ifdef _WIN32
 #include <windows.h>
 #endif
@@ -35,6 +44,21 @@ static bool system_russian(void)
 {
 #ifdef _WIN32
 	return PRIMARYLANGID(GetUserDefaultUILanguage()) == LANG_RUSSIAN;
+#elif defined(__APPLE__)
+	// macOS (25.12): the first of the preferred languages (a program started from the Finder has no LANG)
+	bool ru = false;
+	CFArrayRef langs = CFLocaleCopyPreferredLanguages();
+	if (langs)
+	{
+		if (CFArrayGetCount(langs) > 0)
+		{
+			char buf[16] = "";
+			CFStringGetCString((CFStringRef) CFArrayGetValueAtIndex(langs, 0), buf, sizeof(buf), kCFStringEncodingUTF8);
+			ru = !strncmp(buf, "ru", 2);
+		}
+		CFRelease(langs);
+	}
+	return ru;
 #else
 	// as setlocale: LC_ALL, then LC_MESSAGES, then LANG; LANGUAGE (a list) first when set
 	const char *v = getenv("LANGUAGE");

@@ -35,7 +35,7 @@ struct gens64_z80 {
 typedef char gens64_z80_ctx_size[(sizeof(Z80_CONTEXT) == 0x146C && offsetof(struct gens64_z80, mem) == 0x1480) ? 1 : -1];
 #endif
 __attribute__((aligned(64), nocommon)) struct gens64_z80 gens64_z80;
-__asm__(".globl " GSYM "M_Z80\n.set " GSYM "M_Z80, " GSYM "gens64_z80\n");
+__asm__(GALT("M_Z80") ".globl " GSYM "M_Z80\n.set " GSYM "M_Z80, " GSYM "gens64_z80\n");
 #define Def_z80_Mem (gens64_z80.mem)
 
 /* memory handlers (Mem_Z80.c): fastcall (address, data); Z80_Read_Regs gives the registers the asm

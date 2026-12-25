@@ -23,6 +23,8 @@ if(ARCH STREQUAL "x64")
   set(title_arch "x86-64")
 elseif(ARCH STREQUAL "linux")	# linux.cmake: the 64-bit Linux build
   set(title_arch "x86-64 Linux")
+elseif(ARCH STREQUAL "macos")	# linux.cmake on macOS (25.12)
+  set(title_arch "x86-64 macOS")
 else()
   set(title_arch "x86")
 endif()

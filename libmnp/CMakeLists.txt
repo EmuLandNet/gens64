@@ -16,6 +16,9 @@ if(WIN32)
 	target_link_libraries(mnp PUBLIC ws2_32)
 else()
 	target_compile_definitions(mnp PRIVATE _POSIX_C_SOURCE=200809L)
+	if(APPLE)
+		target_compile_definitions(mnp PRIVATE _DARWIN_C_SOURCE)	# macOS: the BSD socket types too
+	endif()
 endif()
 
 option(MNP_TEST_CLIENT "Build the console test client" OFF)

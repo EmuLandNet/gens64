@@ -6,19 +6,30 @@
 //     Wayland, XFCE, LXQt, Cinnamon, MATE), else the portal org.freedesktop.portal.Inhibit (GNOME); libdbus
 //     is loaded at run time (libdbus-1.so.3), none: no D-Bus. And XResetScreenSaver every 30 s (Xorg's own
 //     screen saver and DPMS without a desktop).
+//   macOS (25.12): IOPMAssertionCreateWithName (PreventUserIdleDisplaySleep).
 //   Windows: SetThreadExecutionState (the display and the system stay on), and the main window refuses
 //     SC_SCREENSAVE / SC_MONITORPOWER (the screen saver: the function does not stop it).
 #include <string.h>
 #include <string>
 #include <FL/Fl.H>
 #include <FL/Fl_Window.H>
-#include <FL/platform.H>
+#ifndef __APPLE__
+#include <FL/platform.H>	// fl_xid, fl_display (not needed on macOS)
+#endif
 
 #include "fltk_gui.h"
 #include "core_host.h"
 
 #ifdef _WIN32
 #include <windows.h>
+#elif defined(__APPLE__)
+#pragma push_macro("min")
+#pragma push_macro("max")
+#undef min
+#undef max	// core_compat.h's macros out of the system headers
+#include <IOKit/pwr_mgt/IOPMLib.h>	// macOS (25.12): a power assertion
+#pragma pop_macro("max")
+#pragma pop_macro("min")
 #else
 #include <dlfcn.h>
 #include <stdint.h>
@@ -64,6 +75,26 @@ static void sys_inhibit(bool on)
 }
 
 static void sys_tick(void) { subclass(); }
+
+#elif defined(__APPLE__)
+
+// macOS: IOPMAssertionCreateWithName (the display does not sleep), released when not running
+static IOPMAssertionID mac_assertion;
+static bool mac_held;
+
+static void sys_inhibit(bool on)
+{
+	if (on && !mac_held)
+		mac_held = IOPMAssertionCreateWithName(kIOPMAssertionTypePreventUserIdleDisplaySleep, kIOPMAssertionLevelOn,
+			CFSTR("Gens64: a game is running"), &mac_assertion) == kIOReturnSuccess;
+	else if (!on && mac_held)
+	{
+		IOPMAssertionRelease(mac_assertion);
+		mac_held = false;
+	}
+}
+
+static void sys_tick(void) {}
 
 #else
 

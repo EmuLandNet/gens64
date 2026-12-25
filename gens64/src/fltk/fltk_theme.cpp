@@ -59,6 +59,10 @@ static int command_says(const char *command)	// 1 dark, 0 light, -1 nothing
 
 static bool system_dark(void)
 {
+#ifdef __APPLE__
+	// macOS (25.12): "Dark" in the global AppleInterfaceStyle, none in the light appearance
+	return command_says("defaults read -g AppleInterfaceStyle 2>/dev/null") == 1;
+#endif
 	const char *desktop = getenv("XDG_CURRENT_DESKTOP");
 	const char *home = getenv("HOME");
 	if (desktop && strstr(desktop, "KDE") && home)
@@ -121,7 +125,7 @@ void Theme_Init(void)
 	Fl::scheme(scheme_name);
 	Fl::reload_scheme();	// FL_UP_BOX & co. are copies of the scheme's boxes: take ours
 	Theme_Set_Mode(theme_mode);
-#ifndef _WIN32
+#if !defined(_WIN32) && !defined(__APPLE__)
 	// the file dialogs of KDE under KDE (kdialog, when installed; else GTK's or FLTK's)
 	const char *desktop = getenv("XDG_CURRENT_DESKTOP");
 	if (desktop && strstr(desktop, "KDE"))

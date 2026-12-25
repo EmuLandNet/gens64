@@ -72,7 +72,7 @@ __attribute__((aligned(64))) struct gens64_rend gens64_rend = { { 0 } };
 typedef char gens64_rend_bss_check[(sizeof(struct gens64_rend) == 0xF88F0) ? 1 : -1];
 
 #define REND_ALIAS(name, base, off) \
-	".globl " GSYM #name "\n.set " GSYM #name ", " GSYM base "+" #off "\n"
+	GALT(#name) ".globl " GSYM #name "\n.set " GSYM #name ", " GSYM base "+" #off "\n"
 __asm__(
 	REND_ALIAS(TAB336, "gens64_rend_data", 0x0)
 	REND_ALIAS(TAB320, "gens64_rend_data", 0x3C0)

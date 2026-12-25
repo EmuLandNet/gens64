@@ -25,7 +25,7 @@ struct gens64_pwm
 __attribute__((aligned(64), nocommon)) struct gens64_pwm gens64_pwm;
 
 #define PWM_ALIAS(name, off) \
-	".globl " GSYM #name "\n.set " GSYM #name ", " GSYM "gens64_pwm+" #off "\n"
+	GALT(#name) ".globl " GSYM #name "\n.set " GSYM #name ", " GSYM "gens64_pwm+" #off "\n"
 __asm__(
 	PWM_ALIAS(PWM_FIFO_R, 0)
 	PWM_ALIAS(PWM_FIFO_L, 8)

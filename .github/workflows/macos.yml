@@ -1,0 +1,55 @@
+# gens64: the macOS build (Intel, x86-64) of gens-fltk as Gens64.app, and gens-movietest (docs/macos-build.md).
+# Run by hand (Actions > macOS build > Run workflow) or by a tag v*; the zip is in the run's artifacts
+# (download it from the run's page; attach it to a release by hand).
+name: macOS build
+
+on:
+  workflow_dispatch:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: read
+
+jobs:
+  macos-intel:
+    runs-on: macos-15-intel
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Tools
+        run: |
+          brew install ninja || true
+          cmake --version
+          clang --version
+
+      - name: Configure
+        run: >
+          cmake -S . -B build/macos -G Ninja
+          -DCMAKE_BUILD_TYPE=Release
+          -DCMAKE_OSX_ARCHITECTURES=x86_64
+          -DCMAKE_OSX_DEPLOYMENT_TARGET=10.15
+
+      - name: gens-movietest (the emulation core)
+        run: cmake --build build/macos --target gens-movietest
+
+      - name: gens-fltk (Gens64.app)
+        run: cmake --build build/macos --target gens-fltk
+
+      - name: Package
+        run: |
+          set -e
+          mkdir -p dist/Gens64
+          cp -R build/macos/Gens64.app dist/Gens64/
+          cp build/macos/gens-movietest dist/Gens64/
+          cp README.md COPYING dist/Gens64/
+          # an ad-hoc signature (no Apple developer ID): the first start is right click > Open, or
+          # xattr -dr com.apple.quarantine Gens64.app
+          codesign --force --deep --sign - dist/Gens64/Gens64.app
+          otool -L dist/Gens64/Gens64.app/Contents/MacOS/Gens64
+          (cd dist && ditto -c -k --keepParent Gens64 ../Gens64-macos-x86-64.zip)
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Gens64-macos-x86-64
+          path: Gens64-macos-x86-64.zip

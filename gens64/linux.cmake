@@ -1,4 +1,5 @@
-# gens64: the emulation core and gens-movietest built for Linux (docs/core-split.md, stage 3).
+# gens64: the emulation core and gens-movietest built for Linux (docs/core-split.md, stage 3); also macOS
+# (25.12, docs/macos-build.md: the same sources, clang of Xcode or zig, cmake/toolchain-x86_64-macos-zig.cmake).
 # No interface yet: gens_core (the same sources and options as the Windows build) and the console
 # program gens-movietest, which plays a movie and writes the hash log (tools/movietest.py --exe).
 # Configure with:  CC=clang CXX=clang++ cmake -S . -B build/linux -G Ninja
@@ -13,6 +14,7 @@ find_program(HOST_CC NAMES gcc cc REQUIRED)
 find_package(Threads REQUIRED)
 
 # the include shim: case-insensitive aliases of the quoted includes, svnrev.h
+# (the last argument is for a Windows header only: on macOS /usr/include may not exist, it does not matter)
 execute_process(COMMAND ${Python3_EXECUTABLE} ${TOOLS}/mkshim.py ${R} ${GEN}/ci ${GENS_SVN_REV} /usr/include
                 COMMAND_ERROR_IS_FATAL ANY)
 execute_process(COMMAND ${Python3_EXECUTABLE} ${TOOLS}/mkshim.py ${R} ${GEN}/ci_core ${GENS_SVN_REV} /usr/include
@@ -21,9 +23,14 @@ execute_process(COMMAND ${Python3_EXECUTABLE} ${TOOLS}/mkshim.py ${R} ${GEN}/ci_
 
 set(GENS_ORIGINAL_ASM_MODULES blit gfx_cd io Mem_M68k Mem_S68k Mem_SH2 Mem_Z80 Misc pwm SH2a vdp_32X vdp_io vdp_rend z80 Starscream)
 set(GENS_VERSION_H ${GEN}/ci/gens64_version.h)
+if(APPLE)
+  set(GENS_TITLE_ARCH macos)
+else()
+  set(GENS_TITLE_ARCH linux)
+endif()
 add_custom_target(gens64_version
   COMMAND ${CMAKE_COMMAND} -DROOT=${PROJECT_SOURCE_DIR} -DOUT=${GENS_VERSION_H}
-          "-DPORTED=${GENS_ORIGINAL_ASM_MODULES}" "-DARCH=linux" -P ${TOOLS}/version.cmake
+          "-DPORTED=${GENS_ORIGINAL_ASM_MODULES}" "-DARCH=${GENS_TITLE_ARCH}" -P ${TOOLS}/version.cmake
   BYPRODUCTS ${GENS_VERSION_H} COMMENT "gens64 version tag" VERBATIM)
 
 # Starscream 68000 cores, generated and translated to C as in CMakeLists.txt

@@ -37,8 +37,8 @@ extern unsigned int Read_VDP_V_Counter(void);
 struct gens64_z80mem { unsigned char ram[8 * 1024]; int bank; };
 __attribute__((aligned(64), nocommon)) struct gens64_z80mem gens64_z80mem;
 __asm__(
-	".globl " GSYM "Ram_Z80\n.set " GSYM "Ram_Z80, " GSYM "gens64_z80mem\n"
-	".globl " GSYM "Bank_Z80\n.set " GSYM "Bank_Z80, " GSYM "gens64_z80mem+8192\n");
+	GALT("Ram_Z80") ".globl " GSYM "Ram_Z80\n.set " GSYM "Ram_Z80, " GSYM "gens64_z80mem\n"
+	GALT("Bank_Z80") ".globl " GSYM "Bank_Z80\n.set " GSYM "Bank_Z80, " GSYM "gens64_z80mem+8192\n");
 
 static void unverified(const char *what)
 {

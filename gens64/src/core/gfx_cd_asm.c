@@ -48,7 +48,7 @@ __attribute__((aligned(64))) struct gens64_gfx gens64_gfx = { { 0 } };
 typedef char gens64_gfx_check[(sizeof(struct gens64_gfx) == 0x5C) ? 1 : -1];
 
 #define GFX_ALIAS(name, off) \
-	".globl " GSYM #name "\n.set " GSYM #name ", " GSYM "gens64_gfx+" #off "\n"
+	GALT(#name) ".globl " GSYM #name "\n.set " GSYM #name ", " GSYM "gens64_gfx+" #off "\n"
 __asm__(
 	GFX_ALIAS(Rot_Comp, 0x00)
 	GFX_ALIAS(Rotation_Running, 0x20)

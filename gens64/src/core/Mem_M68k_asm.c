@@ -157,7 +157,7 @@ u32 Rom_Page[32];
 u32 X32_Mapper, Rom_Data_Used;	/* gens64: Mem_M68k.h */
 u8 Mapper_Bank[8], Mapper_Ctrl;
 /* names starting with L are assembler-private on i386 COFF: decorated alias only */
-#define ALIAS_(n, off) ".globl " GSYM #n "\n.set " GSYM #n ", " GSYM "gens64_m68k_bss+" #off "\n"
+#define ALIAS_(n, off) GALT(#n) ".globl " GSYM #n "\n.set " GSYM #n ", " GSYM "gens64_m68k_bss+" #off "\n"
 #define ALIAS(n, off) ALIAS_(n, off)
 __asm__(
 	ALIAS(Ram_68k, 0) ALIAS(SRAM, 0x610000) ALIAS(Ram_Backup_Ex, 0x620000)
@@ -1636,9 +1636,9 @@ __attribute__((aligned(64))) struct gens64_m68k_data gens64_m68k_data = {
 #define D gens64_m68k_data
 /* (offsets of the 32-bit layout, scaled to the pointer size: every table is an array of pointers) */
 #if UINTPTR_MAX == 0xFFFFFFFFu
-#define DALIAS(n, f) ".globl " GSYM #n "\n.set " GSYM #n ", " GSYM "gens64_m68k_data+" #f "\n"
+#define DALIAS(n, f) GALT(#n) ".globl " GSYM #n "\n.set " GSYM #n ", " GSYM "gens64_m68k_data+" #f "\n"
 #else
-#define DALIAS(n, f) ".globl " GSYM #n "\n.set " GSYM #n ", " GSYM "gens64_m68k_data+(" #f ")*2\n"
+#define DALIAS(n, f) GALT(#n) ".globl " GSYM #n "\n.set " GSYM #n ", " GSYM "gens64_m68k_data+(" #f ")*2\n"
 #endif
 __asm__(
 	DALIAS(Genesis_M68K_Read_Byte_Table, 0x000) DALIAS(Genesis_M68K_Read_Word_Table, 0x080)

@@ -871,7 +871,13 @@ void Video_Create(Fl_Window *parent, int X, int Y, int W, int H)
 	video_parent = parent;
 	area_x = X, area_y = Y, area_w = W, area_h = H;
 	cpu_screen = new Cpu_Screen(X, Y, W, H);	// added to the parent (its group is the current one)
+#ifdef __APPLE__
+	// macOS (25.12): the OpenGL output uses the compatibility profile (OpenGL 3.3 with the old calls),
+	// which macOS gives only as OpenGL 2.1: the processor draws (no shaders yet; docs/macos-build.md)
+	if (false)
+#else
 	if (Video_OpenGL && !Gui_Batch && Fl_Gl_Window::can_do(FL_RGB8 | FL_DOUBLE))
+#endif
 	{
 		gl_screen = new Gl_Screen(X, Y, W, H);
 		gl_screen->end();	// a window is a group too: the parent is the current group again
@@ -985,7 +991,7 @@ bool Video_Get_Frame(std::vector<unsigned char> &rgb, int &w, int &h)
 	return true;
 }
 
-#ifndef _WIN32
+#if !defined(_WIN32) && !defined(__APPLE__)
 // gens64: FLTK's gl_draw.cxx calls gluUnProject (gl_draw() of text, which gens-fltk does not use); this
 // copy keeps libGLU out of the needed libraries (not installed on every Linux; linked --as-needed)
 extern "C" int gluUnProject(double winx, double winy, double winz, const double model[16], const double proj[16],

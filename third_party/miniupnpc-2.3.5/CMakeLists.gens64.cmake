@@ -19,5 +19,8 @@ if (WIN32)
 else()
   target_compile_definitions(gens_miniupnpc PRIVATE MINIUPNPC_SET_SOCKET_TIMEOUT MINIUPNPC_GET_SRC_ADDR
                              _BSD_SOURCE _DEFAULT_SOURCE _XOPEN_SOURCE=600)
+  if (APPLE)
+    target_compile_definitions(gens_miniupnpc PRIVATE _DARWIN_C_SOURCE)	# gens64 (25.12): as upstream's CMakeLists
+  endif()
 endif()
 set_target_properties(gens_miniupnpc PROPERTIES C_STANDARD 99)
