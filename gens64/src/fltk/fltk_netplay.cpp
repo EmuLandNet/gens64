@@ -119,8 +119,8 @@ static Net_Settings current_settings(void)
 	s.ram2mb = Ram_2MB_Setting;
 	s.msh2 = MSH2_Speed;
 	s.ssh2 = SSH2_Speed;
-	s.pads[0] = Controller_1_Type;
-	s.pads[1] = Controller_2_Type;
+	s.pads[0] = Controller_1_Type | (Gens64_Port_Unplugged[0] ? 0x40 : 0);	// 25.12: 0x40 = not connected
+	s.pads[1] = Controller_2_Type | (Gens64_Port_Unplugged[1] ? 0x40 : 0);
 	s.pads[2] = Controller_1B_Type;
 	s.pads[3] = Controller_1C_Type;
 	s.pads[4] = Controller_1D_Type;
@@ -149,8 +149,10 @@ static void apply_settings(const Net_Settings &s)
 	}
 	MSH2_Speed = s.msh2;
 	SSH2_Speed = s.ssh2;
-	Controller_1_Type = s.pads[0];
-	Controller_2_Type = s.pads[1];
+	Controller_1_Type = s.pads[0] & ~0x40u;
+	Controller_2_Type = s.pads[1] & ~0x40u;
+	Gens64_Port_Unplugged[0] = (s.pads[0] & 0x40) != 0;
+	Gens64_Port_Unplugged[1] = (s.pads[1] & 0x40) != 0;
 	Controller_1B_Type = s.pads[2];
 	Controller_1C_Type = s.pads[3];
 	Controller_1D_Type = s.pads[4];

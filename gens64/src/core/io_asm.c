@@ -237,9 +237,18 @@ static unsigned int four_way_read(void)
 	return read_pad(p, phase, P1.State & 0x40, p->Start, p->A);
 }
 
+int Gens64_Port_Unplugged[2];
+
+static int unplugged(int port)
+{
+	return Gens64_Port_Unplugged[port] && !Gens64_Movie_On();
+}
+
 unsigned int RD_Controller_1(void)
 {
 	Lag_Frame = 0;
+	if (unplugged(0))
+		return (P1.State & 0x40) ? 0x7F : 0x3F;
 	if (four_way())
 		return four_way_read();
 	if (P1.pad.Type & 0x10)
@@ -256,6 +265,8 @@ unsigned int RD_Controller_2(void)
 	Lag_Frame = 0;
 	if (four_way())		/* the adapter takes port 2 */
 		return 0x7F;
+	if (unplugged(1))
+		return (P2.State & 0x40) ? 0x7F : 0x3F;
 	if (P2.pad.Type & 0x10)
 		return team_player(P2.State, P2.Counter);
 	return read_port(&P2);

@@ -89,6 +89,10 @@ void Options_Default_Dirs(const char *data)
 void Options_Load_Config(void)
 {
 	Fast_Blur = Ini_Get_Int("Options", "Fast Blur", 0);
+	// 25.12: the ports with nothing plugged in (io_asm.c); port 2 by default (a game seeing a second pad may take
+	// its buttons instead of the first's: Corpse Killer)
+	Gens64_Port_Unplugged[0] = Ini_Get_Int("Input", "P1.Connected", 1) == 0;
+	Gens64_Port_Unplugged[1] = Ini_Get_Int("Input", "P2.Connected", 0) == 0;
 	Show_FPS = Ini_Get_Int("Options", "FPS", 0);
 	FPS_Style = Ini_Get_Int("Options", "FPS Style", 0);
 	Show_Message = Ini_Get_Int("Options", "Message", 1);
@@ -153,6 +157,8 @@ void Options_Save_Config(void (*set)(const char *section, const char *key, const
 	SET_INT("Input", "P2B.Type", Controller_2B_Type);
 	SET_INT("Input", "P2C.Type", Controller_2C_Type);
 	SET_INT("Input", "P2D.Type", Controller_2D_Type);
+	SET_INT("Input", "P1.Connected", !Gens64_Port_Unplugged[0]);
+	SET_INT("Input", "P2.Connected", !Gens64_Port_Unplugged[1]);
 	for (int p = 0; p < 8; p++)
 		for (int b = 0; b < 12; b++)
 		{
@@ -635,18 +641,19 @@ static const int ui_pad[8] = { 0, 2, 3, 4, 1, 5, 6, 7 };	// the rows: P1, P1B..D
 
 static void input_refresh_ports(Input_Dialog *d)
 {
-	int port1 = d->port[0]->value();	// 0 pad, 1 4 way play, 2 teamplayer
-	bool team1 = port1 > 0, port2_free = port1 != 1;
-	bool team2 = port2_free && d->port[1]->value() == 1;
+	int port1 = d->port[0]->value();	// 0 pad, 1 4 way play, 2 teamplayer, 3 not connected
+	bool team1 = port1 == 1 || port1 == 2, port2_free = port1 != 1;
+	bool team2 = port2_free && d->port[1]->value() == 1;	// port 2: 0 pad, 1 teamplayer, 2 not connected
+	bool none2 = d->port[1]->value() == 2;
 	for (int i = 0; i < 8; i++)
 	{
 		bool on;
 		if (i == 0)
-			on = true;
+			on = port1 != 3;
+		else if (i == 4)
+			on = port2_free && !none2;
 		else if (i < 4)
 			on = team1;
-		else if (i == 4)
-			on = port2_free;
 		else
 			on = team2;
 		if (on) { d->type[i]->activate(); d->keys[i]->activate(); }
@@ -760,11 +767,12 @@ void Gui_Input_Options(void)
 	{
 		int y0 = 10 + port * 190;
 		frame(10, y0, 300, 180, port ? tr("Port 2") : tr("Port 1"));
-		d.port[port] = new Fl_Choice(180, y0 + 22, 120, 24, tr("Controller connected:"));
+		d.port[port] = new Fl_Choice(160, y0 + 22, 140, 24, tr("Controller connected:"));	// 25.12: wider
 		d.port[port]->add("joypad");	// the emulated device: not translated (as 4 way play, teamplayer)
 		if (port == 0)
 			d.port[port]->add(tr("4 way play"));	// before the teamplayer (port 1: pad, 4 way play, teamplayer)
 		d.port[port]->add(tr("teamplayer"));
+		d.port[port]->add(tr("none"));	// 25.12: nothing plugged in (io_asm.c)
 		d.port[port]->callback(cb_port, &d);
 		for (int j = 0; j < 4; j++)
 		{
@@ -781,8 +789,8 @@ void Gui_Input_Options(void)
 		}
 		Fl_Group::current()->end();
 	}
-	d.port[0]->value((Controller_1_Type & 0x30) == 0x30 ? 1 : (Controller_1_Type & 0x10) ? 2 : 0);
-	d.port[1]->value((Controller_2_Type & 0x10) ? 1 : 0);
+	d.port[0]->value(Gens64_Port_Unplugged[0] ? 3 : (Controller_1_Type & 0x30) == 0x30 ? 1 : (Controller_1_Type & 0x10) ? 2 : 0);
+	d.port[1]->value(Gens64_Port_Unplugged[1] ? 2 : (Controller_2_Type & 0x10) ? 1 : 0);
 
 	frame(10, 390, 300, 104, tr("Options"));
 	Fl_Check_Button *bg = check(20, 406, 280, tr("Allow Background Input (gamepads)"), BackgroundInput);
@@ -840,11 +848,13 @@ void Gui_Input_Options(void)
 		case 2: Controller_1_Type = 0x10; break;	// teamplayer
 		default: Controller_1_Type = 0; break;
 		}
+		Gens64_Port_Unplugged[0] = d.port[0]->value() == 3;
+		Gens64_Port_Unplugged[1] = d.port[1]->value() == 2 && (Controller_1_Type & 0x30) != 0x30;
 		Controller_1_Type |= d.type[0]->value() & 1;
 		Controller_1B_Type = d.type[1]->value() & 1;
 		Controller_1C_Type = d.type[2]->value() & 1;
 		Controller_1D_Type = d.type[3]->value() & 1;
-		Controller_2_Type = (d.port[1]->value() & 1) << 4;
+		Controller_2_Type = d.port[1]->value() == 1 ? 0x10 : 0;
 		if ((Controller_1_Type & 0x30) == 0x30)
 			Controller_2_Type = 0;	// the 4 way play takes port 2
 		Controller_2_Type |= d.type[4]->value() & 1;

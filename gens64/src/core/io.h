@@ -155,6 +155,12 @@ void WR_Controller_2(unsigned int data);
 void Fix_Controllers(void);
 void Make_IO_Table(void);
 
+/* gens64 (25.12): a port with nothing plugged in (Options > Input: "not connected"; gens-fltk only):
+   its inputs read high, as an empty socket (0x7F / 0x3F by TH). Not while a movie plays or records
+   (the movies know joypads only), nor in the savestate (it is the setting, as the keys). */
+extern int Gens64_Port_Unplugged[2];
+int Gens64_Movie_On(void);	/* movie.cpp: a movie plays or records */
+
 #ifdef __cplusplus
 };
 #endif
