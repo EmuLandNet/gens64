@@ -39,6 +39,7 @@
 #include "movie.h"
 #include "vdp_io.h"
 #include "Star_68k.h"
+#include "megasd_cd.h"	// gens64 (25.12)
 #include "z80.h"
 #include "SH2.h"
 #include "gfx_cd.h"
@@ -184,6 +185,8 @@ void HashLog_OnFrame(int rendered)
 		glen += SF_STATE_SIZE; // gens64: Super Fighter Team boards
 	if (Rom_Mapper == ROM_MAPPER_MEGASD && !SegaCD_Started && !_32X_Started)
 		glen += MEGASD_STATE_SIZE; // gens64: MegaSD cartridge area
+	if (MegaSD_CD_On && !SegaCD_Started && !_32X_Started)
+		glen += MEGASD_CD_STATE_SIZE; // gens64: the MegaSD's CD audio (25.12)
 	unsigned long long hg = fnv1a64(hashBuf, glen);
 	char cd[24] = "-", x32[24] = "-";
 	const unsigned char *p = hashBuf + glen;

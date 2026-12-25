@@ -30,6 +30,7 @@
 #include "movie.h"
 #include "luascript.h"
 #include "yx5200.h"
+#include "megasd_cd.h"
 #include "flash_cfi.h"
 #include "svp.h"
 #include "sfteam.h"
@@ -1322,6 +1323,11 @@ int Do_Genesis_Frame(bool fast)
 	{
 		int *yxbuf[2] = {LeftAudioBuffer(), RightAudioBuffer()};
 		YX5200_Update(disableSound ? NULL : yxbuf, Seg_Length);
+	}
+	if (MegaSD_CD_On) // gens64 (25.12): the MegaSD's CD audio; advances with sound off too
+	{
+		int *msdbuf[2] = {LeftAudioBuffer(), RightAudioBuffer()};
+		MegaSD_CD_Frame(disableSound ? NULL : msdbuf, Seg_Length);
 	}
 	if(!disableSound && !disableSound2)
 	{

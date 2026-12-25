@@ -262,6 +262,51 @@ static void Dec_Read(cdda_dec *d, long long pos, int n, short *out)
 }
 
 
+/* the decoder of a track, opened at its first sector */
+static cdda_dec *Dec_Of(int track)
+{
+	cdda_dec *d = Dec[track];
+	if (!d && Tracks[track].F)
+	{
+		d = Dec[track] = Dec_Open(Tracks[track].F, Tracks[track].Type);
+		if (!d)
+			Tracks[track].F = (fclose(Tracks[track].F), NULL);	/* not usable: silence, no new attempt */
+	}
+	return d;
+}
+
+/* gens64 (25.12): sector `sector` of the track as 588 stereo samples at 44.1 kHz (other rates: linear) */
+void CDDA_Get_Sector(int track, int sector, short *out)
+{
+	cdda_dec *d;
+	int i;
+	memset(out, 0, 588 * 4);
+	if (track < 0 || track >= 100 || !(d = Dec_Of(track)))
+		return;
+	if (d->rate == 44100)
+	{
+		Dec_Read(d, (long long)sector * 588, 588, out);
+		return;
+	}
+	{
+		/* the source frames of this sector only (the next sector reads on without a seek); the last
+		   sample of the sector is held instead of interpolated towards the next one */
+		long long first = (long long)sector * d->rate / 75;
+		int n = (int)(((long long)sector + 1) * d->rate / 75 - first);
+		Dec_Read(d, first, n, Out);
+		for (i = 0; i < 588; i++)
+		{
+			/* position in the source: (sector * 588 + i) * rate / 44100 - first, in 1/65536 */
+			long long p = (((long long)sector * 588 + i) * d->rate << 16) / 44100 - (first << 16);
+			int k = (int)(p >> 16), f = (int)(p & 0xFFFF), c;
+			if (k < 0) k = 0, f = 0;
+			if (k >= n - 1) k = n - 1, f = 0;
+			for (c = 0; c < 2; c++)
+				out[i * 2 + c] = (short)(k + 1 < n ? Out[k * 2 + c] + (((Out[(k + 1) * 2 + c] - Out[k * 2 + c]) * f) >> 16) : Out[k * 2 + c]);
+		}
+	}
+}
+
 /* plays sector `sector` of the track (counted from its start) through Write_CD_Audio; the first 2352
    bytes of its sound (44.1 kHz) are left in cp_buf, as a sector of a BINARY track */
 void CDDA_Play_Sector(int track, int sector)
@@ -271,13 +316,7 @@ void CDDA_Play_Sector(int track, int sector)
 
 	if (track < 0 || track >= 100)
 		return;
-	d = Dec[track];
-	if (!d && Tracks[track].F)
-	{
-		d = Dec[track] = Dec_Open(Tracks[track].F, Tracks[track].Type);
-		if (!d)
-			Tracks[track].F = (fclose(Tracks[track].F), NULL);	/* not usable: silence, no new attempt */
-	}
+	d = Dec_Of(track);
 	if (d)
 	{
 		rate = d->rate;

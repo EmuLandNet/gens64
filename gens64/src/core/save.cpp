@@ -30,6 +30,7 @@
 #include "flash_cfi.h"
 #include "svp.h"
 #include "megasd.h"
+#include "megasd_cd.h"
 #include "sfteam.h"
 #include "cd_chd.h"
 extern "C" int Gens64_Prefetch_Hack; extern "C" void Gens64_Prefetch_Flush(void);
@@ -205,6 +206,11 @@ int Load_State_From_Buffer(unsigned char *buf)
 		MegaSD_Load(buf);
 		buf += MEGASD_STATE_SIZE;
 	}
+	if (MegaSD_CD_On && !SegaCD_Started && !_32X_Started) // gens64 (25.12): the MegaSD's CD audio
+	{
+		MegaSD_CD_Load(buf);
+		buf += MEGASD_CD_STATE_SIZE;
+	}
 	if (SegaCD_Started)
 	{
 		buf += Import_SegaCD(buf); // Uncommented - function now exists
@@ -336,6 +342,8 @@ int Load_State(char *Name)
 			len += SF_STATE_SIZE;
 		if (Rom_Mapper == ROM_MAPPER_MEGASD) // gens64: MegaSD cartridge area
 			len += MEGASD_STATE_SIZE;
+		if (MegaSD_CD_On && !SegaCD_Started) // gens64 (25.12): the MegaSD's CD audio
+			len += MEGASD_CD_STATE_SIZE;
 		fseek(f, 0, SEEK_SET);
 	}
 
@@ -558,6 +566,7 @@ int Gens64_State_Length(void)
 		if (SVP_On) len += SVP_STATE_SIZE;
 		if (SF_Type) len += SF_STATE_SIZE;
 		if (Rom_Mapper == ROM_MAPPER_MEGASD) len += MEGASD_STATE_SIZE;
+		if (MegaSD_CD_On && !SegaCD_Started) len += MEGASD_CD_STATE_SIZE; // gens64 (25.12)
 	}
 	return len;
 }
@@ -613,6 +622,11 @@ int Save_State_To_Buffer_ (unsigned char *buf)
 	{
 		MegaSD_Save(buf);
 		buf += MEGASD_STATE_SIZE;
+	}
+	if (MegaSD_CD_On && !SegaCD_Started && !_32X_Started) // gens64 (25.12): the MegaSD's CD audio
+	{
+		MegaSD_CD_Save(buf);
+		buf += MEGASD_CD_STATE_SIZE;
 	}
 	if (SegaCD_Started)
 	{

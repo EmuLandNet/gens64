@@ -8,6 +8,7 @@
 #include "misc.h"
 #include "gfx_cd.h"
 #include "megasd.h"
+#include "megasd_cd.h"
 
 /* gens64: a 32X ROM over 4 MB (Sega mapper, X32_Mapper) shows only its first 4 MB at 000000 (the
    windows); Rom_Size - 1 would also cover 880000/900000, where the 32X shows the cartridge again
@@ -384,6 +385,8 @@ void M68K_Reset(int System_ID, char Hard)
 		Mapper_Reset();	/* gens64: ROMs over 6 MB (nothing otherwise) */
 		if (YX5200_On)
 			YX5200_Reset();	/* gens64: MP3 player */
+		if (MegaSD_CD_On)
+			MegaSD_CD_Reset();	/* gens64: the MegaSD's CD audio (25.12) */
 		if (SF_Type)
 		{
 			SF_Reset(Hard);	/* gens64: Super Fighter Team boards */

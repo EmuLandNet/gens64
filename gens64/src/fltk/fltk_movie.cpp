@@ -5,6 +5,7 @@
 // picture (DrawInformationOnTheScreen of G_ddraw.cpp: the same places and colours, drawn with FLTK).
 // Loading and starting a movie is the core's (movie.cpp, movie_play.cpp).
 #include <stdio.h>
+#include "megasd_cd.h"	// gens64 (25.12)
 #include <string.h>
 #include <string>
 #include <vector>
@@ -442,11 +443,11 @@ static bool record_movie_dialog(void)
 	d.exists->labelcolor(FL_RED);
 	d.note = new Fl_Input(110, 60, 480, 24, tr("Note:"));
 	d.note->maximum_size(40);
-	if (SegaCD_Mode1) {	// docs/cd-modes.md: the movie keeps only the system, the disc goes into the note
+	if (SegaCD_Mode1 || MegaSD_CD_On) {	// docs/cd-modes.md: the movie keeps only the system, the disc goes into the note
 		const char *n = Mode1_Iso, *p;
 		for (p = Mode1_Iso; *p; p++) if (*p == '/' || *p == '\\') n = p + 1;
 		char m1[64];
-		snprintf(m1, sizeof(m1), "CD mode 1: %s", n);
+		snprintf(m1, sizeof(m1), MegaSD_CD_On ? "MegaSD: %s" : "CD mode 1: %s", n);
 		m1[40] = 0;
 		d.note->value(m1);
 	}
@@ -849,7 +850,10 @@ static void record_movie(void)
 	{
 		if (Genesis_Started)
 		{
-			Pre_Load_Rom(NULL, Recent_Rom[0]);
+			if (MegaSD_CD_On)
+				Reload_Rom_CD();	// 25.12: the cartridge with the MegaSD's disc again
+			else
+				Pre_Load_Rom(NULL, Recent_Rom[0]);
 			Core_Info_L("Genesis reseted", "Genesis reset");
 			Gens64_Clear_SRAM();
 		}

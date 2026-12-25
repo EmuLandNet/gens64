@@ -24,6 +24,7 @@
 #include "svp.h"
 #include "sfteam.h"
 #include "megasd.h"	/* gens64: MegaSD ROM write mode (Pool of Radiance MD) */
+#include "megasd_cd.h"	/* gens64: MegaSD CD audio (25.12) */
 
 #ifndef ROM_DATA_MAX
 #define ROM_DATA_MAX (128 * 1024 * 1024)	/* as in Mem_M68k.h */
@@ -2513,6 +2514,42 @@ static void flash_install(void)
 	}
 }
 
+/* gens64 (25.12): the MegaSD's CD overlay (megasd_cd.c) at 03F7F6-03FFFF, over what was there (ROM, mapper) */
+static void *msd_prev_rb, *msd_prev_rw, *msd_prev_wb, *msd_prev_ww;
+static u32 msd_rb(u32 a)
+{
+	unsigned int v;
+	return MegaSD_CD_Read(a, 0, &v) ? v : ((rd_t)msd_prev_rb)(a);
+}
+static u32 msd_rw(u32 a)
+{
+	unsigned int v;
+	return MegaSD_CD_Read(a, 1, &v) ? v : ((rd_t)msd_prev_rw)(a);
+}
+static void msd_wb(u32 a, u32 d)
+{
+	if (!MegaSD_CD_Write(a, d, 0))
+		((wr_t)msd_prev_wb)(a, d);
+}
+static void msd_ww(u32 a, u32 d)
+{
+	if (!MegaSD_CD_Write(a, d, 1))
+		((wr_t)msd_prev_ww)(a, d);
+}
+static void megasd_cd_install(void)
+{
+	if (D.RB[0] != (void *)msd_rb)
+	{
+		msd_prev_rb = D.RB[0]; msd_prev_rw = D.RW[0];
+		D.RB[0] = (void *)msd_rb; D.RW[0] = (void *)msd_rw;
+	}
+	if (D.WB[0] != (void *)msd_wb)
+	{
+		msd_prev_wb = D.WB[0]; msd_prev_ww = D.WW[0];
+		D.WB[0] = (void *)msd_wb; D.WW[0] = (void *)msd_ww;
+	}
+}
+
 #ifdef ROMW_TRACE
 #include <stdio.h>
 extern unsigned main68k_readPC(void);
@@ -2601,6 +2638,8 @@ void Init_Memory_M68K(int System_ID)
 		sf_install();
 	if (Flash_CFI_On)
 		flash_install();	/* after the mapper: ColocoDX (8 MB) */
+	if (MegaSD_CD_On)
+		megasd_cd_install();	/* gens64: after the mapper and the flash */
 	Gens64_Prefetch_Flush();
 	Gens64_Prefetch_Hack = Flash_CFI_Flashkit();	/* Escape 2042 */
 	Gens64_Update_Ram_Write_Hook();

@@ -113,7 +113,7 @@ void Video_Flush(void);			// the picture drawn now
 Fl_Window *Gui_Main_Window(void);
 int Gui_Rom_Opened(int loaded, bool autoplay);	// fltk_main.cpp: after Pre_Load_Rom / Open_Rom_CD
 void Gui_Open_Rom_CD(void);	// fltk_romcd.cpp: File > Open ROM + CD (24.12)
-void Gui_Open_Rom_CD_Pair(const char *rom, const char *cd, int cart, int x32);	// ... a pair of the history
+void Gui_Open_Rom_CD_Pair(const char *rom, const char *cd, int cart, int x32, int addon);	// ... a pair of the history
 bool Gui_Segacd_Bios_Ok(void);	// fltk_main.cpp: a Sega CD BIOS is set (else said)
 void Idle_Inhibit_Update(bool running);	// fltk_idle.cpp: the screen stays on while a game runs (24.12)
 void Idle_Inhibit_Quit(void);
@@ -224,12 +224,12 @@ struct History_Entry
 	char kind = 'R';	// 'R' a ROM, 'C' a Sega CD image, 'P' a ROM + CD pair
 	std::string md5, path, cd;	// the id (Netplay_Game_Id), the file, the image of a pair
 	long long size = 0, mtime = 0, size2 = 0, mtime2 = 0;
-	int cart = 1, x32 = 0;	// a pair: the dialog's cartridge and 32X
+	int cart = 1, x32 = 0, addon = 0;	// a pair: the dialog's cartridge, 32X and CD add-on (0 Auto, 1 Sega CD, 2 MegaSD)
 };
 enum { HISTORY_MAX = 200, HISTORY_MENU = 10 };
 void History_Load_Config(void);
 void History_Save_Config(void (*set)(const char *section, const char *key, const char *value));
-void History_Pair_Options(int cart, int x32);	// before Open_Rom_CD: kept with the pair
+void History_Pair_Options(int cart, int x32, int addon);	// before Open_Rom_CD: kept with the pair
 void History_Add_Current(void);	// a game was opened: first in the history
 int History_Count(void);
 const History_Entry &History_Get(int i);

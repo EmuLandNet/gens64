@@ -39,6 +39,10 @@ void Get_CUE_ISO_Filename(char *fnamebuf, int fnamebuf_size, char *cue_name);
 //int FILE_Read_One_CD_LBA(int lba);
 int FILE_Read_One_LBA_CDC(void);
 int FILE_Play_CD_LBA(int async);
+int CUE_Is_MegaSD(const char *cue_name);	/* gens64: "REM LOOP" / "REM NOLOOP" in it */
+void FILE_Get_Audio_Sector(int index, int lba, short *out);	/* gens64: 588 stereo samples, 44.1 kHz */
+extern signed char g_cuefile_loop[100];
+extern int g_cuefile_loop_offset[100];
 
 
 #ifdef __cplusplus

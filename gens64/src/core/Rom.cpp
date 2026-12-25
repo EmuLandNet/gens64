@@ -24,6 +24,8 @@
 #include "sfteam.h"
 #include "paprium.h"
 #include "core_state.h"	// gens64: instead of the interface headers
+#include "megasd_cd.h"	// gens64 (25.12): the MegaSD's CD audio
+#include "cd_file.h"
 
 
 int File_Type_Index;
@@ -212,6 +214,7 @@ void Update_CD_Rom_Name(char *Name)
 		if (Rom_Name[i] != ' ') i = 100;
 	}
 
+	int blank = i < 100;	// gens64: no title in the header (a music CD)
 	if (i < 100) strcpy(Rom_Name, "no name");
 
 	for(i = 47, j = 48; i >= 0; i--, j--)
@@ -228,11 +231,37 @@ void Update_CD_Rom_Name(char *Name)
 		snprintf(Rom_Name, sizeof(Rom_Name), "%s", cd_image_name);
 		if (!strcmp(Rom_Name_Old, Rom_Name))
 			Rom_Name_Old[0] = 0;
+		if (blank && !cd_no_disc)
+			snprintf(CD_Title, sizeof(CD_Title), "%s", cd_image_name);	// gens64 (25.12): the window title by the image ("no name" kept for the old files)
 	}
 }
 
 
+/* gens64 (25.12): a .cue, .iso or .chd that is not recognised (a music CD, a plain ISO 9660, a cue whose data
+   file is missing) is a disc for the Sega CD: Load Content starts the BIOS with it (a music CD: its CD
+   player); the user chose a disc image. */
 int Detect_Format(char *FileName)
+{
+	int r = Detect_Format_Raw(FileName);
+	if (r != SEGACD_IMAGE && r != SEGACD_IMAGE + 1 && r != COMPRESSED_IMAGE)
+	{
+		const char *name = strrchr(FileName, '|') ? strrchr(FileName, '|') + 1 : FileName;
+		const char *dot = strrchr(name, '.');
+		char path[1024];
+		FILE *f;
+		snprintf(path, sizeof(path), "%s", FileName);
+		if (strchr(path, '|'))
+			*strchr(path, '|') = 0;
+		if (dot && (!stricmp(dot, ".cue") || !stricmp(dot, ".iso") || !stricmp(dot, ".chd")) && (f = fopen(path, "rb")) != NULL)
+		{
+			fclose(f);
+			return SEGACD_IMAGE;
+		}
+	}
+	return r;
+}
+
+int Detect_Format_Raw(char *FileName)
 {
 	int i;
 	
@@ -252,7 +281,7 @@ int Detect_Format(char *FileName)
 		isoname[0] = 0;
 		Get_CUE_ISO_Filename(isoname, 1024, Name);
 		if(isoname[0] && !(strlen(isoname) > 3 && (!stricmp("CUE", &isoname[strlen(isoname) - 3]))))
-			return Detect_Format(isoname);
+			return Detect_Format_Raw(isoname);
 	}
 
 	{
@@ -518,6 +547,25 @@ int Open_Rom(const char *NameTemp, int type_index)
 char Mode1_Rom[1024], Mode1_Iso[1024];
 
 int Mode1_X32 = -1;	/* the 32X asked for the pair open (Reload_Rom_CD) */
+int CD_Addon = 0;	/* gens64 (25.12): the add-on of a ROM + CD: 0 Auto, 1 Sega CD (mode 1), 2 MegaSD */
+static int Mode1_Addon = 0;	/* the add-on of the pair open (Reload_Rom_CD) */
+
+/* gens64 (25.12): Auto, as Genesis Plus GX: a .cue with the MegaSD's commands ("REM LOOP", "REM NOLOOP") is a
+   disc for the MegaSD, unless the ROM is made for the Sega CD (device "C" in its header, or "FLUX") */
+static int megasd_auto(const char *image)
+{
+	int i;
+	const char *dot = strrchr(image, '.');
+	if (!dot || stricmp(dot, ".cue") || !CUE_Is_MegaSD(image))
+		return 0;
+	for (i = 0x190; i < 0x1A0; i++)
+		if (Rom_Data[i ^ 1] == 'C')
+			return 0;
+	for (i = 0x120; i < 0x150 - 4; i++)
+		if (Rom_Data[i ^ 1] == 'F' && Rom_Data[(i + 1) ^ 1] == 'L' && Rom_Data[(i + 2) ^ 1] == 'U' && Rom_Data[(i + 3) ^ 1] == 'X')
+			return 0;
+	return 1;
+}
 
 /* x32: -1 by the ROM (a 32X ROM: with the 32X), 0 without the 32X (a 32X ROM: its 68000 part), 1 with it
    (a 32X ROM only: a Mega Drive cartridge through the 32X is not done) */
@@ -568,7 +616,21 @@ int Open_Rom_CD(const char *rom, const char *iso, int x32)
 		Free_Rom(Game);
 		return -1;
 	}
-	if (!Mode1_Attach_CD(isoPhysical))
+	if (!want32 && (CD_Addon == 2 || (CD_Addon == 0 && megasd_auto(isoPhysical))))
+	{
+		// gens64 (25.12): the MegaSD's CD audio: the cartridge alone, the disc's tracks for its commands
+		char title[512];
+		if (!MegaSD_CD_Open(isoPhysical))
+		{
+			Core_Message("Warning", "The CD image could not be read.");
+			Free_Rom(Game);
+			return -1;
+		}
+		M68K_Reset(0, 1);	// the overlay in the read/write tables
+		snprintf(title, sizeof(title), GENS_NAME " - %s + MegaSD", Rom_Name);
+		Core_Set_Title(title);
+	}
+	else if (!Mode1_Attach_CD(isoPhysical))
 	{
 		Free_Rom(Game);
 		return -1;
@@ -576,11 +638,13 @@ int Open_Rom_CD(const char *rom, const char *iso, int x32)
 	snprintf(Mode1_Rom, sizeof(Mode1_Rom), "%s", LogicalName);	// an archive: with the file chosen in it
 	snprintf(Mode1_Iso, sizeof(Mode1_Iso), "%s", isoLogical);
 	Mode1_X32 = want32;
+	Mode1_Addon = CD_Addon;
 	return 1;
 }
 
 int Reload_Rom_CD(void)
 {
+	CD_Addon = Mode1_Addon;
 	return Open_Rom_CD(Mode1_Rom, Mode1_Iso, Mode1_X32);
 }
 
@@ -813,6 +877,7 @@ void Free_Rom(Rom *Rom_MD)
 	_32X_Started = 0;
 	SegaCD_Started = 0;
 	SegaCD_Mode1 = 0;	// gens64
+	MegaSD_CD_Close();	// gens64 (25.12)
 	CD32X_Mode = 0;
 	CD32X_RamCart = 0;
 	Game = NULL;

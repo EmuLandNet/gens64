@@ -37,15 +37,17 @@
 #include "core_config.h"
 #include "core_host.h"
 #include "host_archives.h"
+#include "cd_file.h"	// CUE_Is_MegaSD
 
 namespace {
 
 enum Cart { CART_NONE, CART_ROM, CART_RAM };
 enum X32 { X32_AUTO, X32_YES, X32_NO };
+enum Addon { ADDON_AUTO, ADDON_SEGACD, ADDON_MEGASD };	// 25.12 (CD_Addon)
 
 struct Pair
 {
-	int cart = CART_ROM, x32 = X32_AUTO;
+	int cart = CART_ROM, x32 = X32_AUTO, addon = ADDON_AUTO;
 	std::string rom, cd;
 };
 
@@ -147,7 +149,7 @@ bool disc_header(const std::string &image, std::string &system)
 struct Mode
 {
 	std::string text;
-	bool ok = false, sega_cd_only = false, x32 = false, ram = false, x32_by_disc = false;
+	bool ok = false, sega_cd_only = false, x32 = false, ram = false, x32_by_disc = false, megasd = false;
 };
 
 Mode decide(const Pair &p)
@@ -172,7 +174,24 @@ Mode decide(const Pair &p)
 		m.text = tr("Choose a ROM");
 		return m;
 	}
-	if (p.cart == CART_ROM && !m.x32)
+	// 25.12: the MegaSD's CD audio (a Mega Drive cartridge; Auto: a .cue with "REM LOOP" / "REM NOLOOP", as GPGX)
+	bool msd = p.addon == ADDON_MEGASD || (p.addon == ADDON_AUTO && lower_ext(p.cd) == "cue" &&
+		p.cd.find('|') == std::string::npos && CUE_Is_MegaSD(p.cd.c_str()));
+	if (msd && (p.cart != CART_ROM || m.x32))
+	{
+		if (p.addon == ADDON_MEGASD)
+		{
+			m.text = tr("The MegaSD works with a Mega Drive cartridge only");
+			return m;
+		}
+		msd = false;
+	}
+	if (msd)
+	{
+		m.text = tr("Mega Drive + MegaSD (CD audio)");
+		m.ok = m.megasd = true;
+	}
+	else if (p.cart == CART_ROM && !m.x32)
 	{
 		m.text = rom32 ? tr("Mega Drive + Sega CD (a 32X ROM without the 32X)") : tr("Mega Drive + Sega CD");
 		m.ok = true;
@@ -210,7 +229,7 @@ struct Dialog
 	Fl_Round_Button *c_none, *c_rom, *c_ram;
 	Fl_Input *rom, *cd;
 	Fl_Button *rom_pick;
-	Fl_Choice *x32;
+	Fl_Choice *x32, *addon;
 	Fl_Box *mode;
 	Fl_Return_Button *ok;
 	bool done = false, go = false;
@@ -220,6 +239,7 @@ struct Dialog
 		Pair p;
 		p.cart = c_rom->value() ? CART_ROM : c_ram->value() ? CART_RAM : CART_NONE;
 		p.x32 = x32->value() < 0 ? X32_AUTO : x32->value();
+		p.addon = addon->value() < 0 ? ADDON_AUTO : addon->value();
 		p.rom = rom->value();
 		p.cd = cd->value();
 		return p;
@@ -232,6 +252,7 @@ struct Dialog
 		rom->value(p.rom.c_str());
 		cd->value(p.cd.c_str());
 		x32->value(p.x32);
+		addon->value(p.addon);
 		update();
 	}
 	void update(void)
@@ -412,6 +433,7 @@ void Gui_Open_Rom_CD(void)
 			const History_Entry &e = History_Get(i);
 			last.cart = e.cart;
 			last.x32 = e.x32;
+			last.addon = e.addon;
 			last.rom = e.path;
 			last.cd = e.cd;
 			break;
@@ -448,6 +470,12 @@ void Gui_Open_Rom_CD(void)
 	d.x32->add(tr("Yes"));
 	d.x32->add(tr("No"));
 	d.x32->callback(cb_changed);
+	d.addon = new Fl_Choice(M + LW + 120 + 120, y, 130, 25, tr("Add-on:"));	// 25.12: the CD add-on of a cartridge
+	d.addon->add(tr("Auto"));
+	d.addon->add("Sega CD");
+	d.addon->add("MegaSD");
+	d.addon->callback(cb_changed);
+	d.addon->tooltip(tr("Auto: MegaSD if the .cue has its commands (REM LOOP / REM NOLOOP), else the Sega CD"));
 	y += 35;
 	d.mode = new Fl_Box(M, y, W - 2 * M, 25);
 	d.mode->align(FL_ALIGN_INSIDE | FL_ALIGN_LEFT | FL_ALIGN_CLIP);
@@ -479,11 +507,11 @@ void Gui_Open_Rom_CD(void)
 		CD32X_Force_Ram = 0;
 		return;
 	}
-	Gui_Open_Rom_CD_Pair(p.rom.c_str(), p.cd.c_str(), p.cart, p.x32);
+	Gui_Open_Rom_CD_Pair(p.rom.c_str(), p.cd.c_str(), p.cart, p.x32, p.addon);
 }
 
 // the dialog's Open, a pair of File > History: mode 1, with the 32X if the ROM is a 32X one (24.12)
-void Gui_Open_Rom_CD_Pair(const char *rom, const char *cd, int cart, int x32)
+void Gui_Open_Rom_CD_Pair(const char *rom, const char *cd, int cart, int x32, int addon)
 {
 	if (Netplay_Active())
 		return;
@@ -499,7 +527,10 @@ void Gui_Open_Rom_CD_Pair(const char *rom, const char *cd, int cart, int x32)
 			return;
 		}
 	}
-	if (!Gui_Segacd_Bios_Ok())
+	// the MegaSD needs no BIOS (25.12)
+	bool msd = addon == ADDON_MEGASD || (addon == ADDON_AUTO && lower_ext(cd) == "cue" &&
+		strchr(cd, '|') == NULL && CUE_Is_MegaSD(cd));
+	if (!msd && !Gui_Segacd_Bios_Ok())
 		return;
 	std::string r = rom, c = cd;	// the names may be the history's, which opening reorders
 	if (cart == CART_RAM)
@@ -512,7 +543,10 @@ void Gui_Open_Rom_CD_Pair(const char *rom, const char *cd, int cart, int x32)
 		CD32X_Force_Ram = 0;
 		return;
 	}
-	History_Pair_Options(cart, x32);
-	if (Gui_Rom_Opened(Open_Rom_CD(r.c_str(), c.c_str(), x32 == X32_YES ? 1 : x32 == X32_NO ? 0 : -1), false) < 0)
+	History_Pair_Options(cart, x32, addon);
+	CD_Addon = addon;
+	int r_open = Open_Rom_CD(r.c_str(), c.c_str(), x32 == X32_YES ? 1 : x32 == X32_NO ? 0 : -1);
+	CD_Addon = ADDON_AUTO;
+	if (Gui_Rom_Opened(r_open, false) < 0)
 		Gui_Info(tr("The ROM + CD could not be opened"), 4000, true);
 }

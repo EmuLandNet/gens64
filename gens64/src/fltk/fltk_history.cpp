@@ -3,7 +3,7 @@
 // shows the first HISTORY_MENU; netplay finds the host's game among all of them by its id (the MD5 of
 // Netplay_Game_Id, with the size and time of the files: a file changed since is not trusted).
 // gens.cfg: [History] 1..HISTORY_MAX = kind <TAB> id <TAB> size <TAB> time <TAB> file, a pair adds
-// <TAB> size <TAB> time <TAB> image <TAB> cartridge <TAB> 32X. The old lists ([General] Rom N of
+// <TAB> size <TAB> time <TAB> image <TAB> cartridge <TAB> 32X [<TAB> CD add-on, 25.12]. The old lists ([General] Rom N of
 // Gens.exe, [ROM MD5]) are not read nor written.
 #include <stdio.h>
 #include <stdlib.h>
@@ -21,9 +21,10 @@
 #include "Mem_M68k.h"
 #include "vdp_io.h"
 #include "core_config.h"
+#include "megasd_cd.h"
 
 static std::vector<History_Entry> hist;	// the latest first
-static int next_cart = 1, next_x32 = 0;	// the dialog's choice for the pair opened next
+static int next_cart = 1, next_x32 = 0, next_addon = 0;	// the dialog's choice for the pair opened next
 
 static bool file_sig(const std::string &path, long long &size, long long &mtime)
 {
@@ -52,10 +53,11 @@ static bool exists(const History_Entry &e)
 	return file_sig(e.path, s, t) && (e.kind != 'P' || file_sig(e.cd, s, t));
 }
 
-void History_Pair_Options(int cart, int x32)
+void History_Pair_Options(int cart, int x32, int addon)
 {
 	next_cart = cart;
 	next_x32 = x32;
+	next_addon = addon;
 }
 
 void History_Add_Current(void)
@@ -63,13 +65,14 @@ void History_Add_Current(void)
 	if (!Game)
 		return;
 	History_Entry e;
-	if (SegaCD_Mode1)
+	if (SegaCD_Mode1 || MegaSD_CD_On)	// 25.12: a cartridge with the MegaSD's disc too
 	{
 		e.kind = 'P';
 		e.path = Mode1_Rom;
 		e.cd = Mode1_Iso;
 		e.cart = next_cart;
 		e.x32 = next_x32;
+		e.addon = next_addon;
 		if (!file_sig(e.cd, e.size2, e.mtime2))
 			return;
 	}
@@ -90,6 +93,7 @@ void History_Add_Current(void)
 	}
 	next_cart = 1;
 	next_x32 = 0;
+	next_addon = 0;
 	if (!file_sig(e.path, e.size, e.mtime))
 		return;
 	e.md5 = Netplay_Game_Id();
@@ -219,7 +223,7 @@ void History_Open(int i)
 		return;
 	History_Entry e = hist[i];	// opening reorders the list
 	if (e.kind == 'P')
-		Gui_Open_Rom_CD_Pair(e.path.c_str(), e.cd.c_str(), e.cart, e.x32);
+		Gui_Open_Rom_CD_Pair(e.path.c_str(), e.cd.c_str(), e.cart, e.x32, e.addon);
 	else
 		Gui_Open_Rom(e.path.c_str());
 }
@@ -282,6 +286,7 @@ void History_Load_Config(void)
 			e.cd = f[7];
 			e.cart = atoi(f[8].c_str());
 			e.x32 = atoi(f[9].c_str());
+			e.addon = f.size() > 10 ? atoi(f[10].c_str()) : 0;
 		}
 		else if (e.kind != 'R' && e.kind != 'C')
 			continue;
@@ -302,7 +307,7 @@ void History_Save_Config(void (*set)(const char *section, const char *key, const
 			v = std::string(1, e.kind) + "\t" + e.md5 + "\t" + std::to_string(e.size) + "\t" + std::to_string(e.mtime) + "\t" + e.path;
 			if (e.kind == 'P')
 				v += "\t" + std::to_string(e.size2) + "\t" + std::to_string(e.mtime2) + "\t" + e.cd + "\t" +
-					std::to_string(e.cart) + "\t" + std::to_string(e.x32);
+					std::to_string(e.cart) + "\t" + std::to_string(e.x32) + (e.addon ? "\t" + std::to_string(e.addon) : std::string());
 		}
 		else
 		{

@@ -1301,13 +1301,42 @@ void Gui_Shaders(void)
 		dlg_status = new Fl_Box(10, 372, W - 20, 44);
 		dlg_status->align(FL_ALIGN_LEFT | FL_ALIGN_INSIDE | FL_ALIGN_WRAP | FL_ALIGN_TOP);
 		dlg_status->labelsize(12);
+		// 25.12: the built-in and the user's folders on two lines; a long path shortened in the middle
+		// ("..."), the full paths in the tooltip
 		Fl_Box *hint = new Fl_Box(10, 420, W - 120, 30);
-		std::string folders = Shader_Builtin_Folder();
-		if (Shader_Folder() != folders)
-			folders += "  +  " + Shader_Folder();
-		hint->copy_label(tr_fmt("Presets: %s", folders.c_str()).c_str());
-		hint->align(FL_ALIGN_LEFT | FL_ALIGN_INSIDE | FL_ALIGN_CLIP);
 		hint->labelsize(11);
+		fl_font(hint->labelfont(), hint->labelsize());
+		auto fit = [&](const char *fmt, const std::string &path) {
+			std::string t = tr_fmt(fmt, path.c_str());
+			if (fl_width(t.c_str()) <= hint->w() - 4)
+				return t;
+			std::string p = path;
+			while (p.size() > 8)
+			{
+				size_t mid = p.size() / 2;
+				// cut whole UTF-8 characters: the byte at mid and its continuation bytes
+				size_t end = mid + 1;
+				while (end < p.size() && ((unsigned char) p[end] & 0xC0) == 0x80)
+					end++;
+				while (mid > 0 && ((unsigned char) p[mid] & 0xC0) == 0x80)
+					mid--;
+				p.erase(mid, end - mid);
+				size_t h = p.size() / 2;
+				t = tr_fmt(fmt, (p.substr(0, h) + "\xE2\x80\xA6" + p.substr(h)).c_str());
+				if (fl_width(t.c_str()) <= hint->w() - 4)
+					break;
+			}
+			return t;
+		};
+		std::string lines = fit("Built-in presets: %s", Shader_Builtin_Folder()), tip = Shader_Builtin_Folder();
+		if (Shader_Folder() != Shader_Builtin_Folder())
+		{
+			lines += "\n" + fit("Your presets: %s", Shader_Folder());
+			tip += "\n" + Shader_Folder();
+		}
+		hint->copy_label(lines.c_str());
+		hint->copy_tooltip(tip.c_str());
+		hint->align(FL_ALIGN_LEFT | FL_ALIGN_INSIDE | FL_ALIGN_CLIP);
 		(new Fl_Button(W - 100, 424, 90, 26, tr("Close")))->callback(cb_close);
 		dlg->callback(cb_close);
 		dlg->end();

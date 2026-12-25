@@ -239,6 +239,7 @@ set(GENS_CORE_SOURCES
   src/core/Gens.cpp
   src/core/Rom.cpp
   src/core/cdda_dec.c
+  src/core/megasd_cd.c
   src/core/movie.cpp
   src/core/sound_core.c
   src/core/ggenie.cpp

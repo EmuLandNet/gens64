@@ -59,10 +59,12 @@ void Update_CD_Rom_Name(char *Name);
 void Set_CD_Image_Name(const char *name);	// gens64: the Sega CD files named by the image (NULL: no disc)
 extern char CD_Title[64];	// gens64: the title in the header of the disc
 int Detect_Format(char *Name);
+int Detect_Format_Raw(char *Name);	/* gens64: by the content only (Load_ISO); Detect_Format: a .cue / .iso / .chd not recognised is a Sega CD disc */
 int Get_Rom(void *hWnd);
 int Pre_Load_Rom(void *hWnd, const char *Name);
 int Open_Rom(const char *Name, int type_index);
 int Open_Rom_CD(const char *rom, const char *iso, int x32);	/* gens64: a cartridge with a Sega CD image (mode 1; x32: -1 by the ROM, 0 / 1 the 32X) */
+extern int CD_Addon;	/* gens64 (25.12): the add-on of Open_Rom_CD: 0 Auto (a .cue with "REM LOOP": MegaSD), 1 Sega CD, 2 MegaSD */
 int Reload_Rom_CD(void);	/* the same again (a movie from the start) */
 extern char Mode1_Rom[1024], Mode1_Iso[1024];	/* the files of mode 1 */
 int Load_Rom_CC(char *Name, int Size);

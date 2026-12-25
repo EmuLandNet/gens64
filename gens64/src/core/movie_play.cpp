@@ -3,6 +3,7 @@
 // of GensPlayMovie that loads a GMV by name). The movie dialogs and the questions asked before playing
 // stay in the interface (G_main.cpp: GensPlayMovie, PlayMovieProc).
 #include <stdio.h>
+#include "megasd_cd.h"	// gens64 (25.12)
 #include <string.h>
 #include <errno.h>
 #include "gens.h"
@@ -183,6 +184,9 @@ void BeginMoviePlayback()
 		int wasPaused = Paused;
 		if (Genesis_Started)
 		{
+			if (MegaSD_CD_On)
+				Reload_Rom_CD();	// gens64 (25.12): the cartridge with the MegaSD's disc again
+			else
 			Pre_Load_Rom(NULL,Recent_Rom[0]);
 			Core_Info_L("Genesis reseted", "Genesis reset");
             if(MainMovie.ClearSRAM) Gens64_Clear_SRAM(); // gens64: FF for flash/EEPROM saves

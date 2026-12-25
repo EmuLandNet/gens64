@@ -23,7 +23,10 @@ char Track_Played;
 _scd_toc g_cuefile_TOC;
 char g_cuefile_TOC_filenames [100] [1024] = {{0}};
 int g_cuefile_TOC_filetype [100] = {0};
-int g_cuefile_TOC_pregap [100] = {0};	// gens64: PREGAP of the track in sectors, -1 if none (WAV tracks)
+int g_cuefile_TOC_pregap [100] = {0};
+signed char g_cuefile_loop [100];	// gens64 (25.12): MegaSD "REM LOOP [n]" 1 / "REM NOLOOP" -1 of each track, 0 none
+int g_cuefile_loop_offset [100];	// gens64: the sectors of "REM LOOP n"
+int g_cuefile_megasd;	// gens64: the .cue has MegaSD commands	// gens64: PREGAP of the track in sectors, -1 if none (WAV tracks)
 
 /* gens64: WAV audio tracks, as Genesis Plus GX: 16-bit stereo 44.1 kHz PCM,
    played sector by sector like BINARY audio (2352 bytes = 588 samples per sector), exact length in
@@ -133,6 +136,7 @@ void MakeFilename(char* filenameWithPath, int bufferSize, const char* otherFileI
 int Load_ISO(char *buf, char *iso_name)
 {
 	int i, num_track, Cur_LBA=0, Max_LBA=0, LBA_Deficit=0; // Modif N.
+	int no_header = 0;	// gens64: a disc without the Sega CD header
 	FILE *tmp_file;
 	char tmp_name[1024], tmp_ext[10];
 	char exts[40][16] = {
@@ -147,8 +151,8 @@ int Load_ISO(char *buf, char *iso_name)
 	
 	Unload_ISO();
 
-	if (Detect_Format(iso_name) == SEGACD_IMAGE + 1) Tracks[0].Type = TYPE_BIN;
-	else if (Detect_Format(iso_name) == SEGACD_IMAGE) Tracks[0].Type = TYPE_ISO;
+	if (Detect_Format_Raw(iso_name) == SEGACD_IMAGE + 1) Tracks[0].Type = TYPE_BIN;
+	else if (Detect_Format_Raw(iso_name) == SEGACD_IMAGE) Tracks[0].Type = TYPE_ISO;
 	else
 	{
 		/* gens64 (24.12): a data disc without the Sega CD header (no "SEGADISCSYSTEM"): a disc read by a
@@ -172,6 +176,7 @@ int Load_ISO(char *buf, char *iso_name)
 			Tracks[0].Type = TYPE_ISO;
 		else
 			return -2;
+		no_header = 1;
 	}
 
 	Tracks[0].Length = Core_File_Size(iso_name);
@@ -192,6 +197,8 @@ int Load_ISO(char *buf, char *iso_name)
 	else fseek(Tracks[0].F, 0x110, SEEK_SET);
 
 	fread(buf, 1, 0x200, Tracks[0].F);
+	if (no_header)
+		memset(buf, 0, 0x200);	// gens64 (25.12): no header (a music CD, a plain ISO): the region of the BIOS by Country, as without a disc
 	fseek(Tracks[0].F, 0, SEEK_SET);
 
 	SCD.TOC.First_Track = 1;
@@ -834,6 +841,9 @@ int Load_CUE(char *buf, char *cue_name)
 
 	memset(&g_cuefile_TOC, 0, sizeof(g_cuefile_TOC));
 	memset(g_cuefile_TOC_pregap, 0xFF, sizeof(g_cuefile_TOC_pregap));	// gens64: -1 = no PREGAP
+	memset(g_cuefile_loop, 0, sizeof(g_cuefile_loop));
+	memset(g_cuefile_loop_offset, 0, sizeof(g_cuefile_loop_offset));
+	g_cuefile_megasd = 0;
 	filename[0] = 0;
 	g_cuefile_TOC.First_Track = 255;
 	g_cuefile_TOC.Last_Track = 0;
@@ -845,6 +855,26 @@ int Load_CUE(char *buf, char *cue_name)
 			break;
 		strcpy(orig_line, line);	// gens64: the file names as written (case-sensitive file systems)
 		_strupr(line);
+
+		// gens64 (25.12): the MegaSD's loop commands of the track (as Genesis Plus GX)
+		{
+			char *p = line;
+			int n = 0;
+			while(*p == ' ' || *p == '\t') p++;
+			if(!strncmp(p, "REM LOOP", 8) && trackIndex >= 0)
+			{
+				g_cuefile_loop[trackIndex] = 1;
+				g_cuefile_loop_offset[trackIndex] = sscanf(p + 8, "%d", &n) == 1 && n > 0 ? n : 0;
+				g_cuefile_megasd = 1;
+				continue;
+			}
+			if(!strncmp(p, "REM NOLOOP", 10) && trackIndex >= 0)
+			{
+				g_cuefile_loop[trackIndex] = -1;
+				g_cuefile_megasd = 1;
+				continue;
+			}
+		}
 
 		// ignore comment lines
 		if(!strncmp(line, "REM", 3) || line[0] == '#' || !strncmp(line, "//", 2))
@@ -1264,4 +1294,73 @@ int FILE_Play_CD_LBA(int async)
 	}
 
 	return 0;
+}
+
+/* gens64 (25.12): the .cue has the MegaSD's commands ("REM LOOP", "REM NOLOOP"): a disc for the MegaSD
+   (the Auto choice of Load ROM + CD, as Genesis Plus GX) */
+int CUE_Is_MegaSD(const char *cue_name)
+{
+	FILE *f = fopen(cue_name, "r");
+	char line[1024];
+	int r = 0;
+	if (!f)
+		return 0;
+	while (!r && fgets(line, sizeof(line), f))
+	{
+		char *p = line;
+		while (*p == ' ' || *p == '\t') p++;
+		_strupr(p);
+		r = !strncmp(p, "REM LOOP", 8) || !strncmp(p, "REM NOLOOP", 10);
+	}
+	fclose(f);
+	return r;
+}
+
+/* gens64 (25.12): sector lba of audio track `index` (from 0) as 16-bit stereo 44.1 kHz, 588 samples, without
+   the Sega CD's buffers (the MegaSD: megasd_cd.c); outside the track or unreadable: silence */
+void FILE_Get_Audio_Sector(int index, int lba, short *out)
+{
+	int track, pos;
+	memset(out, 0, 2352);
+	if (index < 0 || index >= 100 || !Tracks[index].Type)
+		return;
+	track = index + SCD.TOC.First_Track;
+	pos = lba - Track_to_LBA(track);
+	switch (Tracks[index].Type)
+	{
+	case TYPE_MP3:
+	case TYPE_OGG:
+	case TYPE_FLAC:
+		CDDA_Get_Sector(index, pos, out);
+		break;
+	case TYPE_CHD:
+		CHD_Read_Audio(index, lba, (unsigned char *)out);
+		break;
+	case TYPE_WAV:
+		if (Tracks[index].F && pos >= 0 && pos < Tracks[index].Length)
+		{
+			fseek(Tracks[index].F, Tracks[index].Wav_Offset + pos * 2352, SEEK_SET);
+			fread(out, 1, 2352, Tracks[index].F);
+		}
+		break;
+	case TYPE_ISO:
+	case TYPE_BIN:
+		if (Tracks[index].F)
+		{
+			// as FILE_Read_One_LBA_CDC: the track's place in the file from the .cue
+			int base = lba, i, where;
+			for (i = 0; i < 100; i++)
+				if (g_cuefile_TOC.Tracks[i].Num == track)
+				{
+					base = MSF_to_LBA(&g_cuefile_TOC.Tracks[i].MSF);
+					break;
+				}
+			where = (base + pos - 150) * 2352 + 16;
+			if (where < 0)
+				where = 0;
+			fseek(Tracks[index].F, where, SEEK_SET);
+			fread(out, 1, 2352, Tracks[index].F);
+		}
+		break;
+	}
 }
