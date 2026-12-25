@@ -822,6 +822,7 @@
 { "Seek to Frame", "Перейти к кадру" },
 { "Seeking to frame %u", "Переход к кадру %u" },
 { "Sega CD &SRAM Size", "Размер &SRAM Sega CD" },
+{ "Sega CD (with the 32X if the disc is a 32X one)", "Sega CD (с 32X, если диск для 32X)" },
 { "Sega CD + 32X + RAM cartridge", "Sega CD + 32X + RAM-картридж" },
 { "Sega CD + 32X, from the cartridge", "Sega CD + 32X с картриджа" },
 { "Sega CD BIOS (Europe)", "BIOS Sega CD (Европа)" },

@@ -557,13 +557,24 @@ int Open_Rom_CD(const char *rom, const char *iso, int x32)
 	}
 	else if (!Game || !(Genesis_Started = Init_Genesis(Game)))
 		return -1;
-	if (!Mode1_Attach_CD(isoname))
+	// gens64 (25.12): the image may be in an archive ("archive|disc.cue"; one image of several chosen, the
+	// files that are not images skipped): unpacked with its tracks, kept until the next game (category "rom")
+	static const char *cd_ignore[] = { "gen", "smd", "md", "32x", "txt", "nfo", "htm", "html", "jpg", "jpeg", "png",
+		"bmp", "gif", "mp3", "wav", "ogg", "flac", "lnk", "exe", "bat", "gmv", "gm2", "lua", "luasav", "sav", "srm",
+		"brm", "cfg", "wch", "m3u", "gs*" };
+	char isoLogical[1024], isoPhysical[1024];
+	if (!Core_Obtain_File(isoname, isoLogical, isoPhysical, "rom", cd_ignore, sizeof(cd_ignore) / sizeof(*cd_ignore)))
 	{
 		Free_Rom(Game);
 		return -1;
 	}
-	snprintf(Mode1_Rom, sizeof(Mode1_Rom), "%s", Name);
-	snprintf(Mode1_Iso, sizeof(Mode1_Iso), "%s", isoname);
+	if (!Mode1_Attach_CD(isoPhysical))
+	{
+		Free_Rom(Game);
+		return -1;
+	}
+	snprintf(Mode1_Rom, sizeof(Mode1_Rom), "%s", LogicalName);	// an archive: with the file chosen in it
+	snprintf(Mode1_Iso, sizeof(Mode1_Iso), "%s", isoLogical);
 	Mode1_X32 = want32;
 	return 1;
 }

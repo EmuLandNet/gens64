@@ -34,6 +34,8 @@
 #include "gens.h"
 #include "Rom.h"
 #include "core_config.h"
+#include "core_host.h"
+#include "host_archives.h"
 
 namespace {
 
@@ -144,7 +146,7 @@ bool disc_header(const std::string &image, std::string &system)
 struct Mode
 {
 	std::string text;
-	bool ok = false, sega_cd_only = false, x32 = false, ram = false;
+	bool ok = false, sega_cd_only = false, x32 = false, ram = false, x32_by_disc = false;
 };
 
 Mode decide(const Pair &p)
@@ -158,7 +160,8 @@ Mode decide(const Pair &p)
 	// 25.12: a disc without the Sega CD header (Doom CD32X Fusion: a plain ISO read by the cartridge) or one
 	// not recognised does not stop Open: the mode goes by the cartridge (and the 32X choice)
 	std::string disc;
-	if (!disc_header(p.cd, disc))
+	bool disc_known = disc_header(p.cd, disc);
+	if (!disc_known)
 		disc.clear();
 	bool rom32 = p.cart == CART_ROM && !p.rom.empty() && is_32x_rom(p.rom);
 	bool auto32 = p.cart == CART_RAM || rom32 || (p.cart == CART_NONE && disc.compare(0, 8, "SEGA 32X") == 0);
@@ -190,6 +193,12 @@ Mode decide(const Pair &p)
 	{
 		m.text = m.x32 ? tr("Sega CD + 32X") : tr("Sega CD");	// 24.12: from the disc (CD32X_Force)
 		m.ok = m.sega_cd_only = true;
+		// 25.12: a disc not read here (in an archive): Auto leaves the 32X to the loading (the disc's header)
+		if (p.x32 == X32_AUTO && !disc_known)
+		{
+			m.x32_by_disc = true;
+			m.text = tr("Sega CD (with the 32X if the disc is a 32X one)");
+		}
 	}
 	return m;
 }
@@ -255,8 +264,15 @@ void cb_changed(Fl_Widget *, void *) { dlg->update(); }
 // ROM and its disc lie together); the ROM field counts only while the cartridge is a ROM
 static int touch_seq, touched_rom, touched_cd;
 
-static std::string folder_of(const std::string &path)
+// the file on disk of a name ("archive.zip|disc.cue": the archive)
+static std::string disk_file(const std::string &path)
 {
+	return path.substr(0, path.find('|'));
+}
+
+static std::string folder_of(const std::string &p)
+{
+	std::string path = disk_file(p);
 	size_t s = path.find_last_of("/\\");
 	return s == std::string::npos ? std::string() : path.substr(0, s + 1);
 }
@@ -272,7 +288,7 @@ static bool file_exists(const std::string &path)
 // in the neighbour's folder: a file of the same name with one of exts (selected in the chooser)
 static std::string same_name(const std::string &neighbour, const char *const *exts)
 {
-	std::string base = neighbour;
+	std::string base = disk_file(neighbour);
 	size_t dot = base.find_last_of('.'), sl = base.find_last_of("/\\");
 	if (dot != std::string::npos && (sl == std::string::npos || dot > sl))
 		base.erase(dot);
@@ -289,8 +305,9 @@ static std::string same_name(const std::string &neighbour, const char *const *ex
 	return "";
 }
 
+// 25.12: an archive chosen: its file (a question if there are several, the types of the other field skipped)
 bool pick(Fl_Input *in, int own_touched, const std::string &other, int other_touched, const char *const *exts,
-	const char *title, const char *filter)
+	const char **skip, int nskip, const char *title, const char *filter)
 {
 	Fl_Native_File_Chooser fc;
 	fc.title(title);
@@ -306,24 +323,43 @@ bool pick(Fl_Input *in, int own_touched, const std::string &other, int other_tou
 	else if (!cur.empty())
 	{
 		dir = folder_of(cur);
-		preset = cur;
+		preset = disk_file(cur);
 	}
 	else
 		dir = Rom_Dir;
 	Gui_Chooser_Start(fc, dir.c_str(), preset.empty() ? NULL : preset.c_str());
 	if (fc.show() != 0)
 		return false;
-	in->value(fc.filename());
+	std::string chosen = fc.filename();
+	if (Core_File_Is_Archive(chosen.c_str()))
+	{
+		char logical[1024];
+		int r = Host_Archive_Member(chosen.c_str(), logical, sizeof(logical), skip, nskip);
+		if (r < 0)
+			return false;	// cancelled, or not readable (said)
+		if (r > 0)
+			chosen = logical;
+	}
+	in->value(chosen.c_str());
 	dlg->update();
 	return true;
 }
+
+// the files of an archive not offered: in the ROM field the discs and their tracks, in the image field the ROMs
+// (both: the other files of a game pack)
+static const char *rom_skip[] = { "cue", "iso", "chd", "mp3", "wav", "ogg", "flac", "txt", "nfo", "htm", "html", "jpg",
+	"jpeg", "png", "bmp", "gif", "lnk", "exe", "bat", "gmv", "gm2", "lua", "luasav", "sav", "srm", "brm", "cfg", "wch",
+	"m3u", "gs*" };
+static const char *cd_skip[] = { "gen", "smd", "md", "32x", "mp3", "wav", "ogg", "flac", "txt", "nfo", "htm", "html",
+	"jpg", "jpeg", "png", "bmp", "gif", "lnk", "exe", "bat", "gmv", "gm2", "lua", "luasav", "sav", "srm", "brm", "cfg",
+	"wch", "m3u", "gs*" };
 
 static const char *const rom_exts[] = { "32x", "bin", "gen", "md", "smd", "zip", "7z", NULL };
 static const char *const cd_exts[] = { "cue", "chd", NULL };
 
 void cb_pick_rom(Fl_Widget *, void *)
 {
-	if (!pick(dlg->rom, touched_rom, dlg->cd->value(), touched_cd, rom_exts, tr("Choose a ROM"),
+	if (!pick(dlg->rom, touched_rom, dlg->cd->value(), touched_cd, rom_exts, rom_skip, sizeof(rom_skip) / sizeof(*rom_skip), tr("Choose a ROM"),
 		"Genesis / 32X\t*.{bin,smd,gen,md,32x,zip,7z}\nAll files\t*"))
 		return;
 	touched_rom = ++touch_seq;
@@ -333,7 +369,8 @@ void cb_pick_rom(Fl_Widget *, void *)
 void cb_pick_cd(Fl_Widget *, void *)
 {
 	std::string rom = dlg->c_rom->value() ? dlg->rom->value() : "";	// RAM cartridge / none: the ROM field is off
-	if (pick(dlg->cd, touched_cd, rom, touched_rom, cd_exts, tr("Choose a CD image"), "Sega CD\t*.{cue,chd}\nAll files\t*"))
+	if (pick(dlg->cd, touched_cd, rom, touched_rom, cd_exts, cd_skip, sizeof(cd_skip) / sizeof(*cd_skip), tr("Choose a CD image"),
+		"Sega CD\t*.{cue,chd,iso,zip,7z}\nAll files\t*"))
 		touched_cd = ++touch_seq;
 }
 void cb_rom_typed(Fl_Widget *, void *) { touched_rom = ++touch_seq; dlg->update(); }
@@ -427,7 +464,7 @@ void Gui_Open_Rom_CD(void)
 		return;
 	if (m.sega_cd_only)
 	{
-		CD32X_Force = m.x32 ? 1 : 0;	// the 32X as chosen (Init_SegaCD_Or_CD32X)
+		CD32X_Force = m.x32_by_disc ? -1 : m.x32 ? 1 : 0;	// the 32X as chosen (Init_SegaCD_Or_CD32X); -1: by the disc
 		CD32X_Force_Ram = m.ram ? 1 : 0;	// the 32X RAM cartridge (25.12)
 		Gui_Open_Rom(p.cd.c_str());	// the Sega CD as Open ROM
 		CD32X_Force = -1;
