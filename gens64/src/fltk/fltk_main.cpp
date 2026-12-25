@@ -497,6 +497,36 @@ void Gui_Close_Rom(void)
 	Gui_Redraw_Screen();
 }
 
+// ID_FILES_OPENCLOSECD (G_main.cpp, Change_CD of cd_sys.c): the tray of the Sega CD opens (the disc taken
+// out) or closes (a disc chosen: Core_Choose_CD_Image; none: it stays open). 25.12: not in netplay (the other
+// side has no such disc); a movie does not record the swap, so it is stopped first (asked; Gens.exe closed it)
+void Gui_CD_Tray(void)
+{
+	if (!Game || !SegaCD_Started || Netplay_Active())
+		return;
+	if (MainMovie.File)
+	{
+		if (fl_choice("%s", tr("Cancel"), tr("Stop the movie"), NULL,
+			tr("Disc swaps are not recorded in movies: the movie will be stopped.")) != 1)
+			return;
+		CloseMovieFile(&MainMovie);
+		MainMovie.Status = 0;
+	}
+	bool was_open = SCD.Status_CDD == TRAY_OPEN;
+	Change_CD();
+	FrameCount = 0;	// as Gens.exe
+	LagCount = 0;
+	LagCountPersistent = 0;
+	frameSearchFrames = -1;
+	frameSearchInitialized = false;
+	Sound_Out_Clear();
+	if (SCD.Status_CDD == TRAY_OPEN)
+		Core_Info(tr(was_open ? "No disc: the tray stays open" : "CD tray opened"));
+	else
+		Core_Info(tr("Disc changed: tray closed"));
+	Gui_Update_Menu();
+}
+
 // ID_CPU_RESET (G_main.cpp)
 void Gui_Hard_Reset(void)
 {
@@ -806,6 +836,7 @@ void Gui_Command(int command)
 	case GUI_OPEN_ROM: Gui_Open_Rom(NULL); break;
 	case GUI_CLOSE_ROM: Gui_Close_Rom(); break;
 	case GUI_BOOT_SEGACD: boot_segacd(); break;
+	case GUI_CD_TRAY: Gui_CD_Tray(); break;
 	case GUI_LOAD_BRAM: bram_file(false); break;
 	case GUI_SAVE_BRAM_AS: bram_file(true); break;
 	case GUI_OPEN_RECENT_ROM: History_Open(0); break;

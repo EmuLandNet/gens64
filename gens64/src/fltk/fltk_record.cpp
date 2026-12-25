@@ -18,7 +18,8 @@
 // sound stays in step for any length).
 // The size of the video: 320 x 224 (NTSC) or 320 x 240 (PAL); a smaller picture (256 wide, 224 lines of a
 // PAL game) is centred in black borders. Or, with "New file when the resolution changes", the size of the
-// picture itself, and a new file (<name>_002.avi, ...) when it changes.
+// picture itself, and a new file (<name>_002.avi, ...) when it changes. A new file also when the sound rate
+// or NTSC / PAL changes (25.12).
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -1142,6 +1143,15 @@ static void record_frame(void)
 		return;
 	if (Rec_Wait_Movie && !(MainMovie.Status == MOVIE_PLAYING || MainMovie.Status == MOVIE_FINISHED))
 		return;
+	// 25.12: the sound rate (or NTSC / PAL) changed while recording: a new file (the headers say one rate)
+	int fps = CPU_Mode ? 50 : 60, rate = (Seg_Length > 0 ? Seg_Length : 735) * fps;
+	if (rate != rec_rate || fps != rec_fps)
+	{
+		if (rec_part)
+			close_part();
+		rec_fps = fps;
+		rec_rate = rate;
+	}
 	int w = (VDP_REG_SET4 & 0x1) ? 320 : 256;	// the VDP's mode (IS_FULL_X_RESOLUTION: 320 on frame 0 too)
 	int h = VDP_Num_Vis_Lines;
 	if (h < 1 || h > 240)

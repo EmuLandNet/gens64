@@ -13,6 +13,7 @@ enum Gui_Commands
 {
 	GUI_OPEN_ROM = 1, GUI_CLOSE_ROM, GUI_OPEN_RECENT_ROM, GUI_CLEAR_ROM_HISTORY, GUI_QUIT,
 	GUI_BOOT_SEGACD,	// Sega CD without a disc (the BIOS screen)
+	GUI_CD_TRAY,		// 25.12: File > Open / Close CD Tray (Change_CD)
 	GUI_LOAD_BRAM, GUI_SAVE_BRAM_AS,	// the Backup RAM of the Sega CD from / to a .brm
 	GUI_HARD_RESET, GUI_PAUSE, GUI_TOGGLE_FAST_FORWARD,
 	GUI_SAVE_STATE_AS, GUI_LOAD_STATE_AS, GUI_NEXT_SLOT, GUI_PREVIOUS_SLOT,
@@ -304,6 +305,7 @@ class Fl_Native_File_Chooser;
 // KDE took "data/movies" for http://data/), no double separators; a preset with a path: its folder is used,
 // the preset is the name only. dir or preset may be NULL / empty.
 void Gui_Chooser_Start(Fl_Native_File_Chooser &fc, const char *dir, const char *preset);
+const char **Gui_CD_Skip(int *n);	// fltk_romcd.cpp: the files of an archive that are not disc images
 std::string Gui_Abs_Path(const char *path);
 void Gui_Find_Bios(void);
 std::string Gui_Movie_From_Archive(const char *logical);	// fltk_main.cpp: "archive|x.gmv" unpacked with its .gst

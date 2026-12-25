@@ -41,7 +41,8 @@ static Hotkey hotkeys[] =
 	{ "PauseKey", "Pause/Unpause (key 2)", HK_NONE, 0x13, cmd, GUI_PAUSE },	// VK_PAUSE
 	{ "ResetKey", "Reset Game", HK_CTRL | HK_SHIFT, 'R', cmd, GUI_HARD_RESET },
 	{ "OpenMostRecentROM", "Last Content", HK_NONE, 0, cmd, GUI_OPEN_RECENT_ROM },
-	{ "BootCDKey", "Boot Sega CD", HK_NONE, 0, cmd, GUI_BOOT_SEGACD },	// gens64: Gens.exe has Ctrl+B for its Boot CD
+	{ "BootCDKey", "Boot Sega CD", HK_NONE, 0, cmd, GUI_BOOT_SEGACD },
+	{ "OpenCloseCDKey", "Open/Close CD Tray", HK_CTRL, 'V', cmd, GUI_CD_TRAY },	// Gens.exe: Ctrl+V	// gens64: Gens.exe has Ctrl+B for its Boot CD
 	{ "FastForwardKey", "Fast Forward", HK_NONE, 0x09, NULL, HOTKEY_FAST_FORWARD },	// VK_TAB
 	{ "SkipFrameKey", "Frame Advance", HK_NONE, 0xDC, NULL, HOTKEY_FRAME_ADVANCE },	// VK_OEM_5 (\)
 	{ "ToggleFastForwardKey", "Toggle Fast Forward", HK_SHIFT, 0x09, cmd, GUI_TOGGLE_FAST_FORWARD },

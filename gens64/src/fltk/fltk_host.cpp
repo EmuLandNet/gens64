@@ -5,6 +5,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <string>
 
 #include <FL/Fl.H>
 #include <FL/fl_ask.H>
@@ -25,6 +26,7 @@
 #include "pwm.h"
 #include "Cd_sys.h"
 #include "luascript.h"
+#include "host_archives.h"
 
 
 // ---- messages and questions ----
@@ -98,15 +100,40 @@ extern "C" void Core_Read_Controllers(void)
 // the FPS counter of the status: none yet
 extern "C" void Core_Frame_Timer_Reset(void) {}
 
+// the disc put in when the tray closes (Close_Tray_CDD_cC: File > Open/Close CD Tray, or the game's command).
+// 25.12: in the folder of the last disc; an archive: the image chosen in it, unpacked with its tracks
+// (category "disc": kept while it is in the drive, deleted at the next swap or with the game, Free_Rom)
+static std::string last_disc_dir;
+
 extern "C" int Core_Choose_CD_Image(char *name)
 {
 	Fl_Native_File_Chooser fc;
 	fc.title(tr("Load SegaCD image file"));
 	fc.type(Fl_Native_File_Chooser::BROWSE_FILE);
-	fc.filter(tr_filter("SegaCD image file\t*.{bin,cue,iso,raw,chd}\nAll files\t*").c_str());
+	fc.filter(tr_filter("Sega CD\t*.{cue,chd,iso,bin,raw,zip,7z}\nAll files\t*").c_str());
+	Gui_Chooser_Start(fc, last_disc_dir.empty() ? Rom_Dir : last_disc_dir.c_str(), NULL);
 	if (fc.show() != 0)
 		return 0;
-	strncpy(name, fc.filename(), 1023);
+	std::string chosen = fc.filename();
+	size_t sl = chosen.find_last_of("/\\");
+	if (sl != std::string::npos)
+		last_disc_dir = chosen.substr(0, sl + 1);
+	int nskip = 0;
+	const char **skip = Gui_CD_Skip(&nskip);
+	if (Core_File_Is_Archive(chosen.c_str()))
+	{
+		char logical[1024];
+		int r = Host_Archive_Member(chosen.c_str(), logical, sizeof(logical), skip, nskip);
+		if (r < 0)
+			return 0;
+		if (r > 0)
+			chosen = logical;
+	}
+	Core_Release_Temp_Files("disc", NULL);	// the disc taken out (Open_Tray_CDD_cD closed its files)
+	char lg[1024], ph[1024];
+	if (!Core_Obtain_File(chosen.c_str(), lg, ph, "disc", skip, nskip))
+		return 0;
+	strncpy(name, ph, 1023);
 	name[1023] = 0;
 	return 1;
 }

@@ -332,7 +332,14 @@ static bool read_preset(const std::string &path, Preset &p, std::string &err, in
 		k[kv.first] = kv.second;
 	if (k.count("shaders"))
 	{
-		p.passes.assign((size_t) atoi(k["shaders"].c_str()), std::map<std::string, std::string>());
+		// 25.12: a broken count (negative, huge) is an error, not a crash (the list of a size_t of -1)
+		int n = atoi(k["shaders"].c_str());
+		if (n < 1 || n > 1024)
+		{
+			err = path + ": shaders = " + k["shaders"];
+			return false;
+		}
+		p.passes.assign((size_t) n, std::map<std::string, std::string>());
 	}
 	std::vector<std::string> tex_names;
 	if (k.count("textures"))
@@ -385,6 +392,15 @@ static bool read_preset(const std::string &path, Preset &p, std::string &err, in
 		if (!p.passes[i].count("shader"))
 		{
 			err = path + ": no shader" + std::to_string(i);
+			return false;
+		}
+	// 25.12: a texture named in "textures" without its file: an error (build_preset read it with at(): an
+	// exception nobody catches, gens-fltk ended)
+	// (the top preset only: one it references may leave the file to the preset that references it)
+	for (const std::string &t : p.texture_names)
+		if (depth == 0 && (!p.textures.count(t) || !p.textures[t].count("")))
+		{
+			err = path + ": no file for the texture " + t;
 			return false;
 		}
 	return true;

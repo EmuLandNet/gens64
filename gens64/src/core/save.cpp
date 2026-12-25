@@ -1146,6 +1146,7 @@ int Import_Genesis(unsigned char * Data)
 		ImportDataAuto(&VDP_Num_Vis_Lines, Data, offset, 4);
 		ImportDataAuto(&VDP_Num_Vis_Lines, Data, offset, 4);
 		ImportDataAuto(&Bank_M68K, Data, offset, 4);
+		Bank_M68K &= 0x60000; // gens64 (25.12): an offset in the PRG RAM (a broken state: out of it)
 		ImportDataAuto(&S68K_State, Data, offset, 4);
 		ImportDataAuto(&Z80_State, Data, offset, 4);
 		ImportDataAuto(&Last_BUS_REQ_Cnt, Data, offset, 4);
@@ -1245,6 +1246,7 @@ int Import_Genesis(unsigned char * Data)
 
 		// this group I'm not sure about, they don't seem to be necessary but I'm keeping them around just in case
 		ImportDataAuto(&Bank_M68K, Data, offset, 4);
+		Bank_M68K &= 0x60000; // gens64 (25.12): an offset in the PRG RAM (a broken state: out of it)
 		ImportDataAuto(&S68K_State, Data, offset, 4);
 		ImportDataAuto(&Z80_State, Data, offset, 4);
 		ImportDataAuto(&Last_BUS_REQ_Cnt, Data, offset, 4);
@@ -1643,6 +1645,7 @@ int Import_SegaCD(unsigned char * Data)
 		ImportData(Context_sub68K.interrupts, Data, 0x60, 8);
 
 		ImportData(&Ram_Word_State, Data, 0x6C, 4);
+		Ram_Word_State &= 3; // gens64 (25.12): the values of a broken state, kept inside the arrays they index
 
 	//here ends sub68k bit
 	
@@ -1652,7 +1655,9 @@ int Import_SegaCD(unsigned char * Data)
 		ImportData(&PCM_Chip.Rate, Data, 0x100, 4);
 		ImportData(&PCM_Chip.Enable, Data, 0x104, 4);
 		ImportData(&PCM_Chip.Cur_Chan, Data, 0x108, 4);
+		PCM_Chip.Cur_Chan &= 7;
 		ImportData(&PCM_Chip.Bank, Data, 0x10C, 4);
+		PCM_Chip.Bank &= 0xF000;
 
 		for (j = 0; j < 8; j++)
 		{
@@ -1667,6 +1672,9 @@ int Import_SegaCD(unsigned char * Data)
 			ImportData(&PCM_Chip.Channel[j].Step_B, Data, 0x140 + (j * 4 * 11), 4);
 			ImportData(&PCM_Chip.Channel[j].Enable, Data, 0x144 + (j * 4 * 11), 4);
 			ImportData(&PCM_Chip.Channel[j].Data, Data, 0x148 + (j * 4 * 11), 4);
+			PCM_Chip.Channel[j].St_Addr &= 0x7FFFFFF; // gens64 (25.12): addresses of the PCM RAM (Update_PCM)
+			PCM_Chip.Channel[j].Addr &= 0x7FFFFFF;
+			PCM_Chip.Channel[j].Loop_Addr &= 0xFFFF;
 		}
 	//End PCM Chip Load
 
@@ -1701,6 +1709,7 @@ int Import_SegaCD(unsigned char * Data)
 		ImportData(&SCD.Status_CDD, Data, 0x0548, 4);
 		ImportData(&SCD.Cur_LBA, Data, 0x054C, 4);
 		ImportData(&SCD.Cur_Track, Data, 0x0550, 4);
+		if (SCD.Cur_Track > 100) SCD.Cur_Track = SCD.TOC.First_Track; // gens64 (25.12)
 		ImportData(&S68K_Mem_WP, Data, 0x0554, 4);
 		ImportData(&S68K_Mem_PM, Data, 0x0558, 4);
 		// More goes here when found
@@ -1708,6 +1717,7 @@ int Import_SegaCD(unsigned char * Data)
 
 	//Misc Status Flags
 		ImportData(&Ram_Word_State, Data, 0xF00, 4); //For determining 1M or 2M
+		Ram_Word_State &= 3; // gens64 (25.12)
 		ImportData(&LED_Status, Data, 0xF08, 4); //So the LED shows up properly
 	//Word RAM state
 
@@ -1758,6 +1768,10 @@ int Import_SegaCD(unsigned char * Data)
 			ImportData(&CDC.SBOUT, Data, 0xD1068, 4);
 			ImportData(&CDC.IFCTRL, Data, 0xD106C, 4);
 			ImportData(&CDC.CTRL.N, Data, 0xD1070, 4);
+			// gens64 (25.12): the places in CDC.Buffer (32 KB x 2 + 2352) of a broken state inside it
+			if ((unsigned) CDC.DAC.N > 0xFFFF) CDC.DAC.N &= 0xFFFF;
+			if ((unsigned) CDC.PT.N > 0xFFFF) CDC.PT.N &= 0xFFFF;
+			if ((unsigned) CDC.WA.N > 0xFFFF) CDC.WA.N &= 0xFFFF;
 
 			unsigned int offset = 0xD1074; // used to be called SEGACD_LENGTH_EX1 - sizeof(CDC.Buffer)
 			
@@ -2224,6 +2238,7 @@ int Import_32X(unsigned char *Data)
 
 	ImportDataAuto(Set_SR_Table, Data, offset, sizeof(Set_SR_Table));
 	ImportDataAuto(&Bank_SH2, Data, offset, sizeof(Bank_SH2));
+	Bank_SH2 &= 3; // gens64 (25.12): the 32X bank of the ROM at 900000 (a broken state: out of the tables)
 
 	ImportDataAuto(PWM_FIFO_R, Data, offset, sizeof(PWM_FIFO_R));
 	ImportDataAuto(PWM_FIFO_L, Data, offset, sizeof(PWM_FIFO_L));

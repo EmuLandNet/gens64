@@ -901,6 +901,15 @@ int Close_Tray_CDD_cC(void)
 
 				SCD.Status_CDD = STOPPED;
 			}
+			else if(SCD.Status_CDD == TRAY_OPEN)
+			{
+				// gens64 (25.12): no disc chosen: the tray stays open (r341 reported "stopped" with the
+				// tray open and no disc)
+				CDD.Status = 0x0E00;
+				CDD.Minute = CDD.Seconde = CDD.Frame = CDD.Ext = 0;
+				CDD_Complete = 1;
+				return 0;
+			}
 		}
 
 		CDD.Status = 0x0000;

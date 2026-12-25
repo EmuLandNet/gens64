@@ -21,6 +21,7 @@
 #include "mem_z80.h"
 #include "vdp_io.h"
 #include "ram_search_engine.h"
+#include "luascript.h"
 
 typedef int BOOL;
 #ifndef TRUE
@@ -682,23 +683,30 @@ inline bool IsInRange(unsigned int x, unsigned int min, unsigned int size)
 	x -= min;
 	return x < size;
 }
+// gens64 (25.12): a value of n bytes at x: all of it inside (r341 took the first byte: a dword at FFFFFE read
+// and wrote 2 bytes past the 68000 RAM)
+inline bool Fits(unsigned int x, unsigned int min, unsigned int size, unsigned int n)
+{
+	x -= min;
+	return n <= size && x <= size - n;
+}
 unsigned int ReadValueAtHardwareAddress(unsigned int address, unsigned int size)
 {
 	if((address & ~0xFFFFFF) == ~0xFFFFFF)
 		address &= 0xFFFFFF;
-	if(IsInRange(address, 0xFF0000, _68K_RAM_SIZE))
+	if(Fits(address, 0xFF0000, _68K_RAM_SIZE, size))
 		return ReadValueAtSoftwareAddress(Ram_68k + address - 0xFF0000, size, true);
-	if(IsInRange(address, 0xA00000, Z80_RAM_SIZE))
+	if(Fits(address, 0xA00000, Z80_RAM_SIZE, size))
 		return ReadValueAtSoftwareAddress(Ram_Z80 + address - 0xA00000, size, true);
-	if(Ram_68k_2MB && IsInRange(address, 0xE00000, RAM_EXT_SIZE)) // gens64: 2 MB RAM
+	if(Ram_68k_2MB && Fits(address, 0xE00000, RAM_EXT_SIZE, size)) // gens64: 2 MB RAM
 		return ReadValueAtSoftwareAddress(Ram_Ext + address - 0xE00000, size, true);
-	if(SegaCD_Started && IsInRange(address, 0x020000, SEGACD_RAM_PRG_SIZE))
+	if(SegaCD_Started && Fits(address, 0x020000, SEGACD_RAM_PRG_SIZE, size))
 		return ReadValueAtSoftwareAddress(Ram_Prg + address - 0x020000, size, true);
-	if(SegaCD_Started && IsInRange(address, 0x200000, SEGACD_1M_RAM_SIZE))
+	if(SegaCD_Started && Fits(address, 0x200000, SEGACD_1M_RAM_SIZE, size))
 		return ReadValueAtSoftwareAddress(((Ram_Word_State & 0x2) ? Ram_Word_1M : Ram_Word_2M) + address - 0x200000, size, true);
-	if(IsInRange(address, 0x0, Rom_Size))
+	if(Fits(address, 0x0, Rom_Size, size))
 		return ReadValueAtSoftwareAddress(Rom_Data + address, size, true);
-	if(_32X_Started && IsInRange(address, 0x06000000, _32X_RAM_SIZE))
+	if(_32X_Started && Fits(address, 0x06000000, _32X_RAM_SIZE, size))
 		return ReadValueAtSoftwareAddress(_32X_Ram + address - 0x06000000, size, false);
 	return 0;
 }
@@ -706,25 +714,26 @@ bool WriteValueAtHardwareRAMAddress(unsigned int address, unsigned int value, un
 {
 	if((address & ~0xFFFFFF) == ~0xFFFFFF)
 		address &= 0xFFFFFF;
-	if(IsInRange(address, 0xFF0000, _68K_RAM_SIZE))
+	if(Fits(address, 0xFF0000, _68K_RAM_SIZE, size))
 		WriteValueAtSoftwareAddress(Ram_68k + address - 0xFF0000, value, size, true);
-	else if(IsInRange(address, 0xA00000, Z80_RAM_SIZE))
+	else if(Fits(address, 0xA00000, Z80_RAM_SIZE, size))
 		WriteValueAtSoftwareAddress(Ram_Z80 + address - 0xA00000, value, size, true);
-	else if(Ram_68k_2MB && IsInRange(address, 0xE00000, RAM_EXT_SIZE)) // gens64: 2 MB RAM
+	else if(Ram_68k_2MB && Fits(address, 0xE00000, RAM_EXT_SIZE, size)) // gens64: 2 MB RAM
 		WriteValueAtSoftwareAddress(Ram_Ext + address - 0xE00000, value, size, true);
-	else if(SegaCD_Started && IsInRange(address, 0x020000, SEGACD_RAM_PRG_SIZE))
+	else if(SegaCD_Started && Fits(address, 0x020000, SEGACD_RAM_PRG_SIZE, size))
 		WriteValueAtSoftwareAddress(Ram_Prg + address - 0x020000, value, size, true);
-	else if(SegaCD_Started && IsInRange(address, 0x200000, SEGACD_1M_RAM_SIZE))
+	else if(SegaCD_Started && Fits(address, 0x200000, SEGACD_1M_RAM_SIZE, size))
 		WriteValueAtSoftwareAddress(((Ram_Word_State & 0x2) ? Ram_Word_1M : Ram_Word_2M) + address - 0x200000, value, size, true);
-	else if(_32X_Started && IsInRange(address, 0x06000000, _32X_RAM_SIZE))
+	else if(_32X_Started && Fits(address, 0x06000000, _32X_RAM_SIZE, size))
 		WriteValueAtSoftwareAddress(_32X_Ram + address - 0x06000000, value, size, false);
 	else return false;
-	(void) hookless;	// gens64: no Lua in gens-fltk (yet): no write hooks
+	if(!hookless) // a script that calls e.g. memory.writebyte() should trigger write hooks (gens64 25.12: back, as Gens.exe)
+		CallRegisteredLuaMemHook(address, size, value, LUAMEMHOOK_WRITE);
 	return true;
 }
 bool WriteValueAtHardwareROMAddress(unsigned int address, unsigned int value, unsigned int size)
 {
-	if(IsInRange(address, 0x0, Rom_Size))
+	if(Fits(address, 0x0, Rom_Size, size))
 		WriteValueAtSoftwareAddress(Rom_Data + address, value, size, true);
 	else return false;
 	return true;
@@ -741,6 +750,8 @@ bool IsHardwareRAMAddressValid(unsigned int address)
 	if(IsInRange(address, 0xFF0000, _68K_RAM_SIZE))
 		return true;
 	if(IsInRange(address, 0xA00000, Z80_RAM_SIZE))
+		return true;
+	if(Ram_68k_2MB && IsInRange(address, 0xE00000, RAM_EXT_SIZE)) // gens64 (25.12): as ReadValueAtHardwareAddress
 		return true;
 	if(SegaCD_Started && IsInRange(address, 0x020000, SEGACD_RAM_PRG_SIZE))
 		return true;

@@ -802,6 +802,7 @@ void Free_Rom(Rom *Rom_MD)
 	Save_Patch_File();
 	Core_Dumps_Stop();	// gens64: WAV and GYM dumps (interface)
 	if (SegaCD_Started) Stop_CD();
+	Core_Release_Temp_Files("disc", NULL); // gens64 (25.12): a disc put in by Open/Close CD Tray, from an archive
 	YX5200_Close(); // gens64: closes the MP3 track
 	Flash_CFI_Init(0); // gens64: flash save
 	SVP_Close(); // gens64: SVP

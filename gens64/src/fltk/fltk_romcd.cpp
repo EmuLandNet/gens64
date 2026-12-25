@@ -390,6 +390,13 @@ void cb_cancel(Fl_Widget *, void *)
 
 } // namespace
 
+// fltk_host.cpp: the disc of File > Open/Close CD Tray (the same files skipped)
+const char **Gui_CD_Skip(int *n)
+{
+	*n = (int) (sizeof(cd_skip) / sizeof(*cd_skip));
+	return cd_skip;
+}
+
 void Gui_Open_Rom_CD(void)
 {
 	if (Netplay_Active())

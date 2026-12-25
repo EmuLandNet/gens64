@@ -28,6 +28,8 @@
 #include <FL/Fl_Text_Display.H>
 #include <FL/Fl_Text_Buffer.H>
 #include <FL/Fl_Native_File_Chooser.H>
+#include <FL/filename.H>
+#include <FL/fl_utf8.h>
 #include <FL/fl_ask.H>
 #include <FL/filename.H>
 
@@ -62,12 +64,10 @@ static const char *non_lua_ext[] = { "txt", "nfo", "htm", "html", "jpg", "jpeg",
 	"lnk", "exe", "bat", "gmv", "gm2", "luasav", "sav", "srm", "brm", "cfg", "wch", "gs*", "bin", "smd", "gen",
 	"md", "32x", "cue", "iso", "raw" };
 
+// a file, not a folder (25.12: fopen of a folder works on Linux; typing its path tried to run it)
 static bool file_exists(const char *name)
 {
-	FILE *f = fopen(name, "rb");
-	if (f)
-		fclose(f);
-	return f != NULL;
+	return name[0] && fl_access(name, 0) == 0 && !fl_filename_isdir(name);
 }
 
 static bool is_absolute(const char *p)
@@ -184,7 +184,10 @@ static void console_print(int uid, const char *str)	// PrintToWindowConsole
 		if (*p != '\r')
 			s += *p;
 	if (w->buf->length() >= 250000)
-		w->buf->remove(0, w->buf->length() / 2);	// the first half goes when it gets too long
+	{	// the first half goes when it gets too long (25.12: up to the end of a line, not inside a UTF-8 character)
+		int cut = w->buf->line_end(w->buf->length() / 2);
+		w->buf->remove(0, cut < w->buf->length() ? cut + 1 : w->buf->utf8_align(w->buf->length() / 2));
+	}
 	w->buf->append(s.c_str());
 	w->console->insert_position(w->buf->length());
 	w->console->show_insert_position();
@@ -253,7 +256,9 @@ static void set_title(Lua_Window *w, bool busy)
 }
 
 // UpdateFileEntered: the file typed, chosen or dropped; an existing one runs
-static void file_entered(Lua_Window *w)
+// typing: a key in the path field (25.12: only a .lua runs as it is typed, as "scr" of "scr.lua" may be a
+// file too; Enter, Browse, a drop: any file)
+static void file_entered(Lua_Window *w, bool typing = false)
 {
 	std::string name = w->path->value();
 	if (file_exists(name.c_str()) && !is_absolute(name.c_str()))
@@ -266,6 +271,8 @@ static void file_entered(Lua_Window *w)
 	bool exists = file_exists(name.c_str());
 	const char *ext = strrchr(name.c_str(), '.');
 	bool is_lua = ext && !strcasecmp(ext, ".lua");
+	if (exists && typing && !is_lua)
+		exists = false;
 	if (exists)
 	{
 		for (const char *e : non_lua_ext)
@@ -299,7 +306,11 @@ static void file_entered(Lua_Window *w)
 	}
 }
 
-static void cb_path(Fl_Widget *, void *v) { file_entered((Lua_Window *) v); }
+static void cb_path(Fl_Widget *, void *v)
+{
+	bool enter = Fl::event() == FL_KEYBOARD && (Fl::event_key() == FL_Enter || Fl::event_key() == FL_KP_Enter);
+	file_entered((Lua_Window *) v, Fl::event() == FL_KEYBOARD && !enter);
+}
 
 static void cb_browse(Fl_Widget *, void *v)
 {
@@ -460,7 +471,7 @@ static Lua_Window *new_window(void)
 	Fl_Box *l1 = new Fl_Box(10, 6, 120, 18, tr("Script File"));
 	l1->align(FL_ALIGN_LEFT | FL_ALIGN_INSIDE);
 	w->path = new Fl_Input(10, 24, W - 20, 24);
-	w->path->when(FL_WHEN_CHANGED);
+	w->path->when(FL_WHEN_CHANGED | FL_WHEN_ENTER_KEY_ALWAYS);
 	w->path->callback(cb_path, w);
 	w->browse = new Fl_Button(10, 52, 72, 24, tr("Browse..."));
 	w->edit = new Fl_Button(86, 52, 70, 24, tr("Edit"));
@@ -922,7 +933,8 @@ bool ReadCellAtVDPAddress(unsigned short address, unsigned char *cell) {
 			break;
 	}
 
-	if ((address > 0xFFFF) || ((address >= tableA_begin) && (address < tableA_end))
+	// gens64 (25.12): the 32 bytes inside VRAM (r341 took any address up to FFFF: past its end into CRAM)
+	if ((address > 0x10000 - 32) || ((address >= tableA_begin) && (address < tableA_end))
 		|| ((address >= tableB_begin) && (address < tableB_end))
 		|| ((address >= tableW_begin) && (address < tableW_end))
 		|| ((address >= tableS_begin) && (address < tableS_end))
@@ -987,7 +999,8 @@ bool WriteCellToVDPAddress(unsigned short address, unsigned char *cell) {
 			break;
 	}
 
-	if ((address > 0xFFFF) || ((address >= tableA_begin) && (address < tableA_end))
+	// gens64 (25.12): the 32 bytes inside VRAM (r341 took any address up to FFFF: past its end into CRAM)
+	if ((address > 0x10000 - 32) || ((address >= tableA_begin) && (address < tableA_end))
 		|| ((address >= tableB_begin) && (address < tableB_end))
 		|| ((address >= tableW_begin) && (address < tableW_end))
 		|| ((address >= tableS_begin) && (address < tableS_end))

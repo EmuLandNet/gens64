@@ -217,6 +217,10 @@ static void build_menu(void)
 	else
 		item("&File/&History", NULL, NULL, 0, I);
 	item("&File/&Boot Sega CD", "BootCDKey", cb_cmd, GUI_BOOT_SEGACD, NL);
+	// 25.12: the tray of the Sega CD (Change_CD); the label says what it does now
+	bool tray_on = Game && SegaCD_Started && !Netplay_Active();
+	item(tray_on && SCD.Status_CDD == TRAY_OPEN ? "&File/Close CD &Tray..." : "&File/Open CD &Tray", "OpenCloseCDKey",
+		cb_cmd, GUI_CD_TRAY, tray_on ? 0 : I);
 	item("&File/&Close Content", "CloseROMKey", cb_cmd, GUI_CLOSE_ROM, game | D);
 	// the Backup RAM of the Sega CD (20.12): in the BIOS's menu (Boot Sega CD) the saves of any game
 	int scd = (Game && SegaCD_Started) ? 0 : I;
