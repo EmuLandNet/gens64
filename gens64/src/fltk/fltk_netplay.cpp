@@ -875,8 +875,14 @@ static int cb_load(void *, const void *data, size_t size)
 	if (!same)
 	{
 		Movie_Net_Before();
+		// 26.12: a state carries the types of the pads on ports 1 and 2 (Gens RR); in netplay they
+		// are the host's settings, the same for all: a player's state made without the host's
+		// adapter (4 Way Play, Teamplayer) took it off for everyone, the host's setting too
+		unsigned pad1 = Controller_1_Type, pad2 = Controller_2_Type;
 		if (!Load_State_From_Buffer(&state_buf[0]))
 			return -1;
+		Controller_1_Type = pad1;
+		Controller_2_Type = pad2;
 		Gens64_Mem_Replaced++;	// RAM Dump forgets its edits
 	}
 	mnp_md5 c;
