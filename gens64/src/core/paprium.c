@@ -799,6 +799,12 @@ reload:
 			if( (!flip_h && ((spr_x + size_x*8 >= 128) && spr_x < 448)) ||
 				 (flip_h && ((spr_x - size_x*8 < 448) && spr_x >= 128)) ) {
 				if( spriteCount < 80 ) {
+					/* gens64: link the entry before to this one. In the 3-player mode the game's
+					   own entries (the HUD, 0-13) are not rewritten; a frame without a chip
+					   sprite (scene change) ends the list at entry 13 (paprium_sprite_stop),
+					   and the players' sprites drawn after it were never shown again. */
+					if( spriteCount > 0 )
+						paprium_s.ram[0xB02 + (spriteCount-1)*8] = spriteCount;
 					*(uint16*) (paprium_s.ram + 0xB00 + spriteCount*8) = spr_y & 0x3FF;
 					*(uint16*) (paprium_s.ram + 0xB02 + spriteCount*8) = ((size_x-1) << 10) + ((size_y-1) << 8) + (spriteCount+1);
 					*(uint16*) (paprium_s.ram + 0xB04 + spriteCount*8) = sprAttr + ((vram / 0x20) & 0x7FF);
