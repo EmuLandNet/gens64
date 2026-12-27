@@ -45,6 +45,7 @@
 #include "ym_audio.h"
 #include "gens.h"
 #include "Rom.h"
+#include "paprium.h"	// 27.12: Paprium_Firmware
 #include "save.h"
 #include "movie.h"
 #include "movie_play.h"
@@ -173,8 +174,8 @@ static bool is_folder(const char *path)
 
 void Gui_Find_Bios(void)
 {
-	enum { B_TMSS, B_32G, B_32M, B_32S, B_US, B_EU, B_JA, B_N };
-	char *field[B_N] = { Genesis_Bios, _32X_Genesis_Bios, _32X_Master_Bios, _32X_Slave_Bios, US_CD_Bios, EU_CD_Bios, JA_CD_Bios };
+	enum { B_TMSS, B_32G, B_32M, B_32S, B_US, B_EU, B_JA, B_PAP, B_N };
+	char *field[B_N] = { Genesis_Bios, _32X_Genesis_Bios, _32X_Master_Bios, _32X_Slave_Bios, US_CD_Bios, EU_CD_Bios, JA_CD_Bios, Paprium_Firmware };
 	bool changed = false;
 	for (int b = 0; b < B_N; b++)
 	{
@@ -206,6 +207,8 @@ void Gui_Find_Bios(void)
 			else if (len == 2048 && crc == 0xDD9C46B8u) kind = B_32M;
 			else if (len == 1024 && crc == 0xBFDA1FE5u) kind = B_32S;
 			else if (len == 2048 && crc == 0x3F888CF4u) kind = B_TMSS;
+			else if (len == 0x40000 && !memcmp(buf, "AFRF", 4))
+				kind = B_PAP;	// 27.12: Paprium's Little-Man Firmware (FAFR, 16-bit pairs swapped)
 			else if ((len == 0x20000 || len == 0x40000) && !memcmp(buf + 0x100, "SEGA", 4))
 				kind = buf[0x1F0] == 'U' ? B_US : buf[0x1F0] == 'E' ? B_EU : buf[0x1F0] == 'J' ? B_JA : -1;
 			if (kind == b)

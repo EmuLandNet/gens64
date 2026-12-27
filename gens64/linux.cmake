@@ -58,7 +58,7 @@ foreach(cpu Main Sub)
 endforeach()
 set_source_files_properties(${GENS_STAR_SOURCES} PROPERTIES GENERATED TRUE
   OBJECT_DEPENDS ${STAR2C}/x86ops.h COMPILE_OPTIONS "-I${STAR2C};-Wno-unused-label")
-set_source_files_properties(src/core/yx5200.c src/core/paprium.c src/core/cd_chd.c PROPERTIES COMPILE_OPTIONS "-std=gnu99")
+set_source_files_properties(src/core/yx5200.c src/core/paprium.c src/core/paprium_lm.c src/core/cd_chd.c PROPERTIES COMPILE_OPTIONS "-std=gnu99")
 
 if(CMAKE_SYSTEM_PROCESSOR MATCHES "^(x86_64|AMD64|amd64)$")
   set(GENS_MARCH -march=x86-64)
@@ -85,7 +85,7 @@ function(gens64_linux_options t)
        -Wno-error=incompatible-function-pointer-types -Wno-error=invalid-token-paste>)
 endfunction()
 
-add_library(gens_core STATIC ${GENS_CORE_SOURCES} ${GENS_STAR_SOURCES} src/core/paprium.c src/core/core_posix.c)
+add_library(gens_core STATIC ${GENS_CORE_SOURCES} ${GENS_STAR_SOURCES} src/core/paprium.c src/core/paprium_lm.c src/core/core_posix.c)
 add_dependencies(gens_core gens64_version)
 gens64_linux_options(gens_core)
 target_include_directories(gens_core BEFORE PRIVATE ${R}/src/core/nowin)

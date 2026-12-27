@@ -29,6 +29,7 @@
 #include "vdp_rend.h"
 #include "io.h"
 #include "Rom.h"
+#include "paprium.h"	// 27.12: CPU > Paprium: Little-Man Firmware
 #include "movie.h"
 #include "sound_core.h"
 #include "Mem_M68k.h"
@@ -84,6 +85,14 @@ static void cb_tmss(Fl_Widget *, void *)
 	// TMSS (24.12): the BIOS at a hard reset, from the next one on (off in a movie and in netplay)
 	Gens64_TMSS = !Gens64_TMSS;
 	Gui_Info(Gens64_TMSS ? tr("TMSS on (at the next hard reset)") : tr("TMSS off"), 2000, true);
+	Gui_Update_Menu();
+}
+static void cb_paprium_fw(Fl_Widget *, void *)
+{
+	// 27.12: the Little-Man Firmware or the built-in emulation for Paprium, from the next power-on (hard reset)
+	Paprium_Use_Firmware = !Paprium_Use_Firmware;
+	Gui_Info(Paprium_Use_Firmware ? tr("Paprium: Little-Man Firmware (at the next hard reset)") :
+		tr("Paprium: built-in emulation (at the next hard reset)"), 2500, true);
 	Gui_Update_Menu();
 }
 static void cb_reset(Fl_Widget *, void *v)
@@ -335,6 +344,9 @@ static void build_menu(void)
 		// inactive without the BIOS, in netplay and in a movie (it does nothing there; 24.12)
 		item("&CPU/&TMSS", NULL, cb_tmss, 0, T | (Gens64_TMSS ? FL_MENU_VALUE : 0) | (bf && !Netplay_Active() && !MainMovie.Status ? 0 : I));
 	}
+	// 27.12: Paprium's chip: the Little-Man Firmware (paprium_lm.c) or the built-in code; not in a movie or netplay
+	item("&CPU/&Paprium: Little-Man Firmware", NULL, cb_paprium_fw, 0, T | (Paprium_Use_Firmware ? FL_MENU_VALUE : 0) |
+		(!Netplay_Active() && !MainMovie.Status ? 0 : I));
 	item("&CPU/68000 RAM &2 MB (debug)", NULL, cb_m68k_ram, 0, T | (Ram_2MB_Setting ? FL_MENU_VALUE : 0) | D | NL);
 	item("&CPU/&Hard Reset", "ResetKey", cb_cmd, GUI_HARD_RESET, game);
 	if (SegaCD_Started)

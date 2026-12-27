@@ -34,6 +34,7 @@
 #include "core_config.h"
 #include "core_host.h"
 #include "io.h"
+#include "paprium.h"	// 27.12: the Little-Man Firmware
 #include "Rom.h"
 #include "save.h"
 #include "movie.h"
@@ -80,7 +81,7 @@ void Options_Default_Dirs(const char *data)
 	}
 	make_dir((std::string(data) + "bios").c_str());
 	// the BIOS files: the folder for now (the file chooser opens there)
-	char *bios[] = { Genesis_Bios, _32X_Genesis_Bios, _32X_Master_Bios, _32X_Slave_Bios, US_CD_Bios, EU_CD_Bios, JA_CD_Bios };
+	char *bios[] = { Genesis_Bios, _32X_Genesis_Bios, _32X_Master_Bios, _32X_Slave_Bios, US_CD_Bios, EU_CD_Bios, JA_CD_Bios, Paprium_Firmware };
 	for (char *b : bios)
 		snprintf(b, 1024, "%sbios/", data);
 	paths_changed = true;
@@ -194,6 +195,7 @@ void Options_Save_Config(void (*set)(const char *section, const char *key, const
 		set("General", "32X 68000 Bios", _32X_Genesis_Bios);
 		set("General", "32X Master SH2 Bios", _32X_Master_Bios);
 		set("General", "32X Slave SH2 Bios", _32X_Slave_Bios);
+		set("General", "Paprium Firmware", Paprium_Firmware);	// 27.12
 	}
 }
 
@@ -1003,11 +1005,11 @@ void Gui_Directories(void)
 
 void Gui_Bios_Files(void)
 {
-	static const char *labels[] = { "TMSS", "M68000", "Master SH2", "Slave SH2", "USA", "Europe", "Japan" };
-	char *values[] = { Genesis_Bios, _32X_Genesis_Bios, _32X_Master_Bios, _32X_Slave_Bios, US_CD_Bios, EU_CD_Bios, JA_CD_Bios };
-	static const char *groups[] = { "Mega Drive / Genesis", "32X BIOS files", "SEGA CD BIOS files" };
-	static const int starts[] = { 0, 1, 4 };
-	if (path_dialog(tr("BIOS files configuration"), labels, values, 7, false, groups, starts, 3))
+	static const char *labels[] = { "TMSS", "M68000", "Master SH2", "Slave SH2", "USA", "Europe", "Japan", "Little-Man Firmware" };
+	char *values[] = { Genesis_Bios, _32X_Genesis_Bios, _32X_Master_Bios, _32X_Slave_Bios, US_CD_Bios, EU_CD_Bios, JA_CD_Bios, Paprium_Firmware };
+	static const char *groups[] = { "Mega Drive / Genesis", "32X BIOS files", "SEGA CD BIOS files", "Paprium" };
+	static const int starts[] = { 0, 1, 4, 7 };
+	if (path_dialog(tr("BIOS files configuration"), labels, values, 8, false, groups, starts, 4))
 	{
 		Gui_Find_Bios();	// a folder given: the files in it (20.12)
 		Init_Genesis_Bios();

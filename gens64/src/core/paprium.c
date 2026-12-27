@@ -21,7 +21,10 @@
 #include "gens64_addr.h"
 #include "Star_68k.h"
 #include "paprium.h"
+#include "paprium_lm.h"
 #include "psg.h"
+
+void M68K_Set_Rom_Fetch(void);
 
 /* -DPAPRIUM_TRACE: commands to paprium_trace.txt (debugging) */
 #ifdef PAPRIUM_TRACE
@@ -1535,6 +1538,12 @@ static void paprium_audio(int samples)
 
 void Paprium_Frame(int pal, int sound)
 {
+	if (LM_Active())	/* gens64 (27.12): the Little-Man Firmware (paprium_lm.c) */
+	{
+		paprium_out_count = 0;
+		LM_Frame();
+		return;
+	}
 	paprium_sound_on = sound;
 	/* 48000 samples a second; a frame is 262 (NTSC) or 313 (PAL) lines of 3420 master clocks */
 	uint32 clock = pal ? 53203424u : 53693175u;
@@ -1572,6 +1581,7 @@ void Paprium_Mix(int **buf, int length)
 
 void Paprium_Close(void)
 {
+	LM_Close();
 	mus_close();
 }
 
@@ -1715,6 +1725,8 @@ void Paprium_Install(void **rb, void **rw, void **wb, void **ww)
 	}
 	wb[0] = (void *)write_byte;
 	ww[0] = (void *)write_word;
+	if (LM_Active())
+		LM_Install(rb, rw, wb, ww);
 	if (rb[20] != (void *)io_rb)
 	{
 		io_read_byte = (rd_fn)rb[20];
@@ -1729,6 +1741,8 @@ void Paprium_Install(void **rb, void **rw, void **wb, void **ww)
 
 int Paprium_Fetch(struct STARSCREAM_PROGRAMREGION *f)
 {
+	if (LM_Active())
+		return LM_Fetch(f);
 	f[0].lowaddr = 0x000000;
 	f[0].highaddr = 0x00FFFF;
 	f[0].offset = GA(paprium_s.ram);
@@ -1748,6 +1762,8 @@ unsigned int Paprium_DMA_Word(unsigned int a)
 		if (a != run_last + 2) { if (run_len && runs_len < 4000) runs_len += sprintf(runs + runs_len, " %X:%X", run_start, run_len); run_start = a; run_len = 0; }
 		run_len++; run_last = a; }
 #endif
+	if (LM_Active())
+		return LM_DMA_Word(a);
 	return read_word(a & 0xFFFFFE);
 }
 
@@ -1762,7 +1778,23 @@ int Paprium_Detect(void)
 	for (i = 0; i < 11; i++)
 		if (Rom_Data[(0x183 + i) ^ 1] != (uint8)id[i])
 			return 0;
+	LM_Detect();	/* gens64 (27.12): the next reset is a power-on */
 	return 1;
+}
+
+void Paprium_Power_On(void)
+{
+	LM_Power_Next();
+}
+
+/* gens64: emulator check at 8A4F4 -> BCC82: writes F0FF to CRAM and reads it back. The real VDP keeps only the
+   colour bits (Genesis Plus GX too); Gens returns the whole word, the game then takes itself for an emulator, skips
+   setting up its interrupt vectors in the chip's RAM and crashes. Here the check always answers "real console"
+   (moveq #0,d0; rts). */
+static void patch_emulator_check(void)
+{
+	*(uint16*)(Rom_Data + 0x8a4f4) = 0x7000;
+	*(uint16*)(Rom_Data + 0x8a4f6) = 0x4e75;
 }
 
 /* paprium_init() of the GPGX code (run on every reset there too) */
@@ -1770,6 +1802,17 @@ void Paprium_Reset(void)
 {
 	int ptr;
 
+	if (LM_Reset())	/* gens64 (27.12): the Little-Man Firmware runs the chip (paprium_lm.c) */
+	{
+		mus_close();
+		PSG_Write(0x9F); PSG_Write(0xBF); PSG_Write(0xDF); PSG_Write(0xFF);
+		memset(&paprium_box, 0, sizeof(paprium_box));
+		memset(&pap, 0, sizeof(pap));
+		pap.tmss = 1;
+		patch_emulator_check();
+		M68K_Set_Rom_Fetch();
+		return;
+	}
 	mus_close();
 	/* gens64: the minigame plays PSG notes straight from the 68000.  A reset
 	   between a note and its release left that PSG channel sounding (the
@@ -1829,26 +1872,32 @@ void Paprium_Reset(void)
 	*(uint16*)(Rom_Data + 0xb90b4) = 0x0000;
 	*(uint16*)(Rom_Data + 0xb90b6) = 0x0003;
 
-	/* gens64: emulator check at 8A4F4 -> BCC82: writes F0FF to CRAM and reads it back. The real VDP
-	   keeps only the colour bits (Genesis Plus GX too); Gens returns the whole word, the game then
-	   takes itself for an emulator, skips setting up its interrupt vectors in the chip's RAM and
-	   crashes. Here the check always answers "real console" (moveq #0,d0; rts). */
-	*(uint16*)(Rom_Data + 0x8a4f4) = 0x7000;
-	*(uint16*)(Rom_Data + 0x8a4f6) = 0x4e75;
+	patch_emulator_check();
 
 	paprium_s.echo_pan = 0;	/* gens64: was rand() */
 
 	paprium_s.music_segment = -1;
 	pap.track_last = 0;
+	M68K_Set_Rom_Fetch();	/* gens64 (27.12): this mode's regions (the firmware's at another power-on) */
 }
 
 /* ======================= gens64: savestate ======================= */
 
-typedef char paprium_state_fits[(sizeof(struct paprium_t) + sizeof(pap) + 16 <= PAPRIUM_STATE_SIZE) ? 1 : -1];
+typedef char paprium_state_fits[(sizeof(struct paprium_t) + sizeof(pap) + 16 <= PAPRIUM_HLE_STATE_SIZE) ? 1 : -1];
+
+int Paprium_State_Size(void)
+{
+	return LM_Active() ? LM_State_Size() : PAPRIUM_HLE_STATE_SIZE;
+}
 
 void Paprium_Save(unsigned char *data)
 {
-	memset(data, 0, PAPRIUM_STATE_SIZE);
+	if (LM_Active())
+	{
+		LM_Save(data);
+		return;
+	}
+	memset(data, 0, PAPRIUM_HLE_STATE_SIZE);
 	memcpy(data, "PAPR", 4);
 	memcpy(data + 16, &paprium_s, sizeof(struct paprium_t));
 	memcpy(data + 16 + sizeof(struct paprium_t), &pap, sizeof(pap));
@@ -1856,6 +1905,11 @@ void Paprium_Save(unsigned char *data)
 
 void Paprium_Load(const unsigned char *data)
 {
+	if (LM_Active())
+	{
+		LM_Load(data);
+		return;
+	}
 	if (memcmp(data, "PAPR", 4))
 		return;
 	memcpy(&paprium_s, data + 16, sizeof(struct paprium_t));

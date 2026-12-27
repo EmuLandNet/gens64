@@ -174,8 +174,8 @@ endfunction()
 # OFF leaves it out: the hooks become empty and the ROM does not boot.
 option(GENS64_PAPRIUM "Paprium cartridge processor (src/core/paprium.c)" ON)
 if(GENS64_PAPRIUM)
-  target_sources(gens_core PRIVATE src/core/paprium.c)
-  set_source_files_properties(src/core/paprium.c PROPERTIES COMPILE_OPTIONS "-std=gnu99")
+  target_sources(gens_core PRIVATE src/core/paprium.c src/core/paprium_lm.c)
+  set_source_files_properties(src/core/paprium.c src/core/paprium_lm.c PROPERTIES COMPILE_OPTIONS "-std=gnu99")
 endif()
 gens64_compile_options(gens_core ${R}/src/core/core_compat.h)
 # stage 3 (docs/core-split.md): <windows.h> and the other Windows headers fail in the core

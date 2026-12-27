@@ -382,6 +382,8 @@ void M68K_Reset(int System_ID, char Hard)
 	{
 		if (Hard && Rom_Mapper == ROM_MAPPER_MEGASD)
 			MegaSD_Power_On();	/* gens64: the MegaSD's ROM image as loaded */
+		if (Hard && Rom_Mapper == ROM_MAPPER_PAPRIUM)
+			Paprium_Power_On();	/* gens64 (27.12): the cartridge's chip powers on again */
 		Mapper_Reset();	/* gens64: ROMs over 6 MB (nothing otherwise) */
 		if (YX5200_On)
 			YX5200_Reset();	/* gens64: MP3 player */

@@ -11,10 +11,21 @@ extern "C" {
 
 #define ROM_MAPPER_PAPRIUM 3
 
-/* fixed size of the savestate block (the same in the x86 and x86-64 builds) */
-#define PAPRIUM_STATE_SIZE 0x47000
+/* fixed size of the savestate block of the high-level code (the same in the x86 and x86-64 builds); with the
+   Little-Man Firmware (paprium_lm.c) the block is larger: PAPRIUM_STATE_SIZE is the size this session */
+#define PAPRIUM_HLE_STATE_SIZE 0x47000
+
+/* gens64 (27.12): the Little-Man Firmware file and whether it is used (Rom.cpp; [General] Paprium Firmware,
+   [Options] Paprium Firmware On) */
+extern char Paprium_Firmware[1024];
+extern int Paprium_Use_Firmware;
 
 #ifdef GENS64_PAPRIUM
+
+#define PAPRIUM_STATE_SIZE Paprium_State_Size()
+int Paprium_State_Size(void);
+/* a hard reset: the next Paprium_Reset is a power-on */
+void Paprium_Power_On(void);
 
 struct STARSCREAM_PROGRAMREGION;
 
@@ -40,6 +51,8 @@ void Paprium_Load(const unsigned char *data);
 
 #else
 
+#define PAPRIUM_STATE_SIZE PAPRIUM_HLE_STATE_SIZE
+#define Paprium_Power_On() ((void)0)
 #define Paprium_Detect() 0
 #define Paprium_Reset() ((void)0)
 #define Paprium_Install(rb, rw, wb, ww) ((void)0)

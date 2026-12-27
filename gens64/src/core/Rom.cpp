@@ -41,6 +41,7 @@ char _32X_Genesis_Bios[1024];
 char _32X_Master_Bios[1024];
 char _32X_Slave_Bios[1024];
 char Genesis_Bios[1024];
+extern "C" { char Paprium_Firmware[1024]; int Paprium_Use_Firmware = 1; }	// gens64 (27.12): paprium.h
 
 
 void Get_Name_From_Path(char *Full_Path, char *Name)
