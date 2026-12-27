@@ -5,7 +5,7 @@ on [Gens Re-Recording](https://github.com/TASEmulators/gens-rerecording) (v11c, 
 native 64-bit program. Movies (.gmv) recorded with Gens Re-Recording r341 play back in sync: the test
 suite of 19 movies (Mega Drive, Sega CD, 32X) matches the original build frame by frame.
 
-Version: 2.31.
+Version: 2.32 WIP.
 
 Forum topic: https://www.emu-land.net/forum/index.php?topic=93643
 

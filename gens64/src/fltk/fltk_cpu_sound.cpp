@@ -314,8 +314,16 @@ void Gui_Sound_Chip(int which)
 	case GUI_SOUND_PCM: now = PCM_Enable = !PCM_Enable; on = tr("PCM Sound Enabled"); off = tr("PCM Sound Disabled"); break;
 	case GUI_SOUND_PWM: now = PWM_Enable = !PWM_Enable; on = tr("PWM Sound Enabled"); off = tr("PWM Sound Disabled"); break;
 	case GUI_SOUND_CDDA: now = CDDA_Enable = !CDDA_Enable; on = tr("CD Audio Enabled"); off = tr("CD Audio Sound Disabled"); break;
-	case GUI_SOUND_CONSOLE_FILTER: now = Sound_Console_Filter = !Sound_Console_Filter; on = tr("Console filter on"); off = tr("Console filter off"); break;
-	case GUI_SOUND_DATENMEISTER: now = Datenmeister_Enable = !Datenmeister_Enable; on = tr("Datenmeister Enabled"); off = tr("Datenmeister Disabled"); break;
+	case GUI_SOUND_CONSOLE_FILTER:	// off
+	case GUI_SOUND_FILTER_MD:
+	case GUI_SOUND_FILTER_MD2:
+		// the console's low-pass on the sound heard (sound_core.c): the sound only
+		Sound_Console_Filter = which == GUI_SOUND_FILTER_MD ? 1 : which == GUI_SOUND_FILTER_MD2 ? 2 : 0;
+		Core_Info(Sound_Console_Filter == 1 ? tr("Console filter: Mega Drive") : Sound_Console_Filter == 2 ?
+			tr("Console filter: Mega Drive 2") : tr("Console filter off"));
+		Gui_Update_Menu();
+		return;
+	case GUI_SOUND_DATENMEISTER: now = Datenmeister_Enable = !Datenmeister_Enable; on = tr("DT (Paprium) Enabled"); off = tr("DT (Paprium) Disabled"); break;
 	case GUI_SOUND_YM_GENS:
 	case GUI_SOUND_YM_YMFM:
 	case GUI_SOUND_YM_YMFM_3438:
@@ -331,16 +339,59 @@ void Gui_Sound_Chip(int which)
 	Gui_Update_Menu();
 }
 
-// Volume Control (VolumeProc): the sliders change the volume at once; Cancel puts it back
+// Volume Control (VolumeProc): the sliders change the volume at once; Cancel puts it back. Under each slider its
+// value in percent (256 = 100%), which takes a number too; a double click on a slider sets it to 100% (27.12)
 static Fl_Double_Window *volume_win;
 #define VOLUMES 8
 static unsigned short volume_before[VOLUMES];
 static unsigned short *volumes[VOLUMES] = { &MastVol, &YM2612Vol, &PSGVol, &DACVol, &PCMVol, &CDDAVol, &PWMVol,
 	&DatenmeisterVol };
+static Fl_Slider *volume_sliders[VOLUMES];
+static Fl_Int_Input *volume_inputs[VOLUMES];
+
+static void volume_show(int i)
+{
+	char t[16];
+	snprintf(t, sizeof(t), "%d", (*volumes[i] * 100 + 128) / 256);
+	volume_inputs[i]->value(t);
+}
+
+static void volume_set(int i, int v)
+{
+	v = v < 0 ? 0 : v > 256 ? 256 : v;
+	*volumes[i] = (unsigned short) v;
+	volume_sliders[i]->value(256 - v);
+	volume_show(i);
+}
+
+// a slider whose double click puts it back to 100%
+class Volume_Slider : public Fl_Slider
+{
+public:
+	Volume_Slider(int x, int y, int w, int h) : Fl_Slider(x, y, w, h) {}
+	int handle(int e) override
+	{
+		if (e == FL_PUSH && Fl::event_clicks() > 0)
+		{
+			volume_set((int) (intptr_t) user_data(), 256);
+			return 1;
+		}
+		return Fl_Slider::handle(e);
+	}
+};
 
 static void volume_slider(Fl_Widget *w, void *v)
 {
-	*volumes[(intptr_t) v] = (unsigned short) (256 - (int) ((Fl_Slider *) w)->value());
+	int i = (int) (intptr_t) v;
+	*volumes[i] = (unsigned short) (256 - (int) ((Fl_Slider *) w)->value());
+	volume_show(i);
+}
+
+static void volume_input(Fl_Widget *w, void *v)
+{
+	int i = (int) (intptr_t) v, p = atoi(((Fl_Int_Input *) w)->value());
+	p = p < 0 ? 0 : p > 100 ? 100 : p;
+	volume_set(i, (p * 256 + 50) / 100);
 }
 
 static void volume_close(Fl_Widget *, void *v)
@@ -360,21 +411,32 @@ void Gui_Volume_Control(void)
 		volume_win->show();
 		return;
 	}
-	static const char *names[VOLUMES] = { "Master", "YM2612", "PSG", "DAC", "PCM", "CDDA", "PWM", "Datenmeister" };
-	const int W = VOLUMES * 74 + 20, H = 290;
+	static const char *names[VOLUMES] = { "Master", "YM2612", "PSG", "DAC", "PCM", "CDDA", "PWM", "DT (Paprium)" };
+	const int W = VOLUMES * 74 + 20, H = 320;
 	volume_win = new Fl_Double_Window(W, H, tr("Volume Control"));
 	for (int i = 0; i < VOLUMES; i++)
 	{
+		const int x = 10 + i * 74;
 		volume_before[i] = *volumes[i];
-		Fl_Slider *s = new Fl_Slider(10 + i * 74 + 24, 14, 26, 200);
+		Fl_Slider *s = volume_sliders[i] = new Volume_Slider(x + 24, 14, 26, 200);
 		s->type(FL_VERT_NICE_SLIDER);
 		s->bounds(0, 256);	// top: the loudest (256), as the trackbars of Gens.exe
 		s->step(1);
 		int v = *volumes[i] > 256 ? 256 : *volumes[i];
 		s->value(256 - v);
 		s->callback(volume_slider, (void *) (intptr_t) i);
-		Fl_Box *l = new Fl_Box(10 + i * 74, 218, 74, 20, tr(names[i]));
+		s->tooltip(tr("Double click: 100%"));
+		Fl_Box *l = new Fl_Box(x, 218, 74, 20, tr(names[i]));
 		l->labelsize(12);
+		Fl_Int_Input *in = volume_inputs[i] = new Fl_Int_Input(x + 14, 240, 38, 22);
+		in->textsize(12);
+		in->maximum_size(3);
+		in->when(FL_WHEN_ENTER_KEY | FL_WHEN_RELEASE);
+		in->callback(volume_input, (void *) (intptr_t) i);
+		Fl_Box *pc = new Fl_Box(x + 52, 240, 14, 22, "%");
+		pc->labelsize(12);
+		pc->align(FL_ALIGN_INSIDE | FL_ALIGN_LEFT);
+		volume_show(i);
 	}
 	Fl_Return_Button *ok = new Fl_Return_Button(W - 190, H - 40, 85, 28, "OK");
 	ok->callback(volume_close, NULL);

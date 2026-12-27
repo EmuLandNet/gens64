@@ -100,7 +100,7 @@ elseif(APPLE)
   gens64_linux_options(gens-fltk)
   set_target_properties(gens-fltk PROPERTIES OUTPUT_NAME Gens64
     MACOSX_BUNDLE_INFO_PLIST ${R}/src/fltk/macos/Info.plist.in
-    MACOSX_BUNDLE_SHORT_VERSION_STRING 2.31 MACOSX_BUNDLE_BUNDLE_VERSION 2.31)
+    MACOSX_BUNDLE_SHORT_VERSION_STRING 2.32 MACOSX_BUNDLE_BUNDLE_VERSION 2.32)
   target_link_libraries(gens-fltk PRIVATE gens_core gens_lua gens_7z gens_zlib fltk::gl fltk::images fltk::fltk SDL3::SDL3-static
     Threads::Threads ${CMAKE_DL_LIBS} "-framework IOKit" "-framework CoreFoundation")
 else()

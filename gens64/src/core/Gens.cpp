@@ -1076,6 +1076,9 @@ extern "C"
 
 inline static int* LeftAudioBuffer() {	return disableSound2 ? Seg_Junk : Seg_L;	}
 inline static int* RightAudioBuffer() {	return disableSound2 ? Seg_Junk : Seg_R;	}
+// gens64 (27.12): the Mega CD's and the 32X's sound, mixed past the console's filter on the hardware
+inline static int* ExtLeftBuffer() {	return disableSound2 ? Seg_Junk : Sound_Console_Filter ? Seg_Ext_L : Seg_L;	}
+inline static int* ExtRightBuffer() {	return disableSound2 ? Seg_Junk : Sound_Console_Filter ? Seg_Ext_R : Seg_R;	}
 
 void Render_MD_Screen()
 {
@@ -1308,7 +1311,7 @@ int Do_Genesis_Frame(bool fast)
 	}
 	YM_Audio_Frame(LeftAudioBuffer(), RightAudioBuffer(), Seg_Length, !disableSound);	// gens64: the YM2612 heard (ym_audio.h)
 	PSG_Audio_Frame(LeftAudioBuffer(), RightAudioBuffer(), Seg_Length, !disableSound);	// gens64: the PSG heard (psg_audio.h)
-	CD32X_Audio_Frame(LeftAudioBuffer(), RightAudioBuffer(), Seg_Length, !disableSound);	// gens64: PCM, PWM (cd32x_audio.h)
+	CD32X_Audio_Frame(ExtLeftBuffer(), ExtRightBuffer(), Seg_Length, !disableSound);	// gens64: PCM, PWM (cd32x_audio.h)
 	if (Gens64_Prefetch_Hack) Gens64_Prefetch_Flush(); // gens64: Escape 2042
 	if (Rom_Mapper == ROM_MAPPER_PAPRIUM) // gens64: the cartridge's processor, every frame
 	{
@@ -2013,7 +2016,7 @@ int Do_32X_Frame(bool fast)
 	}
 	YM_Audio_Frame(LeftAudioBuffer(), RightAudioBuffer(), Seg_Length, !disableSound);	// gens64: the YM2612 heard (ym_audio.h)
 	PSG_Audio_Frame(LeftAudioBuffer(), RightAudioBuffer(), Seg_Length, !disableSound);	// gens64: the PSG heard (psg_audio.h)
-	CD32X_Audio_Frame(LeftAudioBuffer(), RightAudioBuffer(), Seg_Length, !disableSound);	// gens64: PCM, PWM (cd32x_audio.h)
+	CD32X_Audio_Frame(ExtLeftBuffer(), ExtRightBuffer(), Seg_Length, !disableSound);	// gens64: PCM, PWM (cd32x_audio.h)
 	if(!disableSound && !disableSound2)
 	{
 		Sound_Filter_Frame();	// gens64 (27.12): Sound > Console Filter
@@ -2379,12 +2382,12 @@ static int cd32x_frame(bool fast, bool acc)
 	{
 		PSG_Special_Update();
 		YM2612_Special_Update();
-		int *cdbuf[2] = { LeftAudioBuffer(), RightAudioBuffer() };
+		int *cdbuf[2] = { ExtLeftBuffer(), ExtRightBuffer() };
 		Update_CD_Audio(cdbuf, Seg_Length);
 	}
 	YM_Audio_Frame(LeftAudioBuffer(), RightAudioBuffer(), Seg_Length, !disableSound);	// gens64: the YM2612 heard (ym_audio.h)
 	PSG_Audio_Frame(LeftAudioBuffer(), RightAudioBuffer(), Seg_Length, !disableSound);	// gens64: the PSG heard (psg_audio.h)
-	CD32X_Audio_Frame(LeftAudioBuffer(), RightAudioBuffer(), Seg_Length, !disableSound);	// gens64: PCM, PWM (cd32x_audio.h)
+	CD32X_Audio_Frame(ExtLeftBuffer(), ExtRightBuffer(), Seg_Length, !disableSound);	// gens64: PCM, PWM (cd32x_audio.h)
 	if(!disableSound && !disableSound2)
 	{
 		Sound_Filter_Frame();	// gens64 (27.12): Sound > Console Filter
@@ -3068,8 +3071,8 @@ int Do_SegaCD_Frame(bool fast)
 
 	if(!disableSound)
 	{
-		buf[0] = LeftAudioBuffer();
-		buf[1] = RightAudioBuffer();
+		buf[0] = ExtLeftBuffer();
+		buf[1] = ExtRightBuffer();
 
 		PSG_Special_Update();
 		YM2612_Special_Update();
@@ -3077,7 +3080,7 @@ int Do_SegaCD_Frame(bool fast)
 	}
 	YM_Audio_Frame(LeftAudioBuffer(), RightAudioBuffer(), Seg_Length, !disableSound);	// gens64: the YM2612 heard (ym_audio.h)
 	PSG_Audio_Frame(LeftAudioBuffer(), RightAudioBuffer(), Seg_Length, !disableSound);	// gens64: the PSG heard (psg_audio.h)
-	CD32X_Audio_Frame(LeftAudioBuffer(), RightAudioBuffer(), Seg_Length, !disableSound);	// gens64: PCM, PWM (cd32x_audio.h)
+	CD32X_Audio_Frame(ExtLeftBuffer(), ExtRightBuffer(), Seg_Length, !disableSound);	// gens64: PCM, PWM (cd32x_audio.h)
 	if(!disableSound && !disableSound2)
 	{
 		Sound_Filter_Frame();	// gens64 (27.12): Sound > Console Filter
@@ -3375,8 +3378,8 @@ int Do_SegaCD_Frame_Cycle_Accurate(bool fast)
 
 	if(!disableSound)
 	{
-		buf[0] = LeftAudioBuffer();
-		buf[1] = RightAudioBuffer();
+		buf[0] = ExtLeftBuffer();
+		buf[1] = ExtRightBuffer();
 
 		PSG_Special_Update();
 		YM2612_Special_Update();
@@ -3384,7 +3387,7 @@ int Do_SegaCD_Frame_Cycle_Accurate(bool fast)
 	}
 	YM_Audio_Frame(LeftAudioBuffer(), RightAudioBuffer(), Seg_Length, !disableSound);	// gens64: the YM2612 heard (ym_audio.h)
 	PSG_Audio_Frame(LeftAudioBuffer(), RightAudioBuffer(), Seg_Length, !disableSound);	// gens64: the PSG heard (psg_audio.h)
-	CD32X_Audio_Frame(LeftAudioBuffer(), RightAudioBuffer(), Seg_Length, !disableSound);	// gens64: PCM, PWM (cd32x_audio.h)
+	CD32X_Audio_Frame(ExtLeftBuffer(), ExtRightBuffer(), Seg_Length, !disableSound);	// gens64: PCM, PWM (cd32x_audio.h)
 	if(!disableSound && !disableSound2)
 	{
 		Sound_Filter_Frame();	// gens64 (27.12): Sound > Console Filter

@@ -1287,6 +1287,13 @@ static void synth_write(uint32_t a, uint32_t d, uint32_t lanes)
 
 /* ======================= the bus ======================= */
 
+/* the idle skip (27.12, as FBNeo's): see lm_idle_skip */
+static uint32_t idle_pc = 0xFFFFFFFFu;	/* the firmware's thread loop (jal l3_thread; j .), when recognised */
+static int probing, probe_fail;
+static uint32_t probe_hash;
+static uint64_t idle_horizon;		/* the passes are alike up to here (0: unknown) */
+static void idle_forget(void) { idle_horizon = 0; }
+
 static int bus_fault;		/* set by an access that the NEORV32 ends in a bus fault (no ack) */
 
 /* WRAM: KB 11-26 and 48-63 locked, KB 27-47 by WLOCK */
@@ -1303,6 +1310,8 @@ static inline int wram_locked(uint32_t a)
 static uint32_t bus_read(uint32_t a, int n)
 {
 	uint32_t r = a >> 24;
+	if (probing && r == 0x06)
+		probe_fail = 1;
 	switch (r)
 	{
 	case 0x00:
@@ -1394,9 +1403,21 @@ static uint32_t bus_read(uint32_t a, int n)
 	}
 }
 
+static void probe_write(uint32_t a, uint32_t v, int n);
+
 static void bus_write(uint32_t a, uint32_t v, int n)
 {
 	uint32_t r = a >> 24, d = bus_data(v, n), lanes = lanes_of(a, n);
+	if (probing)
+	{
+		probe_write(a, v, n);
+		if (probe_fail)
+			return;
+		probing = 0;	/* the store leaves memory as it is: done for its cost */
+		bus_write(a, v, n);
+		probing = 1;
+		return;
+	}
 	switch (r)
 	{
 	case 0x00:
@@ -1485,6 +1506,8 @@ enum { EXC_IALIGN = 0, EXC_IACCESS = 1, EXC_ILLEGAL = 2, EXC_BREAK = 3, EXC_LALI
 
 static void trap(uint32_t cause, uint32_t epc, uint32_t tval)
 {
+	if (probing)
+		probe_fail = 1;
 	lm.mepc = epc;
 	lm.mcause = cause;
 	lm.mtval = tval;
@@ -1530,6 +1553,8 @@ static uint32_t csr_read(uint32_t c, int *ok)
 static void csr_write(uint32_t c, uint32_t v)
 {
 	uint64_t mc;
+	if (probing)
+		probe_fail = 1;
 	switch (c)
 	{
 	case 0x300: lm.mstatus = v & 0x88; break;
@@ -1577,6 +1602,11 @@ static void rv_step(void)
 	uint32_t pend;
 
 	/* interrupts: NEORV32 1.4.8.1 latches a level while its mie bit is set (irq_buf) */
+	if (probing)
+	{
+		probe_hash = (probe_hash ^ pc) * 0x01000193u;
+		goto fetch;
+	}
 	if (lm.cycles >= syn_next)
 		syn_events();
 	if (lm.cycles >= timer_fire)
@@ -1597,7 +1627,7 @@ static void rv_step(void)
 		}
 	}
 
-	/* fetch */
+fetch:
 	switch (pc >> 24)
 	{
 	case 0x00:
@@ -1814,10 +1844,148 @@ static void rv_step(void)
 	}
 }
 
+/* the idle skip: the firmware has nothing to do most of the time and spins in its thread loop, polling memory and
+   the timer. When one pass of that loop changes nothing, the passes up to the next interrupt or synth event are
+   skipped at their exact cost (cycles and instructions), as FBNeo does. A pass is probed on a copy of the state:
+   no interrupt, no store that would change memory, no synth access, no CSR write, the callee-saved registers as
+   they were when it is back at the loop. Passes depend on the timer only through comparisons that flip once, so
+   equal probes (cost, instructions, the path) at the first and the last pass mean the passes between are equal.
+   The last passes run for real, so the registers are the ones they would have been */
+typedef struct { uint64_t cost, insns; uint32_t hash; } lm_pass;
+static lm_pass idle_pass;
+static uint64_t idle_cost;
+static int idle_backoff, idle_wait;
+static lm_t probe_save;
+
+static void probe_write(uint32_t a, uint32_t v, int n)
+{
+	uint8_t *p = NULL;
+	uint32_t m;
+	switch (a >> 24)
+	{
+	case 0x00: return;
+	case 0x80: if (wram_locked(a)) return; p = wram + (a & 0xFFFF); break;
+	case 0x02: if (a & 0x800000) return; p = ramdp + (a & 0x1FFF); break;
+	case 0x03: p = ws + (a & (WS_SIZE - 1)); break;
+	case 0x04: if (a & 0x800000) return; p = Rom_Data + (a & 0x7FFFFF & Rom_Mask); break;
+	case 0x05: p = bat + (a & (BAT_SIZE - 1)); break;
+	case 0x08:
+		if ((lm.xcfg & 0x10000) && (a & (XRAM_SIZE - 1)) < 0x10000) return;
+		p = xram + (a & (XRAM_SIZE - 1));
+		break;
+	case 0x09: p = cram + (a & (CRAM_SIZE - 1)); break;
+	default: probe_fail = 1; return;
+	}
+	m = n == 4 ? 0xFFFFFFFFu : n == 2 ? 0xFFFFu : 0xFFu;
+	if (((n == 4 ? rd32(p) : n == 2 ? rd16(p) : *p) & m) != (v & m))
+		probe_fail = 1;
+}
+
+/* one pass of the thread loop as if it started at the given time */
+static int lm_probe(uint64_t start, lm_pass *r)
+{
+	static const uint8_t live[] = { 2, 3, 4, 8, 9, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27 };
+	int ok, bf = bus_fault;
+	unsigned i;
+	memcpy(&probe_save, &lm, sizeof(lm));
+	lm.cycles = start;
+	probing = 1;
+	probe_fail = 0;
+	probe_hash = 0x811C9DC5u;
+	do
+		rv_step();
+	while (!probe_fail && lm.pc != idle_pc && lm.cycles < start + 0x4000);
+	probing = 0;
+	ok = !probe_fail && lm.pc == idle_pc && lm.cycles < start + 0x4000;
+	for (i = 0; i < sizeof(live) && ok; i++)
+		if (lm.x[live[i]] != probe_save.x[live[i]])
+			ok = 0;
+	r->cost = lm.cycles - start;
+	r->insns = lm.instret - probe_save.instret;
+	r->hash = probe_hash;
+	memcpy(&lm, &probe_save, sizeof(lm));
+	bus_fault = bf;
+	return ok;
+}
+
+static int lm_probe_same(uint64_t start, const lm_pass *p0)
+{
+	lm_pass p;
+	return lm_probe(start, &p) && p.cost == p0->cost && p.insns == p0->insns && p.hash == p0->hash;
+}
+
+static void lm_idle_skip(uint64_t limit)
+{
+	uint64_t now = lm.cycles, n, k, far;
+	if (!(lm.mstatus & 8) || ((irq_lines & lm.mie) | lm.irq_buf))
+		return;
+	if (now >= timer_fire || now >= syn_next)
+		return;
+	far = now + 0x100000;
+	if (timer_fire < far) far = timer_fire;
+	if (syn_next < far) far = syn_next;
+	if (limit > far) limit = far;
+
+	if (idle_horizon && now <= idle_horizon)
+	{
+		k = (limit - now) / idle_pass.cost;
+		if (k < 3)
+			return;
+		n = (idle_horizon - now) / idle_pass.cost;
+		if (n > k - 1) n = k - 1;
+	}
+	else
+	{
+		lm_pass p0;
+		uint64_t m;
+		idle_horizon = 0;
+		if (idle_wait) { idle_wait--; return; }
+		if (idle_cost && (limit - now) / idle_cost < 3)
+			return;	/* too short to gain anything */
+		if (!lm_probe(now, &p0) || p0.cost == 0)
+		{
+			idle_backoff = idle_backoff ? (idle_backoff < 64 ? idle_backoff * 2 : 64) : 1;
+			idle_wait = idle_backoff;
+			return;
+		}
+		idle_backoff = 0;
+		idle_cost = p0.cost;
+		k = (limit - now) / p0.cost;
+		if (k < 3)
+			return;
+		/* how far the passes stay alike (up to the timer, the next synth event or about a frame), so the next
+		   slices need no probe */
+		m = (far - now) / p0.cost;
+		if (m < k) m = k;
+		m--;
+		if (!lm_probe_same(now + m * p0.cost, &p0))
+		{
+			uint64_t lo = 0, hi = m;	/* pass lo is like pass 0, pass hi is not */
+			while (hi - lo > 1)
+			{
+				uint64_t mid = lo + (hi - lo) / 2;
+				if (lm_probe_same(now + mid * p0.cost, &p0)) lo = mid; else hi = mid;
+			}
+			m = lo;
+		}
+		idle_pass = p0;
+		idle_horizon = now + m * p0.cost;
+		n = m < k - 1 ? m : k - 1;
+	}
+	lm.cycles += n * idle_pass.cost;
+	lm.instret += n * idle_pass.insns;
+}
+
+static int idle_skip_on = 1;
+
 static void lm_run_until(uint64_t target)
 {
 	while (lm.cycles < target)
+	{
+		if (lm.pc == idle_pc && idle_skip_on)
+			lm_idle_skip(target);
 		rv_step();
+	}
 }
 
 /* ======================= time ======================= */
@@ -1892,6 +2060,7 @@ static unsigned window_pop(void)
 {
 	unsigned v = rd16(ws + (lm.sptr & (WS_SIZE - 2)));
 	lm.sptr = (lm.sptr + 2) & (WS_SIZE - 1);
+	idle_forget();
 	if (lm.remaining)
 	{
 		if (lm.remaining == 1)
@@ -1943,6 +2112,7 @@ static void write_word68(uint32_t a, unsigned d)
 	if (a >= 0x2000)
 		return;
 	lm_sync();
+	idle_forget();
 	if (a >= 0x1FE0)
 	{
 		if ((a & 0x1E) == 0x0A)
@@ -2159,6 +2329,12 @@ static void lm_memories_power_on(void)
 {
 	memset(irom, 0, sizeof(irom));
 	memcpy(irom, fw_irom, IROM_SIZE);
+	/* the idle skip's loop (Little-Man 1.x: jal l3_thread; j 0xD64), as FBNeo recognises it */
+	idle_pc = (rd32(irom + 0xD64) == 0xDC5FF0EFu && rd32(irom + 0xD68) == 0xFFDFF06Fu) ? 0xD64 : 0xFFFFFFFFu;
+	idle_skip_on = !getenv("GENS64_PAPRIUM_NO_IDLE_SKIP");
+	idle_forget();
+	idle_cost = 0;
+	idle_backoff = idle_wait = 0;
 	memset(wram, 0, sizeof(wram));
 	memcpy(wram + 0x2C00, fw_wram, 0x8000);
 	memset(ramdp, 0, sizeof(ramdp));
@@ -2284,9 +2460,13 @@ void LM_Power_Next(void)
 	lm_power_pending = 1;
 }
 
+static void ref_take(void);
+
 /* every reset; returns 1 when the firmware runs */
 int LM_Reset(void)
 {
+	int power = lm_power_pending;
+	idle_forget();
 	if (lm_power_pending)
 	{
 		lm_power_pending = 0;
@@ -2302,6 +2482,8 @@ int LM_Reset(void)
 		lm_dbg("LM boot: released=%d cycles=%llu pc=%08X ctrl=%02X cache=%08X loaded=%X\n", !(lm.ctrl & 1),
 			(unsigned long long)lm.cycles, lm.pc, lm.ctrl, lm.cache, lm.cache_loaded);
 	lm.released = 1;
+	if (power)
+		ref_take();	/* the reference of the compact states */
 	lm.fb = lm.cycles;
 	lm.fo = m68k_now();
 	return 1;
@@ -2341,9 +2523,9 @@ unsigned int LM_DMA_Word(unsigned int a)
 static int16_t frame_out[2][SYN_OUT_MAX];
 static int frame_n;
 
-/* the chip's level against the YM2612: x1.75 (fitted to track 01 against its MP3, the soundtrack as the cart plays
-   it on a console: the synth's DTOUT output was about 1.75 times too quiet next to the FM). The heard output only. */
-#define LM_OUT_GAIN_Q8	448
+/* the chip's level against the YM2612: x2.89 (x1.75 fitted to track 01 against its MP3, the soundtrack as the cart
+   plays it on a console, then x1.65 by the user's ear: his sliders YM2612 155 / DT 256). The heard output only. */
+#define LM_OUT_GAIN_Q8	740
 
 /* the frame's sound (the DT output of the synth, 48 kHz) resampled into the output and added to it */
 void LM_Mix(int **buf, int length, int vol)
@@ -2375,6 +2557,7 @@ void LM_Frame(void)
 	if (lm.cycles < t_vs)
 		lm_run_until(t_vs);
 	lm.vscnt = (lm.vscnt + 1) & 0xFFFF;
+	idle_forget();
 	lm_run_until(t_end);
 	lm.fb = t_end;
 	lm.fo = 0;
@@ -2397,32 +2580,178 @@ void LM_Close(void)
 
 /* ======================= savestate ======================= */
 
-/* saved: the state, WRAM, RAMDP, the workspace, the SRAM, CRAM past the bank image except the SFX bank (a copy of
-   the ROM made at every boot); the battery is in Gens's SRAM (saved with it) */
+/* the old layout (PAPRLM1 / PAPRLM2 up to 27.12): the state, WRAM, RAMDP, the workspace, the SRAM, CRAM past the
+   bank image except the SFX bank (a copy of the ROM made at every boot), the battery; 4.4 MB. Still loaded */
 #define CRAM_SAVE_A	BANK_IMAGE
 #define CRAM_SAVE_A_END	0x200000
 #define CRAM_SAVE_B	0x290000
-#define LM_STATE_BODY	(sizeof(lm_t) + WRAM_SIZE + RAMDP_SIZE + WS_SIZE + XRAM_SIZE + \
-			 (CRAM_SAVE_A_END - CRAM_SAVE_A) + (CRAM_SIZE - CRAM_SAVE_B) + BAT_SIZE)
+
+/* the compact layout (27.12, as FBNeo's): saved whole the state, WRAM, RAMDP, the workspace, the battery and the
+   work regions of CRAM and the SRAM (the areas the firmware keeps writing while a game runs). The other pages of
+   CRAM and the SRAM are what the power-on boot left (the bank images, the tables, the SFX bank): a page of them is
+   saved only when it differs from that reference, in one of LM_SLOTS slots, so the size stays the same for the
+   session (rewind, netplay, the movie's states). A state carries the reference's hash: a state of another firmware
+   loads with a warning. Measured (the first level, the music test): no page outside the work regions changes */
+#define LM_PAGE		0x1000
+#define LM_SLOTS	64
+static const struct { uint32_t xr, a, b; } lm_work[] = {	/* xr: 0 CRAM, 1 the SRAM */
+	{ 0, 0x152000, 0x162000 }, { 0, 0x170000, 0x172000 }, { 0, 0x1B0000, 0x1E0000 }, { 1, 0x18000, 0x1E000 },
+};
+#define LM_NWORK	(sizeof(lm_work) / sizeof(lm_work[0]))
+static uint8_t *ref_cram, *ref_xram;		/* what the power-on boot left */
+static uint8_t work_pg[(CRAM_SIZE + XRAM_SIZE) / LM_PAGE];	/* page (CRAM pages, then the SRAM's) in a work region */
+static uint32_t ref_hash;
+static int ref_ok, ref_warned;
+
+static uint32_t work_size(void)
+{
+	uint32_t i, n = 0;
+	for (i = 0; i < LM_NWORK; i++)
+		n += lm_work[i].b - lm_work[i].a;
+	return n;
+}
+
+#define LM_STATE_BODY	(sizeof(lm_t) + WRAM_SIZE + RAMDP_SIZE + WS_SIZE + BAT_SIZE + work_size() + \
+			 LM_SLOTS * (4 + LM_PAGE))
+
+static uint8_t *page_of(uint32_t g, uint8_t **ref)
+{
+	if (g < CRAM_SIZE / LM_PAGE)
+	{
+		if (ref) *ref = ref_cram + g * LM_PAGE;
+		return cram + g * LM_PAGE;
+	}
+	g -= CRAM_SIZE / LM_PAGE;
+	if (ref) *ref = ref_xram + g * LM_PAGE;
+	return xram + g * LM_PAGE;
+}
+
+/* after the power-on boot */
+static void ref_take(void)
+{
+	uint32_t i, g, h = 0x811C9DC5u;
+	if (!ref_cram)
+	{
+		ref_cram = (uint8_t *)malloc(CRAM_SIZE);
+		ref_xram = (uint8_t *)malloc(XRAM_SIZE);
+		if (!ref_cram || !ref_xram)
+			return;
+	}
+	memset(work_pg, 0, sizeof(work_pg));
+	for (i = 0; i < LM_NWORK; i++)
+		for (g = lm_work[i].a / LM_PAGE; g < lm_work[i].b / LM_PAGE; g++)
+			work_pg[g + (lm_work[i].xr ? CRAM_SIZE / LM_PAGE : 0)] = 1;
+	memcpy(ref_cram, cram, CRAM_SIZE);
+	memcpy(ref_xram, xram, XRAM_SIZE);
+	for (g = 0; g < sizeof(work_pg); g++)
+	{
+		const uint8_t *q;
+		if (work_pg[g])
+			continue;
+		q = page_of(g, NULL);
+		for (i = 0; i < LM_PAGE; i++)
+			h = (h ^ q[i]) * 0x01000193u;
+	}
+	ref_hash = h;
+	ref_ok = 1;
+	ref_warned = 0;
+}
 
 int LM_State_Size(void)
 {
 	return (int)((16 + LM_STATE_BODY + 0xFFF) & ~0xFFFu);
 }
 
+static void put32(unsigned char *p, uint32_t v) { p[0] = v; p[1] = v >> 8; p[2] = v >> 16; p[3] = v >> 24; }
+static uint32_t get32(const unsigned char *p) { return p[0] | p[1] << 8 | p[2] << 16 | (uint32_t)p[3] << 24; }
+
 void LM_Save(unsigned char *d)
 {
-	unsigned char *p = d + 16;
+	unsigned char *p = d + 16, *tab;
+	uint32_t i, g, n = 0, over = 0;
 	memset(d, 0, 16);
 	memcpy(d, "PALM", 4);
+	d[4] = 3;	/* the compact layout */
+	put32(d + 8, ref_hash);
 	memcpy(p, &lm, sizeof(lm)); p += sizeof(lm);
 	memcpy(p, wram, WRAM_SIZE); p += WRAM_SIZE;
 	memcpy(p, ramdp, RAMDP_SIZE); p += RAMDP_SIZE;
 	memcpy(p, ws, WS_SIZE); p += WS_SIZE;
-	memcpy(p, xram, XRAM_SIZE); p += XRAM_SIZE;
-	memcpy(p, cram + CRAM_SAVE_A, CRAM_SAVE_A_END - CRAM_SAVE_A); p += CRAM_SAVE_A_END - CRAM_SAVE_A;
-	memcpy(p, cram + CRAM_SAVE_B, CRAM_SIZE - CRAM_SAVE_B); p += CRAM_SIZE - CRAM_SAVE_B;
-	memcpy(p, bat, BAT_SIZE);
+	memcpy(p, bat, BAT_SIZE); p += BAT_SIZE;
+	for (i = 0; i < LM_NWORK; i++)
+	{
+		memcpy(p, (lm_work[i].xr ? xram : cram) + lm_work[i].a, lm_work[i].b - lm_work[i].a);
+		p += lm_work[i].b - lm_work[i].a;
+	}
+	tab = p;
+	p += LM_SLOTS * 4;
+	memset(tab, 0xFF, LM_SLOTS * 4);
+	for (g = 0; ref_ok && g < sizeof(work_pg); g++)
+	{
+		uint8_t *ref, *m;
+		if (work_pg[g])
+			continue;
+		m = page_of(g, &ref);
+		if (!memcmp(m, ref, LM_PAGE))
+			continue;
+		if (n == LM_SLOTS)
+		{
+			over++;
+			continue;
+		}
+		put32(tab + n * 4, g);
+		memcpy(p + n * LM_PAGE, m, LM_PAGE);
+		n++;
+	}
+	put32(d + 12, n);
+	if (over)
+		Core_Info("Paprium: the state lacks some cart memory (too many changed pages)");
+}
+
+static void lm_load_compact(const unsigned char *d)
+{
+	idle_forget();
+	const unsigned char *p = d + 16, *tab;
+	uint32_t i, g, n = get32(d + 12);
+	if (memcmp(((const lm_t *)p)->magic, "PAPRLM2", 8) || n > LM_SLOTS)
+		return;
+	if (!ref_ok)
+		return;
+	if (get32(d + 8) != ref_hash && !ref_warned)
+	{
+		ref_warned = 1;
+		Core_Info("Paprium: the state comes from another firmware start-up");
+	}
+	memcpy(&lm, p, sizeof(lm)); p += sizeof(lm);
+	memcpy(wram, p, WRAM_SIZE); p += WRAM_SIZE;
+	memcpy(ramdp, p, RAMDP_SIZE); p += RAMDP_SIZE;
+	memcpy(ws, p, WS_SIZE); p += WS_SIZE;
+	memcpy(bat, p, BAT_SIZE); p += BAT_SIZE;
+	for (i = 0; i < LM_NWORK; i++)
+	{
+		memcpy((lm_work[i].xr ? xram : cram) + lm_work[i].a, p, lm_work[i].b - lm_work[i].a);
+		p += lm_work[i].b - lm_work[i].a;
+	}
+	tab = p;
+	p += LM_SLOTS * 4;
+	/* the pages outside the work regions: the reference, then the saved ones */
+	for (g = 0; g < sizeof(work_pg); g++)
+	{
+		uint8_t *ref, *m;
+		if (work_pg[g])
+			continue;
+		m = page_of(g, &ref);
+		if (memcmp(m, ref, LM_PAGE))
+			memcpy(m, ref, LM_PAGE);
+	}
+	for (i = 0; i < n; i++)
+	{
+		g = get32(tab + i * 4);
+		if (g < sizeof(work_pg) && !work_pg[g])
+			memcpy(page_of(g, NULL), p + i * LM_PAGE, LM_PAGE);
+	}
+	update_lines();
+	syn_schedule();
 }
 
 void LM_Load(const unsigned char *d)
@@ -2430,6 +2759,12 @@ void LM_Load(const unsigned char *d)
 	const unsigned char *p = d + 16;
 	if (memcmp(d, "PALM", 4))
 		return;
+	idle_forget();
+	if (d[4] == 3)
+	{
+		lm_load_compact(d);
+		return;
+	}
 	if (!memcmp(((const lm_t *)p)->magic, "PAPRLM1", 8))
 	{
 		/* 27.12 (0ccb6e0 / 81b0a89): no synth state yet, its registers in sy[0x000-0x0FF] */

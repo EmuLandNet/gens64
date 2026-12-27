@@ -393,10 +393,13 @@ static void build_menu(void)
 	if ((!Genesis_Started && !SegaCD_Started) || _32X_Started)
 		last_chip = item("&Sound/P&WM", NULL, cb_chip, GUI_SOUND_PWM, T | (PWM_Enable ? FL_MENU_VALUE : 0) | NL);
 	if ((!Genesis_Started && !SegaCD_Started && !_32X_Started) || Rom_Mapper == ROM_MAPPER_PAPRIUM)	// 27.12
-		last_chip = item("&Sound/Da&tenmeister", NULL, cb_chip, GUI_SOUND_DATENMEISTER, T | (Datenmeister_Enable ? FL_MENU_VALUE : 0) | NL);
+		last_chip = item("&Sound/D&T (Paprium)", NULL, cb_chip, GUI_SOUND_DATENMEISTER, T | (Datenmeister_Enable ? FL_MENU_VALUE : 0) | NL);
 	menubar->mode(last_chip, menubar->mode(last_chip) | D);
 	// 27.12: the console's analogue low-pass on all the sound heard (sound_core.c)
-	item("&Sound/Console &Filter", NULL, cb_chip, GUI_SOUND_CONSOLE_FILTER, T | (Sound_Console_Filter ? FL_MENU_VALUE : 0) | D);
+	int filt = item("&Sound/Console &Filter/&Off", NULL, cb_chip, GUI_SOUND_CONSOLE_FILTER, R | (!Sound_Console_Filter ? FL_MENU_VALUE : 0));
+	item("&Sound/Console &Filter/&Mega Drive", NULL, cb_chip, GUI_SOUND_FILTER_MD, R | (Sound_Console_Filter == 1 ? FL_MENU_VALUE : 0));
+	item("&Sound/Console &Filter/Mega Drive &2", NULL, cb_chip, GUI_SOUND_FILTER_MD2, R | (Sound_Console_Filter == 2 ? FL_MENU_VALUE : 0));
+	menubar->mode(filt - 1, menubar->mode(filt - 1) | D);	// the submenu's own entry (just before its first item): a divider under it
 	// the YM2612 heard (ym_audio.h): not the emulation, free in netplay
 	item("&Sound/YM2612 c&ore/&ymfm: YM2612 (Mega Drive 1)", NULL, cb_chip, GUI_SOUND_YM_YMFM, R | (YM_Audio_Core == YM_AUDIO_YMFM ? FL_MENU_VALUE : 0));
 	item("&Sound/YM2612 c&ore/ymfm: YM&3438 (Mega Drive 2)", NULL, cb_chip, GUI_SOUND_YM_YMFM_3438, R | (YM_Audio_Core == YM_AUDIO_YMFM_3438 ? FL_MENU_VALUE : 0));

@@ -21,8 +21,9 @@ extern unsigned int Sound_Extrapol[312][2];
 void Sound_Set_Tables(void);
 
 /* Sound > Console Filter (27.12): the console's analogue low-pass on the frame's samples, in place, once a frame
-   before the interface takes them; off by default */
-extern int Sound_Console_Filter;
+   before the interface takes them, then the units past it (Seg_Ext) added; off by default */
+extern int Sound_Console_Filter;	/* 0 off, 1 Mega Drive, 2 Mega Drive 2 */
+extern int Seg_Ext_L[882], Seg_Ext_R[882];	/* what is mixed after the filter (Sega CD, 32X), while it is on */
 void Sound_Filter_Frame(void);
 
 #ifdef __cplusplus

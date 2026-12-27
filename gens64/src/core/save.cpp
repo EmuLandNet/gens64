@@ -346,6 +346,17 @@ int Load_State(char *Name)
 			len += MEGASD_CD_STATE_SIZE;
 		fseek(f, 0, SEEK_SET);
 	}
+	// gens64 (27.12): a Paprium state of the old layout (4.4 MB, before the compact one) is longer than this
+	// session's: it is the last block, read it whole
+	if (Rom_Mapper == ROM_MAPPER_PAPRIUM && !SegaCD_Started && !_32X_Started)
+	{
+		long size;
+		fseek(f, 0, SEEK_END);
+		size = ftell(f);
+		fseek(f, 0, SEEK_SET);
+		if (size > len && size <= (long)MAX_STATE_FILE_LENGTH)
+			len = (int)size;
+	}
 
 	memset(buf, 0, len);
 	if (fread(buf, 1, len, f))
