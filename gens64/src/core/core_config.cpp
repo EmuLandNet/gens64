@@ -163,6 +163,7 @@ int Load_Config_Core(const char *Conf_File)
 			PCM_Enable = Ini_Get_Int("Sound", "PCM State", 1);
 			PWM_Enable = Ini_Get_Int("Sound", "PWM State", 1);
 			CDDA_Enable = Ini_Get_Int("Sound", "CDDA State", 1);
+			Datenmeister_Enable = Ini_Get_Int("Sound", "Datenmeister State", 1);
 		}
 	}
 	else
@@ -173,6 +174,7 @@ int Load_Config_Core(const char *Conf_File)
 		PCM_Enable = Ini_Get_Int("Sound", "PCM State", 1);
 		PWM_Enable = Ini_Get_Int("Sound", "PWM State", 1);
 		CDDA_Enable = Ini_Get_Int("Sound", "CDDA State", 1);
+		Datenmeister_Enable = Ini_Get_Int("Sound", "Datenmeister State", 1);
 	}
 
 	// gens64: YM2612 / DAC High Quality removed (the better sound: another chip, ym_audio.h): always off,
@@ -186,6 +188,7 @@ int Load_Config_Core(const char *Conf_File)
 	PCMVol = (Ini_Get_Int("Sound", "PCM Volume", 256) & 0x1FF);
 	CDDAVol = (Ini_Get_Int("Sound", "CDDA Volume", 256) & 0x1FF);
 	PWMVol = (Ini_Get_Int("Sound", "PWM Volume", 256) & 0x1FF);
+	DatenmeisterVol = (Ini_Get_Int("Sound", "Datenmeister Volume", 256) & 0x1FF);
 
 	Country = Ini_Get_Int("CPU", "Country", -1);
 	Country_Order[0] = Ini_Get_Int("CPU", "Prefered Country 1", 0);

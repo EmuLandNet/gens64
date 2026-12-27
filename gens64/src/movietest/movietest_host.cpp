@@ -17,6 +17,7 @@
 #include "psg.h"
 #include "pcm.h"
 #include "pwm.h"
+#include "paprium.h"	// Datenmeister_Enable
 #include "Cd_sys.h"
 
 // ---- core_host.h ----
@@ -53,14 +54,14 @@ extern "C" int Core_Change_Sound(void)
 	if (Sound_Enable)
 	{
 		Sound_Enable = 0;
-		YM2612_Enable = PSG_Enable = DAC_Enable = PWM_Enable = CDDA_Enable = 0;	// not PCM_Enable
+		YM2612_Enable = PSG_Enable = DAC_Enable = PWM_Enable = CDDA_Enable = Datenmeister_Enable = 0;	// not PCM_Enable
 	}
 	else
 	{
 		Sound_Set_Tables();	// Init_Sound
 		Sound_Enable = 1;
 		Z80_State |= 1;		// Change_Z80
-		YM2612_Enable = PSG_Enable = DAC_Enable = PCM_Enable = PWM_Enable = CDDA_Enable = 1;
+		YM2612_Enable = PSG_Enable = DAC_Enable = PCM_Enable = PWM_Enable = CDDA_Enable = Datenmeister_Enable = 1;
 	}
 	return 1;
 }

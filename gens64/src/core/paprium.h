@@ -19,6 +19,8 @@ extern "C" {
    [Options] Paprium Firmware On) */
 extern char Paprium_Firmware[1024];
 extern int Paprium_Use_Firmware;
+extern unsigned int Datenmeister_Enable;	/* Sound > Datenmeister: the cart's sound heard (not the emulation) */
+extern unsigned short DatenmeisterVol;	/* Volume Control, 256 = as made */
 
 #ifdef GENS64_PAPRIUM
 

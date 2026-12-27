@@ -1565,9 +1565,12 @@ void Paprium_Frame(int pal, int sound)
 /* the frame's sound (48 kHz) resampled to the output and added to it */
 void Paprium_Mix(int **buf, int length)
 {
+	int vol = Datenmeister_Enable ? DatenmeisterVol : 0;	/* Sound > Datenmeister, Volume Control: the output only */
+	if (vol <= 0)
+		return;
 	if (LM_Active())
 	{
-		LM_Mix(buf, length);
+		LM_Mix(buf, length, vol);
 		return;
 	}
 	int i, n = paprium_out_count;
@@ -1579,8 +1582,8 @@ void Paprium_Mix(int **buf, int length)
 		unsigned long long x = (unsigned long long)i * (unsigned)n * 65536u / (unsigned)length;
 		int k = (int)(x >> 16), f = (int)(x & 0xFFFF);
 		int k1 = k + 1 < n ? k + 1 : k;
-		buf[0][i] += paprium_out[0][k] + (((paprium_out[0][k1] - paprium_out[0][k]) * f) >> 16);
-		buf[1][i] += paprium_out[1][k] + (((paprium_out[1][k1] - paprium_out[1][k]) * f) >> 16);
+		buf[0][i] += ((paprium_out[0][k] + (((paprium_out[0][k1] - paprium_out[0][k]) * f) >> 16)) * vol) >> 8;
+		buf[1][i] += ((paprium_out[1][k] + (((paprium_out[1][k1] - paprium_out[1][k]) * f) >> 16)) * vol) >> 8;
 	}
 }
 

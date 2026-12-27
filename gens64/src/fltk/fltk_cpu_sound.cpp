@@ -314,6 +314,7 @@ void Gui_Sound_Chip(int which)
 	case GUI_SOUND_PCM: now = PCM_Enable = !PCM_Enable; on = tr("PCM Sound Enabled"); off = tr("PCM Sound Disabled"); break;
 	case GUI_SOUND_PWM: now = PWM_Enable = !PWM_Enable; on = tr("PWM Sound Enabled"); off = tr("PWM Sound Disabled"); break;
 	case GUI_SOUND_CDDA: now = CDDA_Enable = !CDDA_Enable; on = tr("CD Audio Enabled"); off = tr("CD Audio Sound Disabled"); break;
+	case GUI_SOUND_DATENMEISTER: now = Datenmeister_Enable = !Datenmeister_Enable; on = tr("Datenmeister Enabled"); off = tr("Datenmeister Disabled"); break;
 	case GUI_SOUND_YM_GENS:
 	case GUI_SOUND_YM_YMFM:
 	case GUI_SOUND_YM_YMFM_3438:
@@ -331,8 +332,10 @@ void Gui_Sound_Chip(int which)
 
 // Volume Control (VolumeProc): the sliders change the volume at once; Cancel puts it back
 static Fl_Double_Window *volume_win;
-static unsigned short volume_before[7];
-static unsigned short *volumes[7] = { &MastVol, &YM2612Vol, &PSGVol, &DACVol, &PCMVol, &CDDAVol, &PWMVol };
+#define VOLUMES 8
+static unsigned short volume_before[VOLUMES];
+static unsigned short *volumes[VOLUMES] = { &MastVol, &YM2612Vol, &PSGVol, &DACVol, &PCMVol, &CDDAVol, &PWMVol,
+	&DatenmeisterVol };
 
 static void volume_slider(Fl_Widget *w, void *v)
 {
@@ -342,7 +345,7 @@ static void volume_slider(Fl_Widget *w, void *v)
 static void volume_close(Fl_Widget *, void *v)
 {
 	if (v)	// Cancel
-		for (int i = 0; i < 7; i++)
+		for (int i = 0; i < VOLUMES; i++)
 			*volumes[i] = volume_before[i];
 	volume_win->hide();
 	Fl::delete_widget(volume_win);
@@ -356,20 +359,20 @@ void Gui_Volume_Control(void)
 		volume_win->show();
 		return;
 	}
-	static const char *names[7] = { "Master", "YM2612", "PSG", "DAC", "PCM", "CDDA", "PWM" };
-	const int W = 7 * 62 + 20, H = 290;
+	static const char *names[VOLUMES] = { "Master", "YM2612", "PSG", "DAC", "PCM", "CDDA", "PWM", "Datenmeister" };
+	const int W = VOLUMES * 74 + 20, H = 290;
 	volume_win = new Fl_Double_Window(W, H, tr("Volume Control"));
-	for (int i = 0; i < 7; i++)
+	for (int i = 0; i < VOLUMES; i++)
 	{
 		volume_before[i] = *volumes[i];
-		Fl_Slider *s = new Fl_Slider(10 + i * 62 + 16, 14, 26, 200);
+		Fl_Slider *s = new Fl_Slider(10 + i * 74 + 24, 14, 26, 200);
 		s->type(FL_VERT_NICE_SLIDER);
 		s->bounds(0, 256);	// top: the loudest (256), as the trackbars of Gens.exe
 		s->step(1);
 		int v = *volumes[i] > 256 ? 256 : *volumes[i];
 		s->value(256 - v);
 		s->callback(volume_slider, (void *) (intptr_t) i);
-		Fl_Box *l = new Fl_Box(10 + i * 62, 218, 58, 20, tr(names[i]));
+		Fl_Box *l = new Fl_Box(10 + i * 74, 218, 74, 20, tr(names[i]));
 		l->labelsize(12);
 	}
 	Fl_Return_Button *ok = new Fl_Return_Button(W - 190, H - 40, 85, 28, "OK");
@@ -405,6 +408,7 @@ void Cpu_Sound_Save_Config(void (*set)(const char *section, const char *key, con
 	SET_INT("Sound", "PCM State", PCM_Enable);
 	SET_INT("Sound", "PWM State", PWM_Enable);
 	SET_INT("Sound", "CDDA State", CDDA_Enable);
+	SET_INT("Sound", "Datenmeister State", Datenmeister_Enable);	// 27.12
 	SET_INT("Sound", "YM2612 Core", YM_Audio_Core);
 	SET_INT("Sound", "Master Volume", MastVol);
 	SET_INT("Sound", "YM2612 Volume", YM2612Vol);
@@ -413,5 +417,6 @@ void Cpu_Sound_Save_Config(void (*set)(const char *section, const char *key, con
 	SET_INT("Sound", "PCM Volume", PCMVol);
 	SET_INT("Sound", "CDDA Volume", CDDAVol);
 	SET_INT("Sound", "PWM Volume", PWMVol);
+	SET_INT("Sound", "Datenmeister Volume", DatenmeisterVol);
 #undef SET_INT
 }

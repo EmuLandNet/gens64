@@ -392,6 +392,8 @@ static void build_menu(void)
 	}
 	if ((!Genesis_Started && !SegaCD_Started) || _32X_Started)
 		last_chip = item("&Sound/P&WM", NULL, cb_chip, GUI_SOUND_PWM, T | (PWM_Enable ? FL_MENU_VALUE : 0) | NL);
+	if ((!Genesis_Started && !SegaCD_Started && !_32X_Started) || Rom_Mapper == ROM_MAPPER_PAPRIUM)	// 27.12
+		last_chip = item("&Sound/Da&tenmeister", NULL, cb_chip, GUI_SOUND_DATENMEISTER, T | (Datenmeister_Enable ? FL_MENU_VALUE : 0) | NL);
 	menubar->mode(last_chip, menubar->mode(last_chip) | D);
 	// the YM2612 heard (ym_audio.h): not the emulation, free in netplay
 	item("&Sound/YM2612 c&ore/&ymfm: YM2612 (Mega Drive 1)", NULL, cb_chip, GUI_SOUND_YM_YMFM, R | (YM_Audio_Core == YM_AUDIO_YMFM ? FL_MENU_VALUE : 0));
@@ -502,6 +504,7 @@ static void build_menu(void)
 	item("&Tools/VDP S&prites", NULL, cb_cmd, GUI_VDP_SPRITES, game);
 	item("&Tools/M&68k Debug", NULL, cb_cmd, GUI_M68K_DEBUG, game);
 	item("&Tools/&z80 Debug", NULL, cb_cmd, GUI_Z80_DEBUG, game | D);
+	item("&Tools/FPS &Counter", "ShowFPSKey", cb_cmd, GUI_SHOW_FPS, T | (Show_FPS ? FL_MENU_VALUE : 0));	// 27.12: as Settings > FPS > Enable
 	item("&Tools/&Frame Counter", "ShowFrameCounterKey", cb_cmd, GUI_SHOW_FRAME_COUNTER, T | (FrameCounterEnabled ? FL_MENU_VALUE : 0));
 	item("&Tools/&Lag Counter", "ShowLagCounterKey", cb_cmd, GUI_SHOW_LAG_COUNTER, T | (LagCounterEnabled ? FL_MENU_VALUE : 0));
 	item("&Tools/Counters in &Frames", "ToggleCounterTimeUnitKey", cb_cmd, GUI_TOGGLE_TIME_UNIT, T | (FrameCounterFrames ? FL_MENU_VALUE : 0));

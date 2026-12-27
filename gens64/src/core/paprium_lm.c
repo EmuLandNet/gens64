@@ -2329,7 +2329,7 @@ static int16_t frame_out[2][SYN_OUT_MAX];
 static int frame_n;
 
 /* the frame's sound (the DT output of the synth, 48 kHz) resampled into the output and added to it */
-void LM_Mix(int **buf, int length)
+void LM_Mix(int **buf, int length, int vol)
 {
 	int i, n = frame_n;
 	if (n <= 0 || length <= 0)
@@ -2339,8 +2339,8 @@ void LM_Mix(int **buf, int length)
 		unsigned long long x = (unsigned long long)i * (unsigned)n * 65536u / (unsigned)length;
 		int k = (int)(x >> 16), f = (int)(x & 0xFFFF);
 		int k1 = k + 1 < n ? k + 1 : k;
-		buf[0][i] += frame_out[0][k] + (((frame_out[0][k1] - frame_out[0][k]) * f) >> 16);
-		buf[1][i] += frame_out[1][k] + (((frame_out[1][k1] - frame_out[1][k]) * f) >> 16);
+		buf[0][i] += ((frame_out[0][k] + (((frame_out[0][k1] - frame_out[0][k]) * f) >> 16)) * vol) >> 8;
+		buf[1][i] += ((frame_out[1][k] + (((frame_out[1][k1] - frame_out[1][k]) * f) >> 16)) * vol) >> 8;
 	}
 }
 

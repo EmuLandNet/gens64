@@ -24,6 +24,7 @@
 #include "psg.h"
 #include "pcm.h"
 #include "pwm.h"
+#include "paprium.h"	// Datenmeister_Enable
 #include "Cd_sys.h"
 #include "luascript.h"
 #include "host_archives.h"
@@ -163,7 +164,7 @@ extern "C" int Core_Change_Sound(void)
 	{
 		Sound_Out_Close();
 		Sound_Enable = 0;
-		YM2612_Enable = PSG_Enable = DAC_Enable = PWM_Enable = CDDA_Enable = 0;	// not PCM_Enable (as Gens.exe)
+		YM2612_Enable = PSG_Enable = DAC_Enable = PWM_Enable = CDDA_Enable = Datenmeister_Enable = 0;	// not PCM_Enable (as Gens.exe)
 		Core_Info_L("Sound Disabled", "Sound Disabled");
 	}
 	else
@@ -173,7 +174,7 @@ extern "C" int Core_Change_Sound(void)
 			if (!Gui_Batch) fprintf(stderr, "gens-fltk: no sound output: %s\n", Sound_Out_Error());
 		Sound_Enable = 1;
 		Z80_State |= 1;		// Change_Z80
-		YM2612_Enable = PSG_Enable = DAC_Enable = PCM_Enable = PWM_Enable = CDDA_Enable = 1;
+		YM2612_Enable = PSG_Enable = DAC_Enable = PCM_Enable = PWM_Enable = CDDA_Enable = Datenmeister_Enable = 1;
 		Core_Info_L("Sound Enabled", "Sound Enabled");
 	}
 	Gui_Update_Menu();
