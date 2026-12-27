@@ -200,6 +200,14 @@ static inline unsigned rom_byte68(uint32_t a)	/* ROM byte a (68000 order) */
 	return Rom_Data[(a & Rom_Mask) ^ 1];
 }
 
+/* the console model the cart reports (CART_FPGA_SPEC 3.4: $1FE4 bits 8-10 the model, bit 6 "unknown console"):
+   Genesis on an American console, Mega Drive otherwise. (27.12: bit 6 set by mistake for Genesis made the game
+   take the console for an unknown one, and then skip frames at random at the start of every scene.) */
+static inline uint32_t console_model(void)
+{
+	return (Game_Mode && !CPU_Mode) ? 1 : 0;
+}
+
 /* ======================= the sprite decoder ======================= */
 
 /* the FPGA's 0x80 unpacker on the queued entries, last pushed first, into the workspace from DEC_BASE; then GO */
@@ -656,8 +664,7 @@ static uint32_t bus_read(uint32_t a, int n)
 			{
 			case 0x00:	/* GPIO input: the option word */
 			{
-				uint32_t model = (Game_Mode && !CPU_Mode) ? 1 : 0;	/* Mega Drive / Genesis */
-				w = ((model >> 1) & 7) << 8 | (model & 1) << 6;
+				w = console_model() << 8;	/* bits 10:8 the model, bit 6 (unknown console) 0 */
 				break;
 			}
 			case 0x04: w = lm.gpio_out; break;
@@ -1160,8 +1167,8 @@ static unsigned page_read(uint32_t a)
 	{
 	case 0x04:
 	{
-		uint32_t model = (Game_Mode && !CPU_Mode) ? 1 : 0, busy = lm.guard | !lm.stream_valid;
-		return ((model >> 1) & 7) << 8 | (model & 1) << 6 | busy << 2;
+		uint32_t busy = lm.guard | !lm.stream_valid;
+		return console_model() << 8 | busy << 2;	/* bit 6, "unknown console", stays 0 */
 	}
 	case 0x06: return lm.r_e6;
 	case 0x0A: return lm.r_ea;
@@ -1277,14 +1284,6 @@ static int fw_load(const char *path, char *why, size_t whylen)
 	static uint8_t raw[0x40000], m[0x40000];
 	size_t len;
 	uint32_t i, hdr[0x20];
-	if ((!path || !path[0] || path[strlen(path) - 1] == '/' || path[strlen(path) - 1] == '\\') &&
-		getenv("GENS64_PAPRIUM_FIRMWARE"))
-		path = getenv("GENS64_PAPRIUM_FIRMWARE");	/* for tests (gens-movietest has no BIOS dialog) */
-	if (!path || !path[0] || path[strlen(path) - 1] == '/' || path[strlen(path) - 1] == '\\')
-	{
-		why[0] = 0;	/* none chosen (the BIOS folder): the built-in emulation, nothing to say */
-		return 1;
-	}
 	if (!strcmp(fw_loaded_path, path))
 		return 0;
 	f = fopen(path, "rb");
@@ -1343,15 +1342,10 @@ static int fw_load(const char *path, char *why, size_t whylen)
 
 /* ======================= the sound bank cache ======================= */
 
+static char bank_dir[1024];	/* beside the firmware (the ROM's folder when it came from the ROM's archive) */
 static void bank_image_path(char *p, size_t n)
 {
-	char *s;
-	snprintf(p, n, "%s", fw_loaded_path);
-	s = strrchr(p, '/');
-	if (!s)
-		s = strrchr(p, '\\');
-	s = s ? s + 1 : p;
-	snprintf(s, n - (size_t)(s - p), "paprium_sound.cache");
+	snprintf(p, n, "%spaprium_sound.cache", bank_dir);
 }
 
 static void bank_image_load_file(void)
@@ -1466,9 +1460,13 @@ static void lm_memories_power_on(void)
 }
 
 /* power-on: 1 = the firmware runs this session */
+int Paprium_Find_Firmware(char *path, char *cache_dir, int n);	/* Rom.cpp */
+void Core_Release_Temp_Files(const char *category, const char *exceptName);
+
 static int lm_power_on(void)
 {
 	char why[200];
+	int bad;
 	if (!ws)
 	{
 		ws = (uint8_t *)calloc(1, WS_SIZE);
@@ -1478,7 +1476,31 @@ static int lm_power_on(void)
 		if (!ws || !xram || !cram || !bank_image)
 			return 0;
 	}
-	if (fw_load(Paprium_Firmware, why, sizeof(why)))
+	{
+		char path[1024], dir[1024];
+		int found = Paprium_Find_Firmware(path, dir, sizeof(path));
+		if (!found && getenv("GENS64_PAPRIUM_FIRMWARE"))	/* for tests (gens-movietest has no BIOS dialog) */
+		{
+			char *e;
+			snprintf(path, sizeof(path), "%s", getenv("GENS64_PAPRIUM_FIRMWARE"));
+			snprintf(dir, sizeof(dir), "%s", path);
+			e = strrchr(dir, '/');
+			*(e ? e + 1 : dir) = 0;
+			found = 1;
+		}
+		if (!found)
+			return 0;	/* none: the built-in emulation, nothing to say */
+		if (strcmp(bank_dir, dir))
+			bank_image_ok = 0;
+		snprintf(bank_dir, sizeof(bank_dir), "%s", dir);
+		bad = fw_load(path, why, sizeof(why));
+		if (found == 2)
+		{
+			fw_loaded_path[0] = 0;	/* a temporary file: read again next time */
+			Core_Release_Temp_Files("paprium", NULL);
+		}
+	}
+	if (bad)
 	{
 		char msg[300];
 		if (!why[0])

@@ -43,6 +43,90 @@ char _32X_Slave_Bios[1024];
 char Genesis_Bios[1024];
 extern "C" { char Paprium_Firmware[1024]; int Paprium_Use_Firmware = 1; }	// gens64 (27.12): paprium.h
 
+// gens64 (27.12): the Little-Man Firmware for Paprium (paprium_lm.c): the file chosen, else little_man_firmware.bin
+// (any letter case) in the folder chosen, beside the ROM, inside the ROM's archive, in the BIOS folder of the
+// program; path = the file to read, cache_dir = the folder for the sound bank image (beside the firmware, or the
+// ROM's folder when it came from an archive). A file found in a folder becomes the setting, as the other BIOS files.
+#ifndef _WIN32
+#include <dirent.h>	// (Windows: the file system ignores the letter case)
+#endif
+#include <sys/stat.h>
+static bool fw_is_file(const char *p)
+{
+	struct stat st;
+	return p[0] && stat(p, &st) == 0 && S_ISREG(st.st_mode);
+}
+static bool fw_in_folder(const char *dir, char *path, size_t n)
+{
+#ifdef _WIN32
+	size_t l = strlen(dir);
+	if (!l)
+		return false;
+	snprintf(path, n, "%s%slittle_man_firmware.bin", dir, (dir[l - 1] != '/' && dir[l - 1] != '\\') ? "/" : "");
+	return fw_is_file(path);
+#else
+	DIR *d;
+	struct dirent *e;
+	bool found = false;
+	if (!dir[0])
+		return false;
+	d = opendir(dir);
+	if (!d)
+		return false;
+	while (!found && (e = readdir(d)) != NULL)
+		if (!strcasecmp(e->d_name, "little_man_firmware.bin"))
+		{
+			size_t l = strlen(dir);
+			snprintf(path, n, "%s%s%s", dir, (l && dir[l - 1] != '/' && dir[l - 1] != '\\') ? "/" : "", e->d_name);
+			found = fw_is_file(path);
+		}
+	closedir(d);
+	return found;
+#endif
+}
+static void fw_dir_of(const char *file, char *dir, size_t n)
+{
+	const char *s = strrchr(file, '/'), *t = strrchr(file, '\\');
+	if (t > s)
+		s = t;
+	snprintf(dir, n, "%.*s", s ? (int)(s - file + 1) : 0, file);
+}
+extern "C" int Paprium_Find_Firmware(char *path, char *cache_dir, int n)
+{
+	char rom_dir[1024], archive[1024], *bar;
+	path[0] = cache_dir[0] = 0;
+	snprintf(archive, sizeof(archive), "%s", Rom_Logical_Name);
+	bar = strchr(archive, '|');
+	if (bar)
+		*bar = 0;
+	fw_dir_of(archive, rom_dir, sizeof(rom_dir));
+	if (fw_is_file(Paprium_Firmware))
+	{
+		snprintf(path, n, "%s", Paprium_Firmware);
+		fw_dir_of(path, cache_dir, n);
+		return 1;
+	}
+	{
+		char bios[1100];
+		const char *dirs[3] = { Paprium_Firmware, rom_dir, bios };
+		snprintf(bios, sizeof(bios), "%sbios/", Gens_Path);
+		for (int i = 0; i < 3; i++)
+			if (fw_in_folder(dirs[i], path, n))
+			{
+				fw_dir_of(path, cache_dir, n);
+				snprintf(Paprium_Firmware, sizeof(Paprium_Firmware), "%s", path);	// remembered (gens.cfg)
+				return 1;
+			}
+	}
+	if (bar && Core_Obtain_Archive_Member(Rom_Logical_Name, "little_man_firmware.bin", path, "paprium"))
+	{
+		snprintf(cache_dir, n, "%s", rom_dir);
+		return 2;	// a temporary file: read it, then Core_Release_Temp_Files("paprium", NULL)
+	}
+	path[0] = 0;
+	return 0;
+}
+
 
 void Get_Name_From_Path(char *Full_Path, char *Name)
 {
