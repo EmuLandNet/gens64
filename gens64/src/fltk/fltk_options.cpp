@@ -100,6 +100,7 @@ void Options_Load_Config(void)
 	Show_LED = Ini_Get_Int("Options", "LED", 1);
 	Auto_Pause = Ini_Get_Int("Options", "Auto Pause", 0);
 	Movie_Beside_Rom = Ini_Get_Int("Options", "Movie Beside ROM", 2);	// gens64: 0 off, 1 play, 2 read-only
+	Gens64_State_Pads_Always = Ini_Get_Int("Options", "State Pad Types", 0) != 0;	// 27.12: 0 only with a movie, 1 always (save.cpp)
 	Ini_Get_String("General", "Dump path", Rom_Dir, Dump_Dir, sizeof(Dump_Dir));
 	Ini_Get_String("General", "Screen Shot path", Rom_Dir, ScrShot_Dir, sizeof(ScrShot_Dir));
 	Ini_Get_String("General", "Video path", ScrShot_Dir, Video_Dir, sizeof(Video_Dir));	// gens64: as the screenshots by default
@@ -138,6 +139,7 @@ void Options_Save_Config(void (*set)(const char *section, const char *key, const
 	SET_INT("Options", "LED", Show_LED);
 	SET_INT("Options", "Auto Pause", Auto_Pause);
 	SET_INT("Options", "Movie Beside ROM", Movie_Beside_Rom);
+	SET_INT("Options", "State Pad Types", Gens64_State_Pads_Always);
 	SET_INT("Options", "Auto Fix Checksum", Auto_Fix_CS);
 	SET_INT("Options", "AutoBackupEnabled", AutoBackupEnabled);
 	SET_INT("Options", "Disable Blue Screen", Disable_Blue_Screen);
@@ -263,7 +265,7 @@ static Fl_Slider *color_slider(int x, int y, int value)
 
 void Gui_General_Options(void)
 {
-	const int W = 540, H = 628;	// room for the Russian texts
+	const int W = 540, H = 676;	// room for the Russian texts
 	Dialog_Result r;
 	r.win = new Fl_Double_Window(W, H, tr("General Options"));
 
@@ -297,7 +299,7 @@ void Gui_General_Options(void)
 	intro_color->value(Effect_Color >= 0 && Effect_Color <= 7 ? Effect_Color : 0);
 	Fl_Group::current()->end();
 
-	frame(10, 362, W - 20, 208, tr("Movie"));
+	frame(10, 362, W - 20, 256, tr("Movie"));
 	Fl_Check_Button *fc = check(20, 382, 210, tr("Show frame counter"), FrameCounterEnabled);
 	Fl_Check_Button *fc_frames = check(240, 382, 110, tr("in frames"), FrameCounterFrames);
 	Fl_Check_Button *lc = check(20, 404, 210, tr("Show lag frame counter"), LagCounterEnabled);
@@ -312,6 +314,13 @@ void Gui_General_Options(void)
 	Fl_Choice *beside = new Fl_Choice(300, 540, 220, 22, tr("Movie beside the ROM:"));
 	beside->add(tr("Don't play|Play|Play read-only"));
 	beside->value(Movie_Beside_Rom >= 0 && Movie_Beside_Rom <= 2 ? Movie_Beside_Rom : 2);
+	// the pad types of ports 1 and 2 kept in a savestate (save.cpp; netplay keeps the host's in any case)
+	Fl_Choice *state_pads = new Fl_Choice(20, 588, 500, 22, tr("Controllers from a savestate:"));
+	state_pads->align(FL_ALIGN_TOP_LEFT);	// the Russian text is long: above the choice
+	state_pads->add(tr("Only when recording or playing|Always"));
+	state_pads->value(Gens64_State_Pads_Always ? 1 : 0);
+	state_pads->tooltip(tr("A savestate keeps the types of the pads on ports 1 and 2 (3 or 6 buttons, Team Player,\n"
+		"4 Way Play). Gens Re-Recording always took them from the savestate."));
 	Fl_Int_Input *delay = new Fl_Int_Input(470, 470, 50, 22, tr("Frame Advance Delay:"));
 	char text[16];
 	snprintf(text, sizeof(text), "%d", Frame_Advance_Delay);
@@ -360,6 +369,7 @@ void Gui_General_Options(void)
 		AutoCloseMovieReset = close_reset->value() != 0;
 		UseMovieStates = bind->value() != 0;
 		Movie_Beside_Rom = beside->value();
+		Gens64_State_Pads_Always = state_pads->value() == 1;
 		int d = atoi(delay->value());
 		Frame_Advance_Delay = d > 0 ? d : 1;
 		for (int i = 0; i < 4; i++)

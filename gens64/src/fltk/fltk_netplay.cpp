@@ -1532,16 +1532,61 @@ static Fl_Text_Display::Style_Table_Entry log_styles[] = {
 	{ 0, FL_HELVETICA, 12, 0, 0 },					// 'C' a problem: #b8312f (set at the start)
 };
 
+// 27.12: the log keeps at most LOG_MAX_LINES (the oldest go), and the same program line again and
+// again (only its numbers differ: "X out of sync (frame N)") stays one line with a count: a long game
+// with a resync every few seconds made thousands of lines and the window slow
+enum { LOG_MAX_LINES = 500, LOG_CUT_LINES = 100 };
+static int log_lines, log_last_pos = -1, log_last_kind, log_last_count;
+static std::string log_last_key;
+
+static std::string log_key(const char *text)
+{
+	std::string k;
+	for (; *text; text++)
+		if (*text < '0' || *text > '9')
+			k += *text;
+	return k;
+}
+
 static void log_line(const char *text, int kind)
 {
 	if (log_buf)
 	{
 		if (kind < 0)
 			kind = text[0] == '<' ? LOG_CHAT : LOG_SYSTEM;
-		log_buf->append(text);
+		std::string key = log_key(text);
+		std::string line = text;
+		if (kind != LOG_CHAT && log_last_pos >= 0 && log_last_pos <= log_buf->length() && kind == log_last_kind
+		    && key == log_last_key)
+		{
+			// the same line again: the last one shows the newest text and how many times
+			char n[32];
+			snprintf(n, sizeof(n), " (x%d)", ++log_last_count);
+			line += n;
+			log_buf->remove(log_last_pos, log_buf->length());
+			if (log_style)
+				log_style->remove(log_last_pos, log_style->length());
+		}
+		else
+		{
+			log_last_key = key;
+			log_last_kind = kind;
+			log_last_count = 1;
+			log_last_pos = log_buf->length();
+			if (++log_lines > LOG_MAX_LINES)
+			{
+				int cut = log_buf->skip_lines(0, LOG_CUT_LINES);
+				log_buf->remove(0, cut);
+				if (log_style)
+					log_style->remove(0, cut);
+				log_lines -= LOG_CUT_LINES;
+				log_last_pos -= cut;
+			}
+		}
+		log_buf->append(line.c_str());
 		log_buf->append("\n");
 		if (log_style)
-			log_style->append(std::string(strlen(text) + 1, (char) ('A' + kind)).c_str());
+			log_style->append(std::string(line.size() + 1, (char) ('A' + kind)).c_str());
 		if (log_view)
 		{
 			log_view->insert_position(log_buf->length());

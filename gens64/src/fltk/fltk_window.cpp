@@ -413,7 +413,8 @@ static void build_menu(void)
 		| (Netplay_Active() ? (Netplay_Playing() && Game ? 0 : I) : NL));	// 20.12: recorded in netplay too
 	item("&Tools/&Movie/&Resume Record from Now", "Resume RecordMovieKey", cb_cmd, GUI_RESUME_RECORD, movie | D | NL);
 	item("&Tools/&Movie/&Input Splice", "SpliceInputKey", cb_cmd, GUI_SPLICE, file | T | (SpliceFrame ? FL_MENU_VALUE : 0));
-	item("&Tools/&Movie/Seek to &Frame", "SeekToFrameKey", cb_cmd, GUI_SEEK_FRAME, file | T | (SeekFrame ? FL_MENU_VALUE : 0));
+	// 27.12: no check mark (choosing it while seeking cancels the seek); without a movie too, not in netplay
+	item("&Tools/&Movie/Seek to &Frame...", "SeekToFrameKey", cb_cmd, GUI_SEEK_FRAME, Game && !Netplay_Active() ? 0 : I);
 	item("&Tools/&Movie/Read-&Only", "ToggleReadOnlyKey", cb_cmd, GUI_TOGGLE_READ_ONLY, file | T | (MainMovie.File && MainMovie.ReadOnly ? FL_MENU_VALUE : 0));
 	item("&Tools/&Movie/&Tracks/&All Players", "AllTracksKey", cb_cmd, GUI_TRACK_ALL);
 	item("&Tools/&Movie/&Tracks/Player &1", "Track1Key", cb_cmd, GUI_TRACK_1, T | ((track & 1) ? FL_MENU_VALUE : 0));

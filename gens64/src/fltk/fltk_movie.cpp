@@ -521,7 +521,13 @@ static struct
 	std::string base;	// the movie's name without .gmv
 	std::string note;
 	int part;
+	unsigned part_ms;	// when the part started (Core_Time_Ms)
+	int short_parts;	// parts in a row shorter than NET_SHORT_PART_MS
 } netrec;
+
+// 27.12: a game that keeps going out of sync made a new part on every state of the host (every few
+// seconds, hundreds of files): after NET_SHORT_PARTS_MAX short parts in a row the recording stops
+enum { NET_SHORT_PART_MS = 60000, NET_SHORT_PARTS_MAX = 5 };
 
 static void net_close_part(void)
 {
@@ -586,6 +592,7 @@ static void net_start_part(bool power_on = false)
 	}
 	MainMovie.NbRerecords = 0;
 	MainMovie.LastFrame = 0;
+	netrec.part_ms = Core_Time_Ms();
 	const char *slash = strrchr(gmv.c_str(), '/');
 #ifdef _WIN32
 	const char *bs = strrchr(gmv.c_str(), '\\');
@@ -614,10 +621,24 @@ void Movie_Net_Applied(int what)
 			return;	// another player's reset or state first: still waiting for ours
 		netrec.pending = 0;
 		netrec.on = true;
+		netrec.short_parts = 0;
 		net_start_part(on);
 	}
 	else if (netrec.on)
 	{
+		if (Core_Time_Ms() - netrec.part_ms < NET_SHORT_PART_MS)
+			netrec.short_parts++;
+		else
+			netrec.short_parts = 0;
+		if (netrec.short_parts >= NET_SHORT_PARTS_MAX)
+		{
+			netrec.on = false;
+			net_close_part();
+			Netplay_Log(tr_fmt("The movie recording stopped: the game keeps going out of sync (%d short parts in a row)",
+				netrec.short_parts).c_str(), true);
+			Gui_Update_Menu();
+			return;
+		}
 		netrec.part++;
 		net_start_part(on);
 	}

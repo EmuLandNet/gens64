@@ -1860,6 +1860,14 @@ void Paprium_Load(const unsigned char *data)
 		return;
 	memcpy(&paprium_s, data + 16, sizeof(struct paprium_t));
 	memcpy(&pap, data + 16 + sizeof(struct paprium_t), sizeof(pap));
-	/* the sprite data comes from the ROM at the pointer the game gave */
-	paprium_decoder_type(paprium_sprite_ptr, paprium_obj_ram);
+	/* the sprite data comes from the ROM at the pointer the game gave.  gens64 (27.12): the decoder
+	   sets decoder_size, which here belongs to the state just loaded (what the game still reads at C000):
+	   keep it.  Before, it became the size of the sprite data, a read of C000 then copied that data over
+	   the chip's RAM, and the game went on differently from the one that saved the state (netplay:
+	   the client "out of sync" again on every check after the host's state; a dark screen) */
+	{
+		int size = paprium_s.decoder_size;
+		paprium_decoder_type(paprium_sprite_ptr, paprium_obj_ram);
+		paprium_s.decoder_size = size;
+	}
 }

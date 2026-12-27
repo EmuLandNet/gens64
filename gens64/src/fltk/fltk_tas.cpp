@@ -112,8 +112,23 @@ static void seek_frame(void)
 		return;
 	}
 	unsigned int f;
-	if (!prompt_number(tr("Seek to Frame"), tr("Enter the frame you wish to seek to."), "", f))
+	// 27.12: the current frame shown; works without a movie too (the frame counter of the game); a frame
+	// already passed while a movie plays: it plays again from its beginning (before, a seek back paused
+	// at once and seemed to do nothing)
+	std::string now = tr_fmt("Current frame: %u", FrameCount);
+	if (!prompt_number(tr("Seek to Frame"), tr("Enter the frame you wish to seek to."), now.c_str(), f) || !f)
 		return;
+	if (f <= FrameCount)
+	{
+		if (MainMovie.File && MainMovie.Status == MOVIE_PLAYING)
+			Gui_Command(GUI_WATCH_FROM_BEGINNING);
+		else
+		{
+			Gui_Info(tr_fmt("Frame %u has passed already", f).c_str(), 4000, true);
+			return;
+		}
+	}
+	Paused = 0;	// a seek from the pause runs at once
 	SeekFrame = f;
 	char s[64];
 	snprintf(s, sizeof(s), tr("Seeking to frame %u"), SeekFrame);

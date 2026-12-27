@@ -940,6 +940,13 @@ others
 +42A00-829FF : FB1 & FB2
 
 */
+/* gens64 (27.12): a state carries the pad types of ports 1 and 2 (3/6 buttons, Team Player, 4 Way Play).
+   Gens RR took them always; gens-fltk takes them only while a movie records or plays, unless the
+   option says always (Options > General > Movie). Gens.exe keeps the old way (1). */
+int Gens64_State_Pads_Always = 1;
+static unsigned int pad_type_ignored;
+static int pad_types_from_state(void) { return Gens64_State_Pads_Always || Gens64_Movie_On(); }
+
 int Import_Genesis(unsigned char * Data)
 {
 	unsigned char* src;
@@ -1126,7 +1133,7 @@ int Import_Genesis(unsigned char * Data)
 		ImportDataAuto(&Controller_2_COM, Data, offset, 4);
 		ImportDataAuto(&Memory_Control_Status, Data, offset, 4);
 		ImportDataAuto(&Cell_Conv_Tab, Data, offset, 4);
-		ImportDataAuto(&Controller_1_Type, Data, offset, 4);
+		ImportDataAuto(pad_types_from_state() ? &Controller_1_Type : &pad_type_ignored, Data, offset, 4);
 		ImportDataAuto(&Controller_1_Up, Data, offset, 4);
 		ImportDataAuto(&Controller_1_Down, Data, offset, 4);
 		ImportDataAuto(&Controller_1_Left, Data, offset, 4);
@@ -1139,7 +1146,7 @@ int Import_Genesis(unsigned char * Data)
 		ImportDataAuto(&Controller_1_X, Data, offset, 4);
 		ImportDataAuto(&Controller_1_Y, Data, offset, 4);
 		ImportDataAuto(&Controller_1_Z, Data, offset, 4);
-		ImportDataAuto(&Controller_2_Type, Data, offset, 4);
+		ImportDataAuto(pad_types_from_state() ? &Controller_2_Type : &pad_type_ignored, Data, offset, 4);
 		ImportDataAuto(&Controller_2_Up, Data, offset, 4);
 		ImportDataAuto(&Controller_2_Down, Data, offset, 4);
 		ImportDataAuto(&Controller_2_Left, Data, offset, 4);
