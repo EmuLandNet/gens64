@@ -16,6 +16,7 @@ void LM_Install(void **rb, void **rw, void **wb, void **ww);
 int LM_Fetch(struct STARSCREAM_PROGRAMREGION *f);
 unsigned int LM_DMA_Word(unsigned int a);
 void LM_Frame(void);
+void LM_Mix(int **buf, int length);
 void LM_Close(void);
 int LM_State_Size(void);
 void LM_Save(unsigned char *data);

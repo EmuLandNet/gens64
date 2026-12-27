@@ -30,6 +30,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <stdint.h>
+#include <stddef.h>
 
 #include "gens64_addr.h"
 #include "Star_68k.h"
@@ -84,6 +85,22 @@ static char fw_loaded_path[1024];
 
 /* ======================= state (saved) ======================= */
 
+/* the synth's own state (the scheduler, the DT DMA, the queue of TIM6 instants, the stand-in) */
+typedef struct syn_t
+{
+	uint32_t config, flags, wmaster, wboost, smaster, smcfg, echob, echos, dtout, timeout;
+	int32_t ymf_a, ymf_b;
+	uint32_t path, half, nblk, blk, fp, cur, fill, cnt;	/* the chip's words (G+0x06 ...) */
+	uint32_t dtrun, dt_off, dt_hold, pc;			/* the DT DMA; pc = TIM8 strobes mod 1,920 */
+	uint64_t base, n8, n6;					/* the timebase: reset cycle, next TIM8 / TIM6 */
+	uint32_t stamp[32], st_n;				/* the strobe count at the last 32 arrivals */
+	struct { uint64_t ts; uint32_t pc, need; } q[8];
+	uint32_t q_rp, q_n;
+	uint32_t slot_ring, slot_v;				/* the chip's stack slot of the boost (B4) */
+	int64_t lp[2];						/* the DC blocker */
+	uint32_t pad[8];
+} syn_t;
+
 typedef struct lm_t
 {
 	char magic[8];
@@ -105,8 +122,9 @@ typedef struct lm_t
 	/* XLINK */
 	uint32_t xcfg, cache, cache_loaded, bar, xlink_misc[8];
 	/* the synth: the global registers (0x000-0x3FF) and the voice / SFX windows (0x400-0x9FF) */
-	uint32_t sy[0x280];
+	uint32_t sy[0x280];	/* [0x100..0x27F]: the voice / SFX windows */
 	uint32_t arr, done, seqlat;
+	syn_t syn;
 	/* time: MCU cycle fb corresponds to 68000 cycle fo of the current frame (unscaled) */
 	uint64_t fb;
 	uint32_t fo;
@@ -510,13 +528,679 @@ static void xlink_write(uint32_t a, uint32_t d, uint32_t lanes)
 	}
 }
 
-/* ======================= the synth (0x0600_0000): registers only ======================= */
+/* ======================= the synth (0x0600_0000) ======================= */
 
-static void synth_reset(void)
+/* MCU_INTERFACE v1.3 3.10 and the MiSTer RTL (paprium_synth*.sv, blocks B1-B9): the cart chip's per-block and
+   per-sample audio work. TIM8 strobes at 48 kHz and TIM6 instants at 479.52 Hz (100.1 strobes) from one accumulator in
+   tenths of a sample; each TIM6 instant is queued with NEED = ARR and serviced once DONE has reached it (or after
+   TIMEOUT); a serviced instant takes the chip's block decision and, if it mixes, the block runs at once, whole
+   (envelope, BGM echo prefill, 16 wave voices, BGM ring write, SFX prefill, 8 SFX channels, SFX ring write, the output
+   stage into dac_buf). In DT mode every strobe plays dac_buf through the DTOUT stand-in; in YM mode the firmware's
+   Z80 packet takes dac_buf_L to the console's YM2612 DAC. */
+
+#define CR_BANK		0x000100
+#define CR_BGMRING	0x152100
+#define CR_SFXRING	0x15C100
+#define CR_DACBUF_L	0x170000
+#define CR_DACBUF_R	0x170F00
+#define CR_CURVE_CTR	0x198000
+
+static uint16_t level_T[512];
+static const int16_t sfx8_tab[256] = {
+	-845, -819, -794, -770, -745, -722, -700, -678, -657, -636, -617, -598, -579, -561, -544, -526,
+	-510, -495, -479, -464, -449, -435, -422, -409, -396, -383, -371, -359, -348, -337, -326, -316,
+	-306, -297, -288, -278, -269, -260, -253, -245, -236, -229, -222, -214, -207, -201, -194, -188,
+	-182, -176, -170, -165, -159, -154, -149, -144, -139, -135, -130, -126, -122, -117, -113, -110,
+	-106, -102,  -99,  -95,  -92,  -89,  -85,  -82,  -80,  -77,  -73,  -71,  -69,  -66,  -63,  -61,
+	 -59,  -57,  -55,  -52,  -50,  -48,  -46,  -45,  -42,  -40,  -39,  -37,  -36,  -34,  -33,  -31,
+	 -29,  -28,  -27,  -25,  -24,  -23,  -22,  -20,  -19,  -18,  -17,  -16,  -15,  -14,  -13,  -12,
+	 -11,  -11,   -9,   -8,   -7,   -6,   -6,   -5,   -4,   -4,   -3,   -2,   -2,   -1,   -1,    0,
+	   0,    1,    1,    2,    2,    3,    4,    4,    5,    6,    6,    7,    8,    9,   11,   11,
+	  12,   13,   14,   15,   16,   17,   18,   19,   20,   22,   23,   24,   25,   27,   28,   29,
+	  31,   33,   34,   36,   37,   39,   40,   42,   45,   46,   48,   50,   52,   55,   57,   59,
+	  61,   63,   66,   69,   71,   73,   77,   80,   82,   85,   89,   92,   95,   99,  102,  106,
+	 110,  113,  117,  122,  126,  130,  135,  139,  144,  149,  154,  159,  165,  170,  176,  182,
+	 188,  194,  201,  207,  214,  222,  229,  236,  245,  253,  260,  269,  278,  288,  297,  306,
+	 316,  326,  337,  348,  359,  371,  383,  396,  409,  422,  435,  449,  464,  479,  495,  510,
+	 526,  544,  561,  579,  598,  617,  636,  657,  678,  700,  722,  745,  770,  794,  819,  845,
+};
+static const int16_t sfx4_tab[16] = {
+	-790, -790, -475, -282, -165,  -92,  -47,  -18,    0,   18,   47,   92,  165,  282,  475,  790,
+};
+
+/* the chip's level table (its boot code; the firmware's chip_level_init) */
+static void syn_tables_init(void)
 {
-	memset(lm.sy, 0, 0x100 * 4);
-	lm.sy[0x044 / 4] = CLK_HZ / 200;
+	uint32_t x = 256u << 23, c, k;
+	if (level_T[256])
+		return;
+	for (k = 255; k >= 2; k--)
+	{
+		c = (x + ((1u << 23) - 1u)) >> 23;
+		level_T[k] = (uint16_t)(c > 255 ? 255 : c);
+		x = (uint32_t)(((uint64_t)x * 2114190000u) >> 31);
+	}
+	level_T[0] = level_T[1] = 0;
+	for (k = 0; k < 256; k++)
+		level_T[256 + k] = (uint16_t)(255 + k);
+}
+
+static inline int16_t cr16s(uint32_t a) { return (int16_t)rd16(cram + (a & (CRAM_SIZE - 2))); }
+static inline uint16_t cr16(uint32_t a) { return rd16(cram + (a & (CRAM_SIZE - 2))); }
+static inline void cw16(uint32_t a, uint16_t v) { wr16(cram + (a & (CRAM_SIZE - 2)), v); }
+static inline int16_t s16(int32_t v) { return (int16_t)(uint16_t)v; }
+static inline int32_t div_tz(int32_t a, int32_t b) { return a / b; }	/* C division: toward zero */
+static inline uint32_t mul_clamp(uint32_t a, uint32_t b) { uint32_t p = (a * b) >> 8; return p > 0xFFFF ? 0xFFFF : p; }
+
+/* the voice / SFX windows (state RAM) */
+#define VW(v, w) lm.sy[0x100 + (v) * 16 + (w)]
+#define SW(c, w) lm.sy[0x200 + (c) * 16 + (w)]
+
+/* the global registers */
+#define SY lm.syn
+
+static void syn_schedule(void);
+static void syn_reset(void)
+{
+	syn_tables_init();
+	memset(&SY, 0, sizeof(SY));
+	SY.timeout = CLK_HZ / 200;
+	SY.base = lm.cycles;
+	SY.n8 = SY.n6 = 1;
 	lm.arr = lm.done = lm.seqlat = 0;
+	syn_schedule();
+}
+
+static inline uint64_t syn_t8(uint64_t n) { return SY.base + (n * CLK_HZ + 47999) / 48000; }
+static inline uint64_t syn_t6(uint64_t m) { return SY.base + (m * 1001 * (uint64_t)CLK_HZ + 479999) / 480000; }
+static uint64_t syn_next;	/* the next TIM8 / TIM6 event (MCU cycle) */
+static void syn_schedule(void)
+{
+	uint64_t a = syn_t8(SY.n8), b = syn_t6(SY.n6);
+	syn_next = a < b ? a : b;
+}
+
+static inline uint32_t mod1920(int32_t v) { v %= 1920; return (uint32_t)(v < 0 ? v + 1920 : v); }
+static inline uint32_t syn_live_idx(void) { return SY.dtrun ? mod1920((int32_t)SY.pc - (int32_t)SY.dt_off) : SY.dt_hold; }
+
+/* the output of the frame (48 kHz, DT playback) */
+#define SYN_OUT_MAX 4096
+static int16_t syn_out[2][SYN_OUT_MAX];
+static int syn_out_n;
+
+/* ---- B3: the wave envelope of one block ---- */
+static void syn_env(void)
+{
+	int v;
+	int playing = (SY.flags >> 1) & 1, seqon = SY.flags & 1;
+	for (v = 0; v < 16; v++)
+	{
+		uint32_t w7 = VW(v, 7), w8 = VW(v, 8), r1 = VW(v, 9), r2 = VW(v, 10);
+		int16_t lev = (int16_t)(w7 & 0xFFFF);
+		uint16_t cnt = (uint16_t)(w7 >> 16);
+		uint32_t st = w8 & 0xFF, nst = st;
+		if (!playing)
+		{
+			if (lev > 7) lev = s16(lev - 8);
+			else if (lev) lev = s16(lev - 1);
+			VW(v, 7) = (w7 & 0xFFFF0000u) | (uint16_t)lev;
+			continue;
+		}
+		if (!seqon)
+			continue;
+		{
+			uint32_t ar = r1 & 0xFF, hold = (r1 >> 8) & 0xFF, dr = (r1 >> 16) & 0xFF, sl = r1 >> 24;
+			uint32_t sus = r2 & 0xFF, d2r = (r2 >> 8) & 0xFF, rr = (r2 >> 16) & 0xFF;
+			int32_t t;
+			switch (st)
+			{
+			case 0: lev = 0; break;
+			case 1:
+				if (ar == 0) lev = 0x5FF;
+				else if (ar == 0xFF) { lev = 0x5FF; cnt = 0; nst = 2; }
+				else
+				{
+					t = s16(lev + (int32_t)ar);
+					if (t <= 0x5FE) lev = (int16_t)t;
+					else { lev = 0x5FF; cnt = 0; nst = 2; }
+				}
+				break;
+			case 2: cnt++; if (cnt >= hold * 6) nst = 3; break;
+			case 3:
+				lev = s16(lev - (int32_t)dr);
+				if (lev <= (int32_t)(sl * 6)) { lev = (int16_t)(sl * 6); cnt = 0; nst = 4; }
+				break;
+			case 4: cnt++; if (cnt >= sus * 6) nst = 5; break;
+			case 5: case 6:
+				lev = s16(lev - (int32_t)(st == 5 ? d2r : rr));
+				if (lev <= 0) { cnt = 0; lev = 0; nst = 0; }
+				break;
+			case 7:
+				t = s16(div_tz(lev, 2) - 0x20);
+				if (t <= 0) { lev = 0; nst = 0; }
+				else lev = (int16_t)t;
+				break;
+			default: break;
+			}
+			VW(v, 7) = ((uint32_t)cnt << 16) | (uint16_t)lev;
+			VW(v, 8) = (w8 & ~0xFFu) | (nst & 0xFF);
+		}
+	}
+}
+
+/* the BGM bus (160 frames) and the SFX bus (80 frames): {L, R} s16 */
+static int16_t bus_bgm[160][2], bus_sfx[80][2];
+
+/* ---- B7: the echo phases ---- */
+static void syn_echo_prefill(int sfx, int ym)
+{
+	uint32_t reg = sfx ? SY.echos : SY.echob;
+	int on = sfx ? (((SY.flags >> 2) & 1) && !ym && ((SY.flags >> 4) & 1)) : (!ym && ((SY.flags >> 3) & 1));
+	int pairs = sfx ? 20 : 40, j, k;
+	int16_t (*bus)[2] = sfx ? bus_sfx : bus_bgm;
+	if (!on)
+	{
+		memset(bus, 0, sizeof(int16_t) * 2 * pairs * 4);
+		return;
+	}
+	{
+		uint32_t b = ((reg >> 24) - ((reg >> 16) & 0xFF)) & 0xFF;
+		int32_t gain = (int16_t)(reg & 0xFFFF);
+		uint32_t base = sfx ? CR_SFXRING + 80 * b : CR_BGMRING + 160 * b;
+		for (j = 0; j < pairs; j++)
+		{
+			int16_t l = s16(div_tz(gain * cr16s(base + 4 * j), 256));
+			int16_t r = s16(div_tz(gain * cr16s(base + 4 * j + 2), 256));
+			for (k = 0; k < 4; k++)
+			{
+				bus[4 * j + k][0] = l;
+				bus[4 * j + k][1] = r;
+			}
+		}
+	}
+	if (sfx)
+		SY.slot_ring = 1;	/* the SFX prefill leaves the ring's address in the chip's stack slot */
+}
+
+static void syn_echo_write(int sfx)
+{
+	uint32_t *reg = sfx ? &SY.echos : &SY.echob;
+	uint32_t idx = (((*reg >> 24) + 1) & 0xFF), base, j;
+	int pairs = sfx ? 20 : 40;
+	int16_t (*bus)[2] = sfx ? bus_sfx : bus_bgm;
+	*reg = (*reg & 0x00FFFFFFu) | (idx << 24);
+	base = sfx ? CR_SFXRING + 80 * idx : CR_BGMRING + 160 * idx;
+	for (j = 0; j < (uint32_t)pairs; j++)
+	{
+		cw16(base + 4 * j, (uint16_t)bus[4 * j][0]);
+		cw16(base + 4 * j + 2, (uint16_t)bus[4 * j][1]);
+	}
+}
+
+/* ---- B4 + B5: the 16 wave voices ---- */
+static void syn_wave(int ym)
+{
+	int v, f;
+	if ((SY.flags & 3) != 3)
+		return;
+	for (v = 0; v < 16; v++)
+	{
+		uint32_t pos = VW(v, 0), len = VW(v, 1), loop = VW(v, 2), base = VW(v, 3) & 0x3FFFFF;
+		uint32_t w4 = VW(v, 4), w5 = VW(v, 5), w6 = VW(v, 6), w7 = VW(v, 7), w8 = VW(v, 8);
+		uint32_t step = w4 & 0xFFFF, declick = w4 >> 16;
+		int16_t level = (int16_t)(w7 & 0xFFFF);
+		uint32_t st = w8 & 0xFF, bb = (w8 >> 8) & 0xFF, mute = w8 >> 16;
+		int16_t old_l = (int16_t)(w6 & 0xFFFF), old_r = (int16_t)(w6 >> 16);
+		uint32_t slot, mL, mR, T, gL, gR, g, endpos;
+		int mono, fast, ended = 0, lastl = 0, lastr = 0, any = 0;
+		if (!st || !len || !level || mute)
+		{
+			VW(v, 6) = 0;	/* skipped: LAST_L = LAST_R = 0 */
+			continue;
+		}
+		/* B4: the gains */
+		if ((SY.flags >> 5) & 1)
+		{
+			uint32_t boost = SY.wboost & 0xFFFF;
+			SY.slot_ring = 0;
+			SY.slot_v = bb ? boost : boost >> 1;
+		}
+		slot = SY.slot_ring ? 0xC01E5800u : SY.slot_v;
+		{
+			uint32_t wm = SY.wboost >> 16;	/* WAVEMASTER (G+0x2C) */
+			uint32_t t1 = ((SY.wmaster & 0xFFFF) * (slot + 256)) >> 8;
+			uint32_t t2 = (wm * t1) >> 8;
+			mL = t2 > 0xFFFF ? 0xFFFF : t2;
+			t1 = ((SY.wmaster >> 16) * (slot + 256)) >> 8;
+			t2 = (wm * t1) >> 8;
+			mR = t2 > 0xFFFF ? 0xFFFF : t2;
+		}
+		if (level < -5) T = 0;
+		else if (level > 3071) T = 510;
+		else T = level_T[div_tz(level, 6)];
+		gL = (mul_clamp(mL, mul_clamp(w5 & 0xFFFF, T) & 0x1FF) * 6) & 0xFFFF;
+		gR = (mul_clamp(mR, mul_clamp(w5 >> 16, T) & 0x1FF) * 6) & 0xFFFF;
+		mono = gL == gR || ym;
+		g = (gL + gR) >> 1;
+		/* the samples */
+		endpos = (pos + 160 * step) >> 8;
+		fast = endpos <= len;
+		for (f = 0; f < 160; f++)
+		{
+			uint32_t idx;
+			int32_t s, ol, orr;
+			pos += step;
+			idx = pos >> 8;
+			if (!fast && idx >= len)
+			{
+				if (loop == 0xFFFFFFFFu)
+				{
+					ended = 1;
+					break;
+				}
+				pos = loop << 8;
+				idx = loop & 0xFFFFFF;
+			}
+			s = (int8_t)cram[(base + idx) & (CRAM_SIZE - 1)];
+			if (mono)
+				ol = orr = s16(div_tz((int32_t)g * s, 256));
+			else
+			{
+				ol = s16(div_tz((int32_t)gL * s, 256));
+				orr = s16(div_tz((int32_t)gR * s, 256));
+			}
+			bus_bgm[f][0] = s16(bus_bgm[f][0] + ol);
+			bus_bgm[f][1] = s16(bus_bgm[f][1] + orr);
+			lastl = ol;
+			lastr = orr;
+			any = 1;
+		}
+		if (ended)
+		{
+			VW(v, 8) = w8 & ~0xFFu;	/* ENV_STATE := 0 */
+			if (mono || !any)
+				lastl = lastr = 0;
+		}
+		/* the declick ramp, with the LAST of the block before */
+		if (declick)
+		{
+			uint32_t c = declick > 160 ? 160 : declick, k;
+			for (k = 0; k < c; k++)
+			{
+				int32_t m = (int32_t)(c - k);
+				bus_bgm[k][0] = s16(bus_bgm[k][0] + s16(div_tz(m * 32 * old_l, 256)));
+				bus_bgm[k][1] = s16(bus_bgm[k][1] + s16(div_tz(m * 32 * old_r, 256)));
+			}
+			VW(v, 4) = w4 & 0xFFFF;	/* DECLICK := 0 */
+		}
+		VW(v, 0) = pos;
+		VW(v, 6) = ((uint32_t)(uint16_t)lastr << 16) | (uint16_t)lastl;
+	}
+}
+
+/* ---- B6: the 8 SFX channels (24 kHz, 80 samples a block) ---- */
+static void syn_sfx(int ym)
+{
+	uint32_t gml, gmr;
+	int c;
+	if (!((SY.flags >> 2) & 1))
+		return;
+	gml = mul_clamp(SY.smaster & 0xFFFF, SY.smcfg & 0xFFFF);
+	gmr = mul_clamp(SY.smaster >> 16, SY.smcfg & 0xFFFF);
+	for (c = 0; c < 8; c++)
+	{
+		uint32_t fmt = SW(c, 4), delay = SW(c, 7) & 0xFFFF;
+		uint32_t ptr, base, pos, len, gl, gr, loopf, filt, n, i, rate, h0, h1, fmt8;
+		int16_t y;
+		int ended, mono;
+		if (!(fmt >> 16))
+			continue;	/* ID 0: free */
+		if (delay)
+		{
+			SW(c, 7) = delay - 1;
+			continue;
+		}
+		ptr = SW(c, 0) & 0x3FFFFF;
+		base = SW(c, 1) & 0x3FFFFF;
+		pos = SW(c, 2);
+		len = SW(c, 3);
+		loopf = SW(c, 6) & 0xFF;
+		filt = (SW(c, 6) >> 8) & 7;
+		y = (int16_t)(SW(c, 6) >> 16);
+		fmt8 = (fmt & 0xFF) == 1;
+		rate = (fmt >> 8) & 0xFF;
+		if (pos >= len)
+		{
+			n = 0;
+			ended = 1;
+		}
+		else
+		{
+			n = (len >= pos + 80) ? 80 : len - pos;
+			gl = mul_clamp(gml, SW(c, 5) & 0xFFFF);
+			gr = mul_clamp(gmr, SW(c, 5) >> 16);
+			mono = gl == gr || ym;
+			{
+				int rate_ok = rate >= 1 && rate <= 5;
+				uint32_t wcur = 0, part = 0, hc = 0, need = 1, g = (gl + gr) >> 1;
+				h0 = rate & 7;
+				h1 = rate == 3 ? 2 : (rate & 7);
+				for (i = 0; i < n; i++)
+				{
+					int32_t x = 0, v, ol, orr;
+					uint32_t hl;
+					if (rate_ok)
+					{
+						if (need)
+						{
+							wcur = cr16(ptr);
+							ptr = (ptr + 2) & 0x3FFFFF;
+							need = 0;
+							part = 0;
+							hc = 0;
+						}
+						if (fmt8)
+							x = sfx8_tab[(part & 1) ? (wcur & 0xFF) : (wcur >> 8)];
+						else
+							x = sfx4_tab[(wcur >> (12 - 4 * part)) & 15];
+					}
+					switch (filt)
+					{
+					case 1: v = x + y; y = (int16_t)div_tz(v, 2); break;
+					case 2: v = x + 2 * y; y = (int16_t)div_tz(v, 3); break;
+					case 3: v = x + 3 * y; y = (int16_t)div_tz(v, 4); break;
+					case 4: v = x + 4 * y; y = (int16_t)div_tz(v, 5); break;
+					case 5: v = x + 7 * y; y = (int16_t)div_tz(v, 8); break;
+					default: y = (int16_t)x; break;
+					}
+					if (mono)
+						ol = orr = s16(div_tz((int32_t)y * (int32_t)g, 256));
+					else
+					{
+						ol = s16(div_tz((int32_t)y * (int32_t)gl, 256));
+						orr = s16(div_tz((int32_t)y * (int32_t)gr, 256));
+					}
+					bus_sfx[i][0] = s16(bus_sfx[i][0] + ol);
+					bus_sfx[i][1] = s16(bus_sfx[i][1] + orr);
+					/* the next sample's part / hold */
+					if (rate_ok)
+					{
+						hl = (part & 1) ? h1 : h0;
+						if (hc + 1 >= hl)
+						{
+							hc = 0;
+							if (fmt8 ? (part & 1) : (part == 3))
+								need = 1;
+							else
+								part++;
+						}
+						else
+							hc++;
+					}
+				}
+			}
+			pos += n;
+			ended = pos >= len;
+		}
+		{
+			int rew = ended && loopf;
+			SW(c, 0) = rew ? base : ptr;
+			SW(c, 2) = rew ? 0 : pos;
+			SW(c, 6) = (SW(c, 6) & 0xFFFF) | ((uint32_t)(uint16_t)y << 16);
+			if (ended && !loopf)
+				SW(c, 4) = fmt & 0xFFFF;	/* ID := 0 */
+		}
+	}
+}
+
+/* ---- B8: the output stage into dac_buf ---- */
+static void syn_output(uint32_t idx, int ym)
+{
+	int i, h;
+	int dtwin = (SY.config >> 3) & 1;
+	for (i = 0; i < 80; i++)
+		for (h = 0; h < 2; h++)
+		{
+			int f = 2 * i + h;
+			uint32_t e = (idx + f) % 1920;
+			if (ym)
+			{
+				int32_t x = s16(bus_bgm[f][0] + bus_sfx[i][0]);
+				int32_t *stt = h ? &SY.ymf_b : &SY.ymf_a;
+				if (x < -0x1FFF) x = -0x1FFE;
+				else if (x > 0x1FFF) x = 0x1FFE;
+				*stt = s16(div_tz(*stt + x, 2));
+				{
+					int32_t ci = *stt;
+					if (!dtwin) ci = ci < -8192 ? -8192 : ci > 8191 ? 8191 : ci;
+					cw16(CR_DACBUF_L + 2 * e, (uint16_t)(cr16(CR_CURVE_CTR + 2 * ci) >> 4));
+				}
+			}
+			else
+			{
+				int32_t cl = div_tz(bus_bgm[f][0], 2) + bus_sfx[i][0];
+				int32_t cr = div_tz(bus_bgm[f][1], 2) + bus_sfx[i][1];
+				if (!dtwin)
+				{
+					cl = cl < -8192 ? -8192 : cl > 8191 ? 8191 : cl;
+					cr = cr < -8192 ? -8192 : cr > 8191 ? 8191 : cr;
+				}
+				cw16(CR_DACBUF_L + 2 * e, cr16(CR_CURVE_CTR + 2 * cl));
+				cw16(CR_DACBUF_R + 2 * e, cr16(CR_CURVE_CTR + 2 * cr));
+			}
+		}
+}
+
+/* one block, whole (mix_block's steps in the chip's order) */
+static void syn_block(uint32_t idx, int ym)
+{
+	syn_env();
+	syn_echo_prefill(0, ym);
+	syn_wave(ym);
+	syn_echo_write(0);
+	syn_echo_prefill(1, ym);
+	syn_sfx(ym);
+	if ((SY.flags >> 2) & 1)
+		syn_echo_write(1);
+	syn_output(idx, ym);
+}
+
+/* ---- B2: the TIM6 decision (paprium_synth_tim6) ---- */
+static void syn_decide(uint32_t pos)
+{
+	uint32_t nb = SY.nblk, k1, mix = 0, idx = 0;
+	if (!SY.path)
+	{
+		uint32_t c1 = pos >= SY.half;
+		k1 = SY.cnt;
+		if (SY.cur != c1)
+		{
+			SY.cur = c1;
+			SY.fill = pos < SY.half;
+			k1 = 0;
+		}
+		SY.cnt = k1;
+		if (SY.half == 0)
+		{
+			if (k1 < nb) SY.cnt = k1 + 1;
+		}
+		else if (k1 < nb)
+		{
+			mix = 1;
+			idx = (SY.fill ? SY.half : 0) + 160 * k1;
+			SY.cnt = k1 + 1;
+			SY.blk = (SY.blk + 1) & 0xFFF;
+		}
+	}
+	else
+	{
+		if (SY.fp && SY.cnt < nb)
+		{
+			if (SY.half)
+			{
+				mix = 1;
+				idx = (SY.fill ? SY.half : 0) + 160 * SY.cnt;
+				SY.blk = (SY.blk + 1) & 0xFFF;
+			}
+			SY.cnt++;
+		}
+		else
+		{
+			k1 = SY.cnt;
+			if (SY.fp)
+			{
+				SY.fp = 0; SY.cur = 0; SY.fill = 0; k1 = 0;
+			}
+			SY.cnt = k1;
+			if (k1 < nb)
+			{
+				if (SY.half)
+				{
+					mix = 1;
+					idx = (SY.fill ? SY.half : 0) + 160 * k1;
+					SY.blk = (SY.blk + 1) & 0xFFF;
+				}
+				SY.cnt = k1 + 1;
+			}
+		}
+	}
+	if (mix)
+		syn_block(idx, SY.path);
+}
+
+/* the queued TIM6 instants that may be serviced now (DONE reached, TIMEOUT, or a full queue) */
+static void syn_service(void)
+{
+	while (SY.q_n)
+	{
+		uint32_t h = SY.q_rp & 7;
+		int ok = (int16_t)(lm.done - SY.q[h].need) >= 0;
+		int tmo = lm.cycles - SY.q[h].ts >= SY.timeout;
+		if (!ok && !tmo && SY.q_n < 8)
+			break;
+		SY.q_rp = (SY.q_rp + 1) & 7;
+		SY.q_n--;
+		syn_decide((SY.dtrun && SY.half) ? mod1920((int32_t)SY.q[h].pc - (int32_t)SY.dt_off) : 0);
+		lm.cause |= 0x10;	/* CAUSE.BLK: BUSY fell */
+		update_lines();
+	}
+}
+
+/* the DT stand-in (DTOUT): code -> s16 */
+static int16_t syn_dtout(int ch, uint32_t code)
+{
+	int32_t x = (int32_t)(code & 0xFFF) - 2047, y;
+	uint32_t gain = SY.dtout & 0xFFFF, dck = (SY.dtout >> 17) & 15;
+	if (dck)
+	{
+		int64_t lp = SY.lp[ch];
+		int32_t xin = x;
+		x -= (int32_t)((lp + 0x8000) >> 16);
+		lp += (((int64_t)xin << 16) - lp) >> dck;
+		SY.lp[ch] = lp;
+	}
+	y = (int32_t)(((int64_t)x * gain) >> 8);
+	if ((SY.dtout >> 16) & 1)
+		y = -y;
+	return (int16_t)(y > 32767 ? 32767 : y < -32768 ? -32768 : y);
+}
+
+static void syn_strobe(void)
+{
+	int16_t l = 0, r = 0;
+	if (SY.dtrun)
+	{
+		uint32_t e = syn_live_idx();
+		l = syn_dtout(0, cr16(CR_DACBUF_L + 2 * e));
+		r = syn_dtout(1, cr16(CR_DACBUF_R + 2 * e));
+	}
+	if (syn_out_n < SYN_OUT_MAX)
+	{
+		syn_out[0][syn_out_n] = l;
+		syn_out[1][syn_out_n] = r;
+		syn_out_n++;
+	}
+	SY.pc = SY.pc == 1919 ? 0 : SY.pc + 1;
+}
+
+static void syn_tim6(void)
+{
+	if (SY.q_n >= 8)
+		syn_service();	/* a full queue's head goes first */
+	if (SY.q_n < 8)
+	{
+		uint32_t w = (SY.q_rp + SY.q_n) & 7;
+		SY.q[w].ts = lm.cycles;
+		SY.q[w].pc = SY.pc;
+		SY.q[w].need = lm.arr & 0xFFFF;
+		SY.q_n++;
+	}
+	syn_service();
+}
+
+/* the timebase up to now (from rv_step) */
+static void syn_events(void)
+{
+	for (;;)
+	{
+		uint64_t a = syn_t8(SY.n8), b = syn_t6(SY.n6);
+		if (a <= b)
+		{
+			if (a > lm.cycles)
+				break;
+			syn_strobe();
+			SY.n8++;
+		}
+		else
+		{
+			if (b > lm.cycles)
+				break;
+			syn_tim6();
+			SY.n6++;
+		}
+	}
+	if (SY.q_n)
+		syn_service();	/* timeouts */
+	syn_schedule();
+}
+
+/* an arrival (a 68000 write to $1FEA / $1FEC, ARR already counted): its strobe count */
+static void syn_arrival(void)
+{
+	SY.stamp[lm.arr & 31] = SY.pc;
+	if (SY.st_n < 32)
+		SY.st_n++;
+}
+
+/* CONFIG: the scheduler half of the chip's 88 configuration (3.10.2) */
+static void syn_config(void)
+{
+	uint32_t mode = SY.config & 3, pal = (SY.config >> 2) & 1, seq = SY.config >> 16;
+	uint32_t dist = (lm.arr - seq) & 0xFFFF;
+	uint32_t stamp = (dist > 31 || dist >= SY.st_n) ? SY.pc : SY.stamp[seq & 31];
+	if (mode == 1)
+	{
+		SY.path = 0; SY.half = 960; SY.nblk = 6;
+		SY.fill = 1; SY.cur = 0; SY.cnt = 0xFF;
+		if (!SY.dtrun)
+			SY.dt_off = mod1920((int32_t)stamp - (int32_t)SY.dt_hold);
+		SY.dtrun = 1;
+	}
+	else if (mode == 2)
+	{
+		SY.path = 1; SY.half = pal ? 960 : 800; SY.nblk = pal ? 6 : 5;
+		SY.fill = 1; SY.cur = 0; SY.cnt = 0xFF;
+		if (SY.dtrun)
+			SY.dt_hold = mod1920((int32_t)stamp - (int32_t)SY.dt_off);
+		SY.dtrun = 0;
+	}
+	else
+	{
+		SY.half = 0;
+		if (SY.dtrun)
+			SY.dt_hold = mod1920((int32_t)stamp - (int32_t)SY.dt_off);
+		SY.dtrun = 0;
+	}
 }
 
 static uint32_t synth_read(uint32_t a)
@@ -529,19 +1213,30 @@ static uint32_t synth_read(uint32_t a)
 	switch (o)
 	{
 	case 0x000: return 0x53350001;
-	case 0x024: return 0;
+	case 0x004: return SY.config & 0xFFFF000Fu;
+	case 0x008: return SY.flags & 0x3F;
+	case 0x00C: return SY.wmaster;
+	case 0x010: return SY.wboost;
+	case 0x014: return SY.smaster;
+	case 0x018: return SY.smcfg & 0xFFFF;
+	case 0x01C: return SY.echob;
+	case 0x020: return SY.echos;
 	case 0x028: return (lm.done << 16) | (lm.arr & 0xFFFF);
 	case 0x02C: return lm.done & 0xFFFF;
-	case 0x030: return 0;
-	case 0x034: return 0;
-	case 0x040: return 0;
+	case 0x030:	/* STATUS: BUSY / RUN are 0 between our (atomic) blocks */
+		return (SY.blk & 0xFFF) << 16 | (SY.q_n & 15) << 5 | SY.cur << 4 | SY.fill << 3 | SY.fp << 2;
+	case 0x034: return syn_live_idx();
+	case 0x038: return ((uint32_t)(uint16_t)SY.ymf_b << 16) | (uint16_t)SY.ymf_a;
+	case 0x03C: return SY.dtout & 0x1FFFFF;
+	case 0x044: return SY.timeout & 0xFFFFFF;
 	case 0x048: return lm.seqlat;
-	case 0x004: case 0x008: case 0x00C: case 0x010: case 0x014: case 0x018: case 0x01C: case 0x020:
-	case 0x038: case 0x03C: case 0x044: case 0x04C:
-		return lm.sy[o >> 2];
+	case 0x04C: return (SY.half << 16) | (SY.nblk << 8) | (SY.cnt & 0xFF);
 	default: return 0;
 	}
 }
+
+static const uint32_t vmask[16] = { ~0u, ~0u, ~0u, 0x3FFFFF, ~0u, ~0u, ~0u, ~0u, ~0u, ~0u, ~0u, 0, 0, 0, 0, 0 };
+static const uint32_t smask[16] = { 0x3FFFFF, 0x3FFFFF, ~0u, ~0u, ~0u, ~0u, ~0u, 0xFFFF, 0, 0, 0, 0, 0, 0, 0, 0 };
 
 static void synth_write(uint32_t a, uint32_t d, uint32_t lanes)
 {
@@ -550,30 +1245,42 @@ static void synth_write(uint32_t a, uint32_t d, uint32_t lanes)
 		return;
 	if (o >= 0x400)
 	{
-		uint32_t *p = &lm.sy[0x100 + ((o - 0x400) >> 2)];
-		*p = merge_lanes(*p, d, lanes);
+		uint32_t i = (o - 0x400) >> 2, *p = &lm.sy[0x100 + i];
+		uint32_t m = i < 0x100 ? vmask[i & 15] : smask[i & 15];
+		*p = merge_lanes(*p, d, lanes) & m;
 		return;
 	}
 	switch (o)
 	{
-	case 0x02C: lm.done = merge_lanes(lm.done, d, lanes) & 0xFFFF; break;
-	case 0x040: break;
-	case 0x004:
+	case 0x004: SY.config = merge_lanes(SY.config, d, lanes) & 0xFFFF000Fu; syn_config(); break;
+	case 0x008: SY.flags = merge_lanes(SY.flags, d, lanes) & 0x3F; break;
+	case 0x00C: SY.wmaster = merge_lanes(SY.wmaster, d, lanes); break;
+	case 0x010: SY.wboost = merge_lanes(SY.wboost, d, lanes); break;
+	case 0x014: SY.smaster = merge_lanes(SY.smaster, d, lanes); break;
+	case 0x018: SY.smcfg = merge_lanes(SY.smcfg, d, lanes) & 0xFFFF; break;
+	case 0x01C: SY.echob = merge_lanes(SY.echob, d, lanes); break;
+	case 0x020: SY.echos = merge_lanes(SY.echos, d, lanes); break;
+	case 0x024: if (lanes & 1) SY.fp = d & 1; break;
+	case 0x02C: lm.done = merge_lanes(lm.done, d, lanes) & 0xFFFF; syn_service(); break;
+	case 0x034:
+		if (lanes & 3)
+		{
+			uint32_t pidx = merge_lanes(syn_live_idx(), d, lanes & 3) & 0x7FF;
+			if (pidx >= 1920) pidx = 0;
+			if (SY.dtrun) SY.dt_off = mod1920((int32_t)SY.pc - (int32_t)pidx);
+			else SY.dt_hold = pidx;
+		}
+		break;
+	case 0x038:
 	{
-		uint32_t v = merge_lanes(lm.sy[1], d, lanes);
-		uint32_t mode = v & 3, half = 0, nblk = (lm.sy[0x04C / 4] >> 8) & 15;
-		lm.sy[1] = v & 0xFFFF000Fu;
-		if (mode == 1 || (mode == 2 && (v & 4)))
-			half = 960, nblk = 6;
-		else if (mode == 2)
-			half = 800, nblk = 5;
-		lm.sy[0x04C / 4] = (half << 16) | (nblk << 8) | 0xFF;
+		uint32_t v = merge_lanes(((uint32_t)(uint16_t)SY.ymf_b << 16) | (uint16_t)SY.ymf_a, d, lanes);
+		SY.ymf_a = (int16_t)(v & 0xFFFF);
+		SY.ymf_b = (int16_t)(v >> 16);
 		break;
 	}
-	case 0x008: case 0x00C: case 0x010: case 0x014: case 0x018: case 0x01C: case 0x020:
-	case 0x038: case 0x03C: case 0x044:
-		lm.sy[o >> 2] = merge_lanes(lm.sy[o >> 2], d, lanes);
-		break;
+	case 0x03C: SY.dtout = merge_lanes(SY.dtout, d, lanes) & 0x1FFFFF; break;
+	case 0x044: SY.timeout = merge_lanes(SY.timeout, d, lanes) & 0xFFFFFF; break;
+	default: break;
 	}
 }
 
@@ -869,6 +1576,8 @@ static void rv_step(void)
 	uint32_t pend;
 
 	/* interrupts: NEORV32 1.4.8.1 latches a level while its mie bit is set (irq_buf) */
+	if (lm.cycles >= syn_next)
+		syn_events();
 	if (lm.cycles >= timer_fire)
 		update_lines();
 	pend = irq_lines & lm.mie;
@@ -1142,6 +1851,7 @@ static inline void lm_sync(void)
 static void post(int b, unsigned d)
 {
 	lm.arr = (lm.arr + 1) & 0xFFFF;
+	syn_arrival();
 	if (b)
 	{
 		lm.r_ea = d & 0xFFFF;
@@ -1401,7 +2111,7 @@ static void lm_sys_reset(void)
 	lm.dec_depth = lm.dec_hi = lm.dec_base = lm.dec_stat = lm.dec_words = 0;
 	lm.bar = 0;
 	memset(lm.xlink_misc, 0, sizeof(lm.xlink_misc));
-	synth_reset();
+	syn_reset();
 	lm.released = 0;
 	update_lines();
 }
@@ -1510,7 +2220,7 @@ static int lm_power_on(void)
 		return 0;
 	}
 	memset(&lm, 0, sizeof(lm));
-	memcpy(lm.magic, "PAPRLM1", 8);
+	memcpy(lm.magic, "PAPRLM2", 8);
 	battery_prepare();
 
 	/* the sound bank: unpacked by the firmware at its first boot (seconds); then always the same boot, from the
@@ -1533,7 +2243,7 @@ static int lm_power_on(void)
 		if (!bank_image_ok)
 			Core_Info("Paprium: the sound bank was not unpacked");
 		memset(&lm, 0, sizeof(lm));
-		memcpy(lm.magic, "PAPRLM1", 8);
+		memcpy(lm.magic, "PAPRLM2", 8);
 	}
 	lm_memories_power_on();
 	if (bank_image_ok)
@@ -1615,6 +2325,25 @@ unsigned int LM_DMA_Word(unsigned int a)
 	return lm_rw(a & 0xFFFFFE);
 }
 
+static int16_t frame_out[2][SYN_OUT_MAX];
+static int frame_n;
+
+/* the frame's sound (the DT output of the synth, 48 kHz) resampled into the output and added to it */
+void LM_Mix(int **buf, int length)
+{
+	int i, n = frame_n;
+	if (n <= 0 || length <= 0)
+		return;
+	for (i = 0; i < length; i++)
+	{
+		unsigned long long x = (unsigned long long)i * (unsigned)n * 65536u / (unsigned)length;
+		int k = (int)(x >> 16), f = (int)(x & 0xFFFF);
+		int k1 = k + 1 < n ? k + 1 : k;
+		buf[0][i] += frame_out[0][k] + (((frame_out[0][k1] - frame_out[0][k]) * f) >> 16);
+		buf[1][i] += frame_out[1][k] + (((frame_out[1][k1] - frame_out[1][k]) * f) >> 16);
+	}
+}
+
 /* the end of a frame: the MCU to the frame's end, VSCNT counts the frame's vertical sync */
 void LM_Frame(void)
 {
@@ -1631,9 +2360,14 @@ void LM_Frame(void)
 	lm_run_until(t_end);
 	lm.fb = t_end;
 	lm.fo = 0;
+	/* the frame's sound (48 kHz) for LM_Mix */
+	memcpy(frame_out[0], syn_out[0], syn_out_n * sizeof(int16_t));
+	memcpy(frame_out[1], syn_out[1], syn_out_n * sizeof(int16_t));
+	frame_n = syn_out_n;
+	syn_out_n = 0;
 	if (getenv("GENS64_PAPRIUM_LM_DEBUG") && lm.vscnt % 60 == 0)
-		lm_dbg("LM f%u: pc=%08X e4=%04X e6=%04X ea=%04X ec=%04X win=%d mini=%d valid=%d rem=%u cause=%X mie=%X mst=%X instr=%llu\n",
-			lm.vscnt, lm.pc, lm.r_e4, lm.r_e6, lm.r_ea, lm.r_ec, lm.window_en, lm.mini_view, lm.stream_valid, lm.remaining,
+		lm_dbg("LM f%u: syn cfg=%X flags=%X blk=%u q=%u dtrun=%d out=%d dtout=%X wm=%08X wb=%08X sm=%08X | pc=%08X e4=%04X e6=%04X ea=%04X ec=%04X win=%d mini=%d valid=%d rem=%u cause=%X mie=%X mst=%X instr=%llu\n",
+			lm.vscnt, SY.config, SY.flags, SY.blk, SY.q_n, SY.dtrun, frame_n, SY.dtout, SY.wmaster, SY.wboost, SY.smaster, lm.pc, lm.r_e4, lm.r_e6, lm.r_ea, lm.r_ec, lm.window_en, lm.mini_view, lm.stream_valid, lm.remaining,
 			lm.cause, lm.mie, lm.mstatus, (unsigned long long)lm.instret);
 }
 
@@ -1675,9 +2409,35 @@ void LM_Save(unsigned char *d)
 void LM_Load(const unsigned char *d)
 {
 	const unsigned char *p = d + 16;
-	if (memcmp(d, "PALM", 4) || memcmp(((const lm_t *)p)->magic, "PAPRLM1", 8))
+	if (memcmp(d, "PALM", 4))
 		return;
-	memcpy(&lm, p, sizeof(lm)); p += sizeof(lm);
+	if (!memcmp(((const lm_t *)p)->magic, "PAPRLM1", 8))
+	{
+		/* 27.12 (0ccb6e0 / 81b0a89): no synth state yet, its registers in sy[0x000-0x0FF] */
+		size_t a = offsetof(lm_t, syn), b = offsetof(lm_t, fb);
+		memcpy(&lm, p, a);
+		memcpy((char *)&lm + b, p + a, sizeof(lm_t) - b);
+		p += sizeof(lm_t) - sizeof(syn_t);
+		memcpy(lm.magic, "PAPRLM2", 8);
+		{
+			uint32_t arr = lm.arr, done = lm.done, seqlat = lm.seqlat;
+			syn_reset();
+			lm.arr = arr; lm.done = done; lm.seqlat = seqlat;
+		}
+		SY.config = lm.sy[1]; SY.flags = lm.sy[2] & 0x3F; SY.wmaster = lm.sy[3]; SY.wboost = lm.sy[4];
+		SY.smaster = lm.sy[5]; SY.smcfg = lm.sy[6] & 0xFFFF; SY.echob = lm.sy[7]; SY.echos = lm.sy[8];
+		SY.ymf_a = (int16_t)lm.sy[0xE]; SY.ymf_b = (int16_t)(lm.sy[0xE] >> 16); SY.dtout = lm.sy[0xF];
+		SY.timeout = lm.sy[0x11] ? lm.sy[0x11] : CLK_HZ / 200;
+		syn_config();
+		memset(lm.sy, 0, 0x100 * 4);
+	}
+	else if (memcmp(((const lm_t *)p)->magic, "PAPRLM2", 8))
+		return;
+	else
+	{
+		memcpy(&lm, p, sizeof(lm));
+		p += sizeof(lm);
+	}
 	memcpy(wram, p, WRAM_SIZE); p += WRAM_SIZE;
 	memcpy(ramdp, p, RAMDP_SIZE); p += RAMDP_SIZE;
 	memcpy(ws, p, WS_SIZE); p += WS_SIZE;
@@ -1686,4 +2446,5 @@ void LM_Load(const unsigned char *d)
 	memcpy(cram + CRAM_SAVE_B, p, CRAM_SIZE - CRAM_SAVE_B); p += CRAM_SIZE - CRAM_SAVE_B;
 	memcpy(bat, p, BAT_SIZE);
 	update_lines();
+	syn_schedule();
 }

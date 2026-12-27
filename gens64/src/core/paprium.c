@@ -1565,6 +1565,11 @@ void Paprium_Frame(int pal, int sound)
 /* the frame's sound (48 kHz) resampled to the output and added to it */
 void Paprium_Mix(int **buf, int length)
 {
+	if (LM_Active())
+	{
+		LM_Mix(buf, length);
+		return;
+	}
 	int i, n = paprium_out_count;
 	if (n <= 0 || length <= 0)
 		return;
