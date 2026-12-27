@@ -189,6 +189,7 @@ int Load_Config_Core(const char *Conf_File)
 	CDDAVol = (Ini_Get_Int("Sound", "CDDA Volume", 256) & 0x1FF);
 	PWMVol = (Ini_Get_Int("Sound", "PWM Volume", 256) & 0x1FF);
 	DatenmeisterVol = (Ini_Get_Int("Sound", "Datenmeister Volume", 256) & 0x1FF);
+	Sound_Console_Filter = Ini_Get_Int("Sound", "Console Filter", 0) ? 1 : 0;	// 27.12
 
 	Country = Ini_Get_Int("CPU", "Country", -1);
 	Country_Order[0] = Ini_Get_Int("CPU", "Prefered Country 1", 0);

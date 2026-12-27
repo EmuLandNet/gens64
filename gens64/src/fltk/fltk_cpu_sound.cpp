@@ -314,6 +314,7 @@ void Gui_Sound_Chip(int which)
 	case GUI_SOUND_PCM: now = PCM_Enable = !PCM_Enable; on = tr("PCM Sound Enabled"); off = tr("PCM Sound Disabled"); break;
 	case GUI_SOUND_PWM: now = PWM_Enable = !PWM_Enable; on = tr("PWM Sound Enabled"); off = tr("PWM Sound Disabled"); break;
 	case GUI_SOUND_CDDA: now = CDDA_Enable = !CDDA_Enable; on = tr("CD Audio Enabled"); off = tr("CD Audio Sound Disabled"); break;
+	case GUI_SOUND_CONSOLE_FILTER: now = Sound_Console_Filter = !Sound_Console_Filter; on = tr("Console filter on"); off = tr("Console filter off"); break;
 	case GUI_SOUND_DATENMEISTER: now = Datenmeister_Enable = !Datenmeister_Enable; on = tr("Datenmeister Enabled"); off = tr("Datenmeister Disabled"); break;
 	case GUI_SOUND_YM_GENS:
 	case GUI_SOUND_YM_YMFM:
@@ -409,6 +410,7 @@ void Cpu_Sound_Save_Config(void (*set)(const char *section, const char *key, con
 	SET_INT("Sound", "PWM State", PWM_Enable);
 	SET_INT("Sound", "CDDA State", CDDA_Enable);
 	SET_INT("Sound", "Datenmeister State", Datenmeister_Enable);	// 27.12
+	SET_INT("Sound", "Console Filter", Sound_Console_Filter);
 	SET_INT("Sound", "YM2612 Core", YM_Audio_Core);
 	SET_INT("Sound", "Master Volume", MastVol);
 	SET_INT("Sound", "YM2612 Volume", YM2612Vol);

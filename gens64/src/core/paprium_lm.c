@@ -2328,12 +2328,17 @@ unsigned int LM_DMA_Word(unsigned int a)
 static int16_t frame_out[2][SYN_OUT_MAX];
 static int frame_n;
 
+/* the chip's level against the YM2612: x1.75 (fitted to track 01 against its MP3, the soundtrack as the cart plays
+   it on a console: the synth's DTOUT output was about 1.75 times too quiet next to the FM). The heard output only. */
+#define LM_OUT_GAIN_Q8	448
+
 /* the frame's sound (the DT output of the synth, 48 kHz) resampled into the output and added to it */
 void LM_Mix(int **buf, int length, int vol)
 {
 	int i, n = frame_n;
 	if (n <= 0 || length <= 0)
 		return;
+	vol = vol * LM_OUT_GAIN_Q8 >> 8;
 	for (i = 0; i < length; i++)
 	{
 		unsigned long long x = (unsigned long long)i * (unsigned)n * 65536u / (unsigned)length;

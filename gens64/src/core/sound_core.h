@@ -20,6 +20,11 @@ extern unsigned int Sound_Extrapol[312][2];
    segment. Init_Sound (G_dsound.cpp) calls it, as before, when the sound output starts. */
 void Sound_Set_Tables(void);
 
+/* Sound > Console Filter (27.12): the console's analogue low-pass on the frame's samples, in place, once a frame
+   before the interface takes them; off by default */
+extern int Sound_Console_Filter;
+void Sound_Filter_Frame(void);
+
 #ifdef __cplusplus
 }
 #endif

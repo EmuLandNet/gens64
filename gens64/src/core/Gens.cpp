@@ -1331,6 +1331,7 @@ int Do_Genesis_Frame(bool fast)
 	}
 	if(!disableSound && !disableSound2)
 	{
+		Sound_Filter_Frame();	// gens64 (27.12): Sound > Console Filter
 		Core_Sound_Frame_Done();	// gens64: WAV and AVI dumps (interface)
 		if (GYM_Dumping) Core_GYM_Write((unsigned char) 0, (unsigned char) 0, (unsigned char) 0);
 	}
@@ -2015,6 +2016,7 @@ int Do_32X_Frame(bool fast)
 	CD32X_Audio_Frame(LeftAudioBuffer(), RightAudioBuffer(), Seg_Length, !disableSound);	// gens64: PCM, PWM (cd32x_audio.h)
 	if(!disableSound && !disableSound2)
 	{
+		Sound_Filter_Frame();	// gens64 (27.12): Sound > Console Filter
 		Core_Sound_Frame_Done();	// gens64: WAV and AVI dumps (interface)
 		if (GYM_Dumping) Core_GYM_Write((unsigned char) 0, (unsigned char) 0, (unsigned char) 0);
 	}
@@ -2385,6 +2387,7 @@ static int cd32x_frame(bool fast, bool acc)
 	CD32X_Audio_Frame(LeftAudioBuffer(), RightAudioBuffer(), Seg_Length, !disableSound);	// gens64: PCM, PWM (cd32x_audio.h)
 	if(!disableSound && !disableSound2)
 	{
+		Sound_Filter_Frame();	// gens64 (27.12): Sound > Console Filter
 		Core_Sound_Frame_Done();	// gens64: WAV and AVI dumps (interface)
 		if (GYM_Dumping) Core_GYM_Write((unsigned char) 0, (unsigned char) 0, (unsigned char) 0);
 	}
@@ -3077,6 +3080,7 @@ int Do_SegaCD_Frame(bool fast)
 	CD32X_Audio_Frame(LeftAudioBuffer(), RightAudioBuffer(), Seg_Length, !disableSound);	// gens64: PCM, PWM (cd32x_audio.h)
 	if(!disableSound && !disableSound2)
 	{
+		Sound_Filter_Frame();	// gens64 (27.12): Sound > Console Filter
 		Core_Sound_Frame_Done();	// gens64: WAV and AVI dumps (interface)
 		if (GYM_Dumping) Core_GYM_Write((unsigned char) 0, (unsigned char) 0, (unsigned char) 0);
 	}
@@ -3383,6 +3387,7 @@ int Do_SegaCD_Frame_Cycle_Accurate(bool fast)
 	CD32X_Audio_Frame(LeftAudioBuffer(), RightAudioBuffer(), Seg_Length, !disableSound);	// gens64: PCM, PWM (cd32x_audio.h)
 	if(!disableSound && !disableSound2)
 	{
+		Sound_Filter_Frame();	// gens64 (27.12): Sound > Console Filter
 		Core_Sound_Frame_Done();	// gens64: WAV and AVI dumps (interface)
 		if (GYM_Dumping) Core_GYM_Write((unsigned char) 0, (unsigned char) 0, (unsigned char) 0);
 	}

@@ -395,6 +395,8 @@ static void build_menu(void)
 	if ((!Genesis_Started && !SegaCD_Started && !_32X_Started) || Rom_Mapper == ROM_MAPPER_PAPRIUM)	// 27.12
 		last_chip = item("&Sound/Da&tenmeister", NULL, cb_chip, GUI_SOUND_DATENMEISTER, T | (Datenmeister_Enable ? FL_MENU_VALUE : 0) | NL);
 	menubar->mode(last_chip, menubar->mode(last_chip) | D);
+	// 27.12: the console's analogue low-pass on all the sound heard (sound_core.c)
+	item("&Sound/Console &Filter", NULL, cb_chip, GUI_SOUND_CONSOLE_FILTER, T | (Sound_Console_Filter ? FL_MENU_VALUE : 0) | D);
 	// the YM2612 heard (ym_audio.h): not the emulation, free in netplay
 	item("&Sound/YM2612 c&ore/&ymfm: YM2612 (Mega Drive 1)", NULL, cb_chip, GUI_SOUND_YM_YMFM, R | (YM_Audio_Core == YM_AUDIO_YMFM ? FL_MENU_VALUE : 0));
 	item("&Sound/YM2612 c&ore/ymfm: YM&3438 (Mega Drive 2)", NULL, cb_chip, GUI_SOUND_YM_YMFM_3438, R | (YM_Audio_Core == YM_AUDIO_YMFM_3438 ? FL_MENU_VALUE : 0));
