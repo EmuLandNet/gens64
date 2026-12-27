@@ -17,6 +17,18 @@
 #include <stdio.h>
 #include "gens64_addr.h"
 #include "Mem_Z80.h"
+#include "z80.h"
+
+/* gens64 (27.12): the Z80's wait for the 68000's bus, in Z80 cycles per access of the bank window (0 = none, as
+   Gens). Only the Paprium firmware sets it (paprium_lm.c): its sound driver is cycle-timed on the console's wait, and
+   without it reads the firmware's packet while the firmware writes it (docs/paprium-lm.md). Only while the Z80 runs
+   (the 68000 reaching these handlers through the Z80 area waits nothing here). */
+int Z80_68K_Bus_Wait = 0;
+static void bus_wait(void)
+{
+	if (Z80_68K_Bus_Wait && (M_Z80.Status & 1))	/* Z80_RUNNING */
+		M_Z80.CycleIO -= (UINT32)Z80_68K_Bus_Wait;
+}
 
 extern int List_GG_Max_Active_Index; /* ggenie.cpp: number of slots Fix_Codes scans */
 
@@ -79,6 +91,7 @@ unsigned char __fastcall Z80_ReadB_PSG(unsigned int Adr)
 
 unsigned char __fastcall Z80_ReadB_68K_Ram(unsigned int Adr)
 {
+	bus_wait();
 	return (unsigned char)M68K_RB((Adr & 0x7FFF) + Bank_Z80);
 }
 
@@ -143,6 +156,8 @@ unsigned int Z80_Read_Regs(void *fn, int word, unsigned int v, unsigned int af, 
 unsigned short __fastcall Z80_ReadW_68K_Ram(unsigned int Adr)
 {
 	unsigned int a = (Adr & 0x7FFF) + Bank_Z80;
+	bus_wait();
+	bus_wait();
 	unsigned int lo = M68K_RB(a) & 0xFF;
 	unsigned int hi = M68K_RB(a + 1) & 0xFF;
 	return (unsigned short)(lo | (hi << 8));
@@ -181,6 +196,7 @@ void __fastcall Z80_WriteB_PSG(unsigned int Adr, unsigned int Data)
 
 void __fastcall Z80_WriteB_68K_Ram(unsigned int Adr, unsigned int Data)
 {
+	bus_wait();
 	M68K_WB((Adr & 0x7FFF) + Bank_Z80, Data);
 }
 
@@ -210,6 +226,8 @@ void __fastcall Z80_WriteW_PSG(unsigned int Adr, unsigned int Data)
 void __fastcall Z80_WriteW_68K_Ram(unsigned int Adr, unsigned int Data)
 {
 	unsigned int a = (Adr & 0x7FFF) + Bank_Z80;
+	bus_wait();
+	bus_wait();
 	M68K_WB(a, Data);
 	if (List_GG_Max_Active_Index > 0) unverified("Z80 word write to 68K space with cheat codes active");
 	M68K_WB(a + 1, Data >> 8);

@@ -7,6 +7,7 @@ extern "C" {
 
 extern unsigned char Ram_Z80[8 * 1024];
 extern int Bank_Z80;
+extern int Z80_68K_Bus_Wait;	/* Z80 cycles of wait per access of the 68000 bus (27.12: the Paprium firmware) */
 
 unsigned char Z80_ReadB(unsigned int Adr);
 unsigned short Z80_ReadW(unsigned int Adr);

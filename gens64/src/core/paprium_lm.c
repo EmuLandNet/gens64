@@ -36,6 +36,7 @@
 #include "Star_68k.h"
 #include "paprium.h"
 #include "paprium_lm.h"
+#include "Mem_Z80.h"	/* Z80_68K_Bus_Wait */
 
 extern unsigned char Rom_Data[];
 extern unsigned int Rom_Size, Rom_Mask;
@@ -2261,10 +2262,21 @@ int LM_Active(void)
 	return lm_on;
 }
 
+/* the Z80's wait for the 68000's bus (Mem_Z80.c): 3 cycles an access with the firmware, as on the console. The
+   game's sound driver is cycle-timed: without the wait its loop is 0.6% short of a frame, its read of the packet at
+   $1800 drifts through the frame and meets the firmware writing it (FM notes lost or doubled); with it the read sits
+   3.1-3.4 ms after VBlank, where the firmware expects it (MCU_INTERFACE 6.2: 3.0-3.4 ms measured) */
+#define LM_Z80_BUS_WAIT 3
+static void lm_set_z80_wait(void)
+{
+	Z80_68K_Bus_Wait = lm_on ? LM_Z80_BUS_WAIT : 0;
+}
+
 void LM_Detect(void)
 {
 	lm_power_pending = 1;
 	lm_on = 0;
+	lm_set_z80_wait();
 }
 
 void LM_Power_Next(void)
@@ -2279,6 +2291,7 @@ int LM_Reset(void)
 	{
 		lm_power_pending = 0;
 		lm_on = Paprium_Use_Firmware ? lm_power_on() : 0;
+		lm_set_z80_wait();
 	}
 	if (!lm_on)
 		return 0;
@@ -2379,6 +2392,7 @@ void LM_Frame(void)
 void LM_Close(void)
 {
 	lm_on = 0;
+	lm_set_z80_wait();
 }
 
 /* ======================= savestate ======================= */
