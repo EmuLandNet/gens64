@@ -319,8 +319,8 @@ void Gui_Sound_Chip(int which)
 	case GUI_SOUND_FILTER_MD2:
 		// the console's low-pass on the sound heard (sound_core.c): the sound only
 		Sound_Console_Filter = which == GUI_SOUND_FILTER_MD ? 1 : which == GUI_SOUND_FILTER_MD2 ? 2 : 0;
-		Core_Info(Sound_Console_Filter == 1 ? tr("Console filter: Mega Drive") : Sound_Console_Filter == 2 ?
-			tr("Console filter: Mega Drive 2") : tr("Console filter off"));
+		Core_Info(Sound_Console_Filter == 1 ? tr("Low-pass filter: Mega Drive") : Sound_Console_Filter == 2 ?
+			tr("Low-pass filter: Mega Drive 2") : tr("Low-pass filter off"));
 		Gui_Update_Menu();
 		return;
 	case GUI_SOUND_DATENMEISTER: now = Datenmeister_Enable = !Datenmeister_Enable; on = tr("DT (Paprium) Enabled"); off = tr("DT (Paprium) Disabled"); break;

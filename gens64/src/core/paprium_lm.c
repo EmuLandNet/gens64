@@ -2523,9 +2523,10 @@ unsigned int LM_DMA_Word(unsigned int a)
 static int16_t frame_out[2][SYN_OUT_MAX];
 static int frame_n;
 
-/* the chip's level against the YM2612: x2.89 (x1.75 fitted to track 01 against its MP3, the soundtrack as the cart
-   plays it on a console, then x1.65 by the user's ear: his sliders YM2612 155 / DT 256). The heard output only. */
-#define LM_OUT_GAIN_Q8	740
+/* the chip's level against the YM2612: x2.02 (x1.75 fitted to track 01 against its MP3, the soundtrack as the cart
+   plays it on a console, then x1.65 by the user's ear: his sliders YM2612 155 / DT 256; 28.12: 30% less, x2.89 was
+   too much). The heard output only. */
+#define LM_OUT_GAIN_Q8	518
 
 /* the frame's sound (the DT output of the synth, 48 kHz) resampled into the output and added to it */
 void LM_Mix(int **buf, int length, int vol)

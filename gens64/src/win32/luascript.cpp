@@ -2245,7 +2245,7 @@ DEFINE_LUA_FUNCTION(memory_getregister, "cpu_dot_registername_string")
 					{ default:
 					case 1: lua_pushinteger(L, *(unsigned char*)rpm.pointer); break;
 					case 2: lua_pushinteger(L, *(unsigned short*)rpm.pointer); break;
-					case 4: lua_pushinteger(L, *(unsigned long*)rpm.pointer); break;
+					case 4: lua_pushinteger(L, *(unsigned int*)rpm.pointer); break;	// gens64 (28.12): long is 8 bytes on Linux
 					}
 					return 1;
 				}
@@ -2278,7 +2278,7 @@ DEFINE_LUA_FUNCTION(memory_setregister, "cpu_dot_registername_string,value")
 					{ default:
 					case 1: *(unsigned char*)rpm.pointer = (unsigned char)(value & 0xFF); break;
 					case 2: *(unsigned short*)rpm.pointer = (unsigned short)(value & 0xFFFF); break;
-					case 4: *(unsigned long*)rpm.pointer = value; break;
+					case 4: *(unsigned int*)rpm.pointer = (unsigned int)value; break;	// gens64 (28.12): long is 8 bytes on Linux
 					}
 					return 0;
 				}

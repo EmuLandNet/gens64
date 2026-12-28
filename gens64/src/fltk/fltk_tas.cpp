@@ -140,6 +140,8 @@ void Tas_Seek_Cancel(void)	// a change of the frame skip (Set_Frame_Skip)
 {
 	if (SeekFrame)
 		Gui_Info("Seek Cancelled", 4000, true);
+	if (SeekFrame)
+		MustUpdateMenu = 1;
 	SeekFrame = 0;
 }
 

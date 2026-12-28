@@ -136,7 +136,19 @@ int Load_Config_Core(const char *Conf_File)
 	Ini_Get_String("General", "32X 68000 Bios", Rom_Dir, &_32X_Genesis_Bios[0], 1024);
 	Ini_Get_String("General", "32X Master SH2 Bios", Rom_Dir, &_32X_Master_Bios[0], 1024);
 	Ini_Get_String("General", "32X Slave SH2 Bios", Rom_Dir, &_32X_Slave_Bios[0], 1024);
-	Ini_Get_String("General", "Paprium Firmware", Rom_Dir, &Paprium_Firmware[0], 1024);	// gens64 (27.12)
+	{
+		// gens64 (27.12); 28.12: a gens.cfg without the key: the folder of the Genesis BIOS field as written (a
+		// relative one stays relative), not Rom_Dir (the last ROM folder, a full path)
+		char def[1024];
+		const char *s = strrchr(Genesis_Bios, '/'), *t = strrchr(Genesis_Bios, '\\');
+		if (t > s)
+			s = t;
+		if (s)
+			snprintf(def, sizeof(def), "%.*s", (int)(s - Genesis_Bios + 1), Genesis_Bios);
+		else
+			snprintf(def, sizeof(def), "%s", Rom_Dir);
+		Ini_Get_String("General", "Paprium Firmware", def, &Paprium_Firmware[0], 1024);
+	}
 
 	Intro_Style = Ini_Get_Int("General", "Intro Style", 0); //Modif N. - default to not using the "crazy" intro effect, which used to guzzle more CPU than the actual emulation
 

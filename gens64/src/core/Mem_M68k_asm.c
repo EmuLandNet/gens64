@@ -377,18 +377,14 @@ static u32 M68K_Read_Word_Ram(u32 a)
 		return RD16(RAM_PTR(a & 0xFFFFFE));
 	return RD16(B.Ram_68k + (a & 0xFFFF));
 }
+/* gens64 (28.12): a word read of the I/O ports gives the register in both bytes, as the console (and Genesis Plus GX:
+   data << 8 | data); Gens gave 0 (or the next byte) in the upper one. Paprium checks it on the version register
+   ($A10000 as a word, the two bytes equal) and sabotages its objects otherwise (black screens, the stage starting
+   over: docs/todo.md) */
 static u32 io_read_word(u32 a, int ser)
 {
-	switch ((a & 0xE) >> 1)
-	{
-	case 0: return md_spec_w();
-	case 1: return RD_Controller_1();
-	case 2: return RD_Controller_2();
-	case 3: return ser ? 0xFF00 : 0;
-	case 4: return RD32(Controller_1_COM);
-	case 5: return RD32(Controller_2_COM);
-	default: return 0;
-	}
+	u32 b = io_read_byte(a, ser) & 0xFF;
+	return b << 8 | b;
 }
 static u32 M68K_Read_Word_Misc(u32 a)
 {
@@ -829,15 +825,18 @@ static u32 M68K_Read_Word_Misc_CD(u32 a)
 		return busreq_read_word(CYCLE_FOR_TAKE_Z80_BUS_SEGACD, 0);
 	if (a <= 0xA1000D)
 	{
-		switch ((a & 0xE) >> 1)
+		u32 b;
+		switch ((a & 0xE) >> 1)	/* gens64 (28.12): the register in both bytes, as io_read_word */
 		{
-		case 0: return (u16)((u16)((u16)(B.Game_Mode + B.Game_Mode) | B.CPU_Mode) << 6 | B.Gen_Version);
-		case 1: return RD_Controller_1();
-		case 2: return RD_Controller_2();
-		case 4: return RD16(Controller_1_COM);
-		case 5: return RD16(Controller_2_COM);
-		default: return 0;
+		case 0: b = (u16)((u16)((u16)(B.Game_Mode + B.Game_Mode) | B.CPU_Mode) << 6 | B.Gen_Version); break;
+		case 1: b = RD_Controller_1(); break;
+		case 2: b = RD_Controller_2(); break;
+		case 4: b = Controller_1_COM[0]; break;
+		case 5: b = Controller_2_COM[0]; break;
+		default: b = 0; break;
 		}
+		b &= 0xFF;
+		return b << 8 | b;
 	}
 	if (a < 0xA12000 || a > 0xA1202F)
 		return 0;

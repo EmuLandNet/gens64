@@ -396,9 +396,9 @@ static void build_menu(void)
 		last_chip = item("&Sound/D&T (Paprium)", NULL, cb_chip, GUI_SOUND_DATENMEISTER, T | (Datenmeister_Enable ? FL_MENU_VALUE : 0) | NL);
 	menubar->mode(last_chip, menubar->mode(last_chip) | D);
 	// 27.12: the console's analogue low-pass on all the sound heard (sound_core.c)
-	int filt = item("&Sound/Console &Filter/&Off", NULL, cb_chip, GUI_SOUND_CONSOLE_FILTER, R | (!Sound_Console_Filter ? FL_MENU_VALUE : 0));
-	item("&Sound/Console &Filter/&Mega Drive", NULL, cb_chip, GUI_SOUND_FILTER_MD, R | (Sound_Console_Filter == 1 ? FL_MENU_VALUE : 0));
-	item("&Sound/Console &Filter/Mega Drive &2", NULL, cb_chip, GUI_SOUND_FILTER_MD2, R | (Sound_Console_Filter == 2 ? FL_MENU_VALUE : 0));
+	int filt = item("&Sound/&Low-Pass Filter/&Off", NULL, cb_chip, GUI_SOUND_CONSOLE_FILTER, R | (!Sound_Console_Filter ? FL_MENU_VALUE : 0));
+	item("&Sound/&Low-Pass Filter/&Mega Drive", NULL, cb_chip, GUI_SOUND_FILTER_MD, R | (Sound_Console_Filter == 1 ? FL_MENU_VALUE : 0));
+	item("&Sound/&Low-Pass Filter/Mega Drive &2", NULL, cb_chip, GUI_SOUND_FILTER_MD2, R | (Sound_Console_Filter == 2 ? FL_MENU_VALUE : 0));
 	menubar->mode(filt - 1, menubar->mode(filt - 1) | D);	// the submenu's own entry (just before its first item): a divider under it
 	// the YM2612 heard (ym_audio.h): not the emulation, free in netplay
 	item("&Sound/YM2612 c&ore/&ymfm: YM2612 (Mega Drive 1)", NULL, cb_chip, GUI_SOUND_YM_YMFM, R | (YM_Audio_Core == YM_AUDIO_YMFM ? FL_MENU_VALUE : 0));
@@ -432,8 +432,10 @@ static void build_menu(void)
 		| (Netplay_Active() ? (Netplay_Playing() && Game ? 0 : I) : NL));	// 20.12: recorded in netplay too
 	item("&Tools/&Movie/&Resume Record from Now", "Resume RecordMovieKey", cb_cmd, GUI_RESUME_RECORD, movie | D | NL);
 	item("&Tools/&Movie/&Input Splice", "SpliceInputKey", cb_cmd, GUI_SPLICE, file | T | (SpliceFrame ? FL_MENU_VALUE : 0));
-	// 27.12: no check mark (choosing it while seeking cancels the seek); without a movie too, not in netplay
-	item("&Tools/&Movie/Seek to &Frame...", "SeekToFrameKey", cb_cmd, GUI_SEEK_FRAME, Game && !Netplay_Active() ? 0 : I);
+	// 27.12: without a movie too, not in netplay; 28.12: the check mark again while a seek runs (choosing it then
+	// cancels the seek)
+	item("&Tools/&Movie/Seek to &Frame...", "SeekToFrameKey", cb_cmd, GUI_SEEK_FRAME,
+		(Game && !Netplay_Active() ? 0 : I) | T | (SeekFrame ? FL_MENU_VALUE : 0));
 	item("&Tools/&Movie/Read-&Only", "ToggleReadOnlyKey", cb_cmd, GUI_TOGGLE_READ_ONLY, file | T | (MainMovie.File && MainMovie.ReadOnly ? FL_MENU_VALUE : 0));
 	item("&Tools/&Movie/&Tracks/&All Players", "AllTracksKey", cb_cmd, GUI_TRACK_ALL);
 	item("&Tools/&Movie/&Tracks/Player &1", "Track1Key", cb_cmd, GUI_TRACK_1, T | ((track & 1) ? FL_MENU_VALUE : 0));

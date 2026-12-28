@@ -115,7 +115,10 @@ extern "C" int Paprium_Find_Firmware(char *path, char *cache_dir, int n)
 			if (fw_in_folder(dirs[i], path, n))
 			{
 				fw_dir_of(path, cache_dir, n);
-				snprintf(Paprium_Firmware, sizeof(Paprium_Firmware), "%s", path);	// remembered (gens.cfg)
+				// remembered (gens.cfg); 28.12: inside the folder of gens.cfg relative (a portable folder moves whole)
+				size_t gl = strlen(Gens_Path);
+				snprintf(Paprium_Firmware, sizeof(Paprium_Firmware), "%s",
+					(gl && !strncmp(path, Gens_Path, gl)) ? path + gl : path);
 				return 1;
 			}
 	}
