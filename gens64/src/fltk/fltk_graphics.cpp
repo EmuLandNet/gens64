@@ -527,6 +527,7 @@ void Graphics_Save_Config(void (*set)(const char *section, const char *key, cons
 	SET_INT("Graphics", "Invert", Invert_Color);
 	SET_INT("General", "Intro Style", Intro_Style);
 	SET_INT("General", "Intro Shaders", Intro_Shaders);
+	SET_INT("General", "Intro TV Fade", Intro_TV_Fade);
 	SET_INT("General", "Free Mode Color", Effect_Color);
 	SET_INT("FLTK", "OpenGL", Video_OpenGL);
 #undef SET_INT

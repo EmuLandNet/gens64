@@ -371,6 +371,61 @@ static void draw_overlays(const Pic_Rect &r)
 static unsigned int tv_noise[320 * 240];
 static unsigned int tv_frame;
 
+// 28.12: a closed game dissolves into the noise (Video_Intro_Seed): its last frame where it was on the screen (square
+// pixels: 256 or 320 wide, 224 or 240 lines, in the middle of the 320x240 field), for Intro_TV_Fade ms. As a TV losing
+// the signal: the snow comes over the picture, the picture dims, and grain by grain (each pixel at a random moment)
+// it turns into the noise.
+int Intro_TV_Fade = 5000;	// [General] Intro TV Fade (ms; 0: none)
+static std::vector<unsigned int> tv_fade_frame;
+static std::vector<unsigned short> tv_fade_when;	// each pixel's moment, 0-65535 of the fade
+static unsigned int tv_fade_start;
+
+static void tv_fade_take(void)
+{
+	tv_fade_frame.clear();
+	if (Intro_TV_Fade <= 0)
+		return;
+	int sw = IS_FULL_X_RESOLUTION ? 320 : 256, sh = VDP_Num_Vis_Lines;
+	if (sh > 240)
+		sh = 240;
+	int ox = (320 - sw) / 2, oy = (240 - sh) / 2;
+	tv_fade_frame.assign(320 * 240, 0);
+	tv_fade_when.resize(320 * 240);
+	for (int y = 0; y < sh; y++)
+		for (int x = 0; x < sw; x++)
+			tv_fade_frame[(y + oy) * 320 + x + ox] = MD_Screen32[y * 336 + 8 + x] & 0xFFFFFF;
+	unsigned int rng = Core_Time_Ms() | 1;
+	for (unsigned short &w : tv_fade_when)
+	{
+		rng ^= rng << 13;
+		rng ^= rng >> 17;
+		rng ^= rng << 5;
+		w = (unsigned short) rng;
+	}
+	tv_fade_start = Core_Time_Ms();
+}
+
+// the frame into the noise, p 0-1 of the fade
+static void tv_fade_mix(double p)
+{
+	double dim = 1.0 - 0.7 * p;		// the picture dims
+	double snow = 0.85 * p;			// the snow over it
+	int gone = (int) (p * p * 65536.0);	// the grains gone into the noise, slowly at first
+	int pic_k = (int) (dim * (1.0 - snow) * 256.0), snow_k = (int) (snow * 256.0);
+	for (int i = 0; i < 320 * 240; i++)
+	{
+		if (tv_fade_when[i] < gone)
+			continue;
+		unsigned int f = tv_fade_frame[i], n = tv_noise[i], c = 0;
+		for (int s = 0; s < 24; s += 8)
+		{
+			int v = ((int) ((f >> s) & 0xFF) * pic_k + (int) ((n >> s) & 0xFF) * snow_k) >> 8;
+			c |= (unsigned int) (v > 255 ? 255 : v) << s;
+		}
+		tv_noise[i] = c;
+	}
+}
+
 static void tv_noise_step(void)
 {
 	static unsigned int rng = 0x9E3779B9u;
@@ -395,6 +450,14 @@ static void tv_noise_step(void)
 				v = 255;
 			line[x] = ((mask & 4) ? (unsigned int) v << 16 : 0) | ((mask & 2) ? (unsigned int) v << 8 : 0) | ((mask & 1) ? (unsigned int) v : 0);
 		}
+	}
+	if (!tv_fade_frame.empty())
+	{
+		double p = Intro_TV_Fade > 0 ? (Core_Time_Ms() - tv_fade_start) / (double) Intro_TV_Fade : 1.0;
+		if (p >= 1.0)
+			tv_fade_frame.clear();	// all noise now
+		else
+			tv_fade_mix(p);
 	}
 }
 
@@ -1215,6 +1278,7 @@ void Video_Mouse(int &x, int &y)
 // channel coloured, 8 bits tinted)
 void Video_Intro_Seed(void)
 {
+	tv_fade_take();	// 28.12: the TV effect's dissolve
 	intro_seed.assign(MD_Screen32, MD_Screen32 + TEX_W * TEX_H);
 	if (Effect_Color == 0)
 		for (unsigned int &p : intro_seed)

@@ -111,7 +111,7 @@ void Video_Start_Intro(void);
 // 28.12: the intro effect when no game runs ([General] Intro Style): none, Gens' own, a TV's white noise; Intro Shaders:
 // through the slang shaders when they are on
 enum { INTRO_NONE = 0, INTRO_CLASSIC = 2, INTRO_TV = 4 };
-extern int Intro_Shaders;
+extern int Intro_Shaders, Intro_TV_Fade;
 extern int Video_Borders_Black;	// 28.12: Graphics > Borders > Always Black
 void Video_Intro_Seed(void);		// the intro effect starts from the frame now (a game closed)
 bool Video_Uses_OpenGL(void);
