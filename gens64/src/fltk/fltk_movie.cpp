@@ -535,6 +535,7 @@ static bool record_movie_dialog(void)
 		strncpy(MainMovie.Note, d.note->value(), 40);
 		MainMovie.Note[40] = 0;
 		strncpy(MainMovie.Header, "Gens Movie TESTA", 17);
+		MainMovie.MagicKey = Magic_Key;	// 28.12: kept in the movie (GMV flags)
 		MainMovie.Status = MOVIE_RECORDING;
 		MainMovie.PlayerConfig[0] = (Controller_1_Type & 1) ? 6 : 3;
 		MainMovie.PlayerConfig[1] = (Controller_2_Type & 1) ? 6 : 3;
@@ -630,6 +631,7 @@ static void net_start_part(bool power_on = false)
 	fseek(f, 24, SEEK_SET);
 	fwrite(MainMovie.Note, 40, 1, f);
 	fclose(f);
+	MainMovie.MagicKey = Magic_Key;	// 28.12
 	MainMovie.Status = MOVIE_RECORDING;
 	MainMovie.Ok = 1;
 	if (OpenMovieFile(&MainMovie) == 0)

@@ -459,6 +459,26 @@ void Gui_Open_Dropped(const char *text, int len)
 		else
 			others.push_back(f);
 	}
+	// 28.12: one ROM (.gen / .md / .smd / .32x) and one disc image (.cue / .chd) dropped together: the window
+	// File > Load ROM + CD with both filled in (a .bin is no ROM here: a .cue and its .bin are one disc)
+	{
+		int rom = -1, cd = -1, roms = 0, cds = 0;
+		for (size_t i = 0; i < others.size(); i++)
+		{
+			const char *e = strrchr(others[i].c_str(), '.');
+			if (!e)
+				continue;
+			if (same(e + 1, "gen") || same(e + 1, "md") || same(e + 1, "smd") || same(e + 1, "32x"))
+				rom = (int) i, roms++;
+			else if (same(e + 1, "cue") || same(e + 1, "chd"))
+				cd = (int) i, cds++;
+		}
+		if (roms == 1 && cds == 1 && movies.empty() && states.empty())
+		{
+			Gui_Open_Rom_CD(others[rom].c_str(), others[cd].c_str());
+			return;
+		}
+	}
 	std::string opened;
 	auto base = [](const std::string &f) {
 		size_t p = f.find_last_of("/\\");

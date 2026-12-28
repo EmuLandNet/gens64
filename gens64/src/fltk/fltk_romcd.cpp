@@ -419,7 +419,7 @@ const char **Gui_CD_Skip(int *n)
 	return cd_skip;
 }
 
-void Gui_Open_Rom_CD(void)
+void Gui_Open_Rom_CD(const char *drop_rom, const char *drop_cd)
 {
 	if (Netplay_Active())
 		return;
@@ -438,6 +438,13 @@ void Gui_Open_Rom_CD(void)
 			last.cd = e.cd;
 			break;
 		}
+	if (drop_rom && drop_cd)
+	{
+		// 28.12: a ROM and a disc image dropped together: they fill the window, the rest is Auto
+		last = Pair();
+		last.rom = drop_rom;
+		last.cd = drop_cd;
+	}
 	const int W = 640, M = 10, LW = 110;
 	int y = M;
 	d.win = new Fl_Double_Window(W, 220, tr("Load ROM + CD"));

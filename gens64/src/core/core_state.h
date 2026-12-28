@@ -17,6 +17,9 @@ extern int Net_Play;
 extern int Auto_Fix_CS;
 extern int Country;			/* -1 auto, 0 Japan NTSC, 1 USA, 2 Europe, 3 Japan PAL */
 extern int Country_Order[3];
+extern int Magic_Key;			/* gens64 (28.12): CPU > Country > Magic Key (Gens.cpp) */
+extern int MK_Game_Mode, MK_CPU_Mode;	/* the region the game asks for (its header) */
+int Gens64_Magic_Key_On(void);		/* the setting, or the movie's while one plays or records */
 extern int Kaillera_Client_Running;
 extern int Intro_Style;
 extern int SegaCD_Accurate;

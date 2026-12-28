@@ -207,6 +207,7 @@ int Load_Config_Core(const char *Conf_File)
 	if (Sound_Console_Filter < 0 || Sound_Console_Filter > 3) Sound_Console_Filter = 0;
 
 	Country = Ini_Get_Int("CPU", "Country", -1);
+	Magic_Key = Ini_Get_Int("CPU", "Magic Key", 0) ? 1 : 0;	// gens64 (28.12): CPU > Country > Magic Key
 	Country_Order[0] = Ini_Get_Int("CPU", "Prefered Country 1", 0);
 	Country_Order[1] = Ini_Get_Int("CPU", "Prefered Country 2", 1);
 	Country_Order[2] = Ini_Get_Int("CPU", "Prefered Country 3", 2);

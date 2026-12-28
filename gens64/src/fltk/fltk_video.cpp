@@ -70,6 +70,7 @@ int Video_OpenGL = 1;			// [FLTK] OpenGL: 0 = the processor always
 int W_VSync = 0;			// [Graphics] Windows VSync
 int Integer_Scale = 0;			// [Graphics] Integer Scaling
 int Video_Aspect = 0;			// 28.12: [Graphics] Aspect: Graphics > Aspect Ratio (VIDEO_ASPECT_*)
+int Video_TV_Standard = 0;		// 28.12: [Graphics] Aspect TV: auto (the console's frequency), NTSC, PAL
 int Effect_Color = 0;			// [General] Free Mode Color: 0 the coloured intro effect, 1-7 a tint
 
 static const int SCREEN_W = 320, SCREEN_H = 240;	// the area of the picture at 1x (as Gens.exe)
@@ -77,8 +78,10 @@ static const int SCREEN_W = 320, SCREEN_H = 240;	// the area of the picture at 1
 // ---------------------------------------------------------------------------------------------------
 // the place of the picture in an area (Show_Genesis_Screen); 28.12: Graphics > Aspect Ratio (docs/aspect-ratio.md)
 //  - square pixels: 320x240 times k, the lines of the frame centred in it, a 256-wide mode 256 times k (as before);
+//  - square pixels, low-res stretched: the same, a 256-wide mode as wide as 320 (the old Proper Aspect Ratio);
 //  - as on a TV: a pixel as wide as the TV draws it: the VDP's dot clock against the TV's square-pixel rate
-//    (NTSC 12 3/11 MHz / 2, PAL 14.75 MHz / 2); both widths of the console come out as wide as each other;
+//    (NTSC 12 3/11 MHz / 2, PAL 14.75 MHz / 2); both widths of the console come out as wide as each other; the TV:
+//    by the console's frequency, or NTSC / PAL whatever it runs at;
 //  - 4:3: the frame's lines and columns stretched to 4:3;
 //  - stretched: the whole area.
 // Integer scaling keeps k whole (the height); the width follows the pixel's proportion. Only the output: the
@@ -94,13 +97,16 @@ static double pixel_aspect(int src_w, int src_h)
 	case VIDEO_ASPECT_TV:
 	{
 		// master clock 53.693175 MHz (NTSC) / 53.203424 MHz (PAL); dots: MCLK / 8 (320 wide), MCLK / 10 (256)
-		double mclk = CPU_Mode ? 53203424.0 : 53693175.0;
-		double square = CPU_Mode ? 7375000.0 : 135000000.0 / 22.0;	// PAL 14.75 MHz / 2, NTSC 12 3/11 MHz / 2
+		bool pal = Video_TV_Standard == VIDEO_TV_AUTO ? CPU_Mode != 0 : Video_TV_Standard == VIDEO_TV_PAL;
+		double mclk = pal ? 53203424.0 : 53693175.0;
+		double square = pal ? 7375000.0 : 135000000.0 / 22.0;	// PAL 14.75 MHz / 2, NTSC 12 3/11 MHz / 2
 		double dot = mclk / (src_w == 256 ? 10.0 : 8.0);
 		return square / dot;	// NTSC: 32/35 (320), 8/7 (256)
 	}
 	case VIDEO_ASPECT_4_3:
 		return src_h * 4.0 / 3.0 / src_w;
+	case VIDEO_ASPECT_LOWRES:
+		return 320.0 / src_w;
 	default:
 		return 1.0;
 	}
@@ -123,7 +129,7 @@ static Pic_Rect picture_rect(int X, int Y, int W, int H)
 	double par = pixel_aspect(r.src_w, r.src_h);
 	// the area at 1x: 320x240 with square pixels (a 256-wide mode does not change the scale), else as wide as the
 	// picture
-	double area_w = Video_Aspect == VIDEO_ASPECT_SQUARE ? SCREEN_W : r.src_w * par;
+	double area_w = Video_Aspect == VIDEO_ASPECT_SQUARE || Video_Aspect == VIDEO_ASPECT_LOWRES ? SCREEN_W : r.src_w * par;
 	double k = W / area_w < H / (double) SCREEN_H ? W / area_w : H / (double) SCREEN_H;
 	if (Integer_Scale && k >= 1)
 		k = floor(k);

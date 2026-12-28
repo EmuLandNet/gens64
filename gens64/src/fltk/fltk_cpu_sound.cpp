@@ -464,6 +464,7 @@ void Cpu_Sound_Save_Config(void (*set)(const char *section, const char *key, con
 	char v[32];
 #define SET_INT(s, k, x) (snprintf(v, sizeof(v), "%d", (int) (x)), set(s, k, v))
 	SET_INT("CPU", "Country", Country);
+	SET_INT("CPU", "Magic Key", Magic_Key);	// 28.12
 	SET_INT("CPU", "Prefered Country 1", Country_Order[0]);
 	SET_INT("CPU", "Prefered Country 2", Country_Order[1]);
 	SET_INT("CPU", "Prefered Country 3", Country_Order[2]);

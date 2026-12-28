@@ -494,6 +494,7 @@ void InitMovie(typeMovie * aMovie)
 	aMovie->TriplePlayerHack = 0;
 	aMovie->M68KSpeed = 100; // gens64
 	aMovie->Ram2MB = 0;
+	aMovie->MagicKey = 0;
 	aMovie->Type = TYPEGMV;
 	aMovie->Recorded = false;
 	aMovie->ClearSRAM = true;
@@ -521,6 +522,7 @@ void CopyMovie(typeMovie * MovieSrc, typeMovie * MovieDest)
 	MovieDest->TriplePlayerHack = MovieSrc->TriplePlayerHack;
 	MovieDest->M68KSpeed = MovieSrc->M68KSpeed; // gens64
 	MovieDest->Ram2MB = MovieSrc->Ram2MB;
+	MovieDest->MagicKey = MovieSrc->MagicKey;
 	MovieDest->StateRequired = MovieSrc->StateRequired;
 	MovieDest->ClearSRAM = MovieSrc->ClearSRAM;
 
@@ -622,6 +624,7 @@ int GetMovieInfo(char *FileName,typeMovie *aMovie)
 			// movies (the low bits of byte 22 are not free: many movies have 0x1F there).
 			aMovie->M68KSpeed=100;
 			aMovie->Ram2MB=0;
+			aMovie->MagicKey=0;
 			if(fgetc(test)==1)
 			{
 				fseek(test,61,SEEK_SET);
@@ -629,6 +632,7 @@ int GetMovieInfo(char *FileName,typeMovie *aMovie)
 				int sp=(lo&255)|((hi&255)<<8);
 				if(sp>=100 && sp<=1300) aMovie->M68KSpeed=sp;
 				aMovie->Ram2MB=fl&1;
+				aMovie->MagicKey=(fl>>1)&1;	// gens64 (28.12)
 			}
 		}
 		else
@@ -638,6 +642,7 @@ int GetMovieInfo(char *FileName,typeMovie *aMovie)
 			aMovie->TriplePlayerHack=0;
 			aMovie->M68KSpeed=100;
 			aMovie->Ram2MB=0;
+			aMovie->MagicKey=0;
 		}
 	}
 	else
@@ -746,7 +751,7 @@ void WriteMovieHeader(typeMovie *aMovie)
 		{
 			// gens64: 68000 speed and 2 MB RAM (see GetMovieInfo). Standard settings: byte 23 stays 0
 			// and the comment untouched; otherwise its last 3 bytes are used.
-			bool ext = M68K_Speed != 100 || Ram_68k_2MB;
+			bool ext = M68K_Speed != 100 || Ram_68k_2MB || aMovie->MagicKey;	// gens64 (28.12): bit 1, the Magic Key
 			fseek(aMovie->File,23,SEEK_SET);
 			int was=fgetc(aMovie->File);
 			if(ext || was==1)
@@ -759,7 +764,7 @@ void WriteMovieHeader(typeMovie *aMovie)
 				fseek(aMovie->File,61,SEEK_SET);
 				fputc(M68K_Speed&255,aMovie->File);
 				fputc((M68K_Speed>>8)&255,aMovie->File);
-				fputc(Ram_68k_2MB?1:0,aMovie->File);
+				fputc((Ram_68k_2MB?1:0)|(aMovie->MagicKey?2:0),aMovie->File);
 			}
 		}
 	}

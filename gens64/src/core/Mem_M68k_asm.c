@@ -238,13 +238,14 @@ static void z80reset_write(int bit0)
 	WR8(&B.Z80_State, RD8(&B.Z80_State) | 4);
 	YM2612_Reset();
 }
+/* gens64 (28.12): with the Magic Key the version register tells the region the game asks for (Gens.cpp) */
+extern int MK_Game_Mode, MK_CPU_Mode;
+int Gens64_Magic_Key_On(void);
+static u32 spec_gm(void) { return Gens64_Magic_Key_On() ? (u32)(MK_Game_Mode & 1) : B.Game_Mode; }
+static u32 spec_cm(void) { return Gens64_Magic_Key_On() ? (u32)(MK_CPU_Mode & 1) : B.CPU_Mode; }
 static u8 md_spec(void)
 {
-	return (u8)((u8)((u8)(RD8(&B.Game_Mode) + RD8(&B.Game_Mode)) | RD8(&B.CPU_Mode)) << 6 | RD8(&B.Gen_Version));
-}
-static u32 md_spec_w(void)	/* 32-bit arithmetic in the asm */
-{
-	return ((B.Game_Mode + B.Game_Mode) | B.CPU_Mode) << 6 | B.Gen_Version;
+	return (u8)((u8)((u8)(spec_gm() + spec_gm()) | (u8)spec_cm()) << 6 | RD8(&B.Gen_Version));
 }
 
 /* ======================= read byte ======================= */
@@ -828,7 +829,7 @@ static u32 M68K_Read_Word_Misc_CD(u32 a)
 		u32 b;
 		switch ((a & 0xE) >> 1)	/* gens64 (28.12): the register in both bytes, as io_read_word */
 		{
-		case 0: b = (u16)((u16)((u16)(B.Game_Mode + B.Game_Mode) | B.CPU_Mode) << 6 | B.Gen_Version); break;
+		case 0: b = (u16)((u16)((u16)(spec_gm() + spec_gm()) | spec_cm()) << 6 | B.Gen_Version); break;
 		case 1: b = RD_Controller_1(); break;
 		case 2: b = RD_Controller_2(); break;
 		case 4: b = Controller_1_COM[0]; break;

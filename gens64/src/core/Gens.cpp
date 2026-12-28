@@ -720,7 +720,9 @@ char *Detect_Country_SegaCD(void)
 }
 
 
-void Detect_Country_Genesis(void)
+/* gens64 (28.12): the region a game asks for (the countries of its header at 1F0, in the order of the auto
+   detection): Detect_Country_Genesis and the Magic Key */
+static void wanted_region(int *gm, int *cm)
 {
 	int c_tab[3] = {4, 1, 8};
 	int gm_tab[3] = {1, 0, 1};
@@ -745,29 +747,51 @@ void Detect_Country_Genesis(void)
 
 	if (coun & c_tab[Country_Order[0]])
 	{
-		Game_Mode = gm_tab[Country_Order[0]];
-		CPU_Mode = cm_tab[Country_Order[0]];
+		*gm = gm_tab[Country_Order[0]];
+		*cm = cm_tab[Country_Order[0]];
 	}
 	else if (coun & c_tab[Country_Order[1]])
 	{
-		Game_Mode = gm_tab[Country_Order[1]];
-		CPU_Mode = cm_tab[Country_Order[1]];
+		*gm = gm_tab[Country_Order[1]];
+		*cm = cm_tab[Country_Order[1]];
 	}
 	else if (coun & c_tab[Country_Order[2]])
 	{
-		Game_Mode = gm_tab[Country_Order[2]];
-		CPU_Mode = cm_tab[Country_Order[2]];
+		*gm = gm_tab[Country_Order[2]];
+		*cm = cm_tab[Country_Order[2]];
 	}
 	else if (coun & 2)
 	{
-		Game_Mode = 0;
-		CPU_Mode = 1;
+		*gm = 0;
+		*cm = 1;
 	}
 	else
 	{
-		Game_Mode = 1;
-		CPU_Mode = 0;
+		*gm = 1;
+		*cm = 0;
 	}
+
+}
+
+/* gens64 (28.12): CPU > Country > Magic Key (as a Mega Key region converter): the version register at A10001 tells
+   the game the region it asks for, the console keeps its own frequency and timing. Off by default; a movie keeps
+   its own (GMV flags), netplay takes the host's */
+extern "C" { int Magic_Key = 0; int MK_Game_Mode = 1, MK_CPU_Mode = 0; }
+extern "C" int Gens64_Magic_Key_On(void)
+{
+	return (MainMovie.Status ? MainMovie.MagicKey : Magic_Key) != 0;
+}
+static void magic_key_take(void)
+{
+	wanted_region(&MK_Game_Mode, &MK_CPU_Mode);
+}
+
+void Detect_Country_Genesis(void)
+{
+	int gm, cm;
+	wanted_region(&gm, &cm);
+	Game_Mode = gm;
+	CPU_Mode = cm;
 
 	if (Game_Mode)
 	{
@@ -1032,6 +1056,7 @@ int Init_Genesis(struct Rom *MD_Rom)
 
 	Rom_Pristine_Take();	// gens64 (28.12): the ROM as loaded, for Hard Reset (a power-on)
 	Checksum_At_Load();	// gens64 (28.12)
+	magic_key_take();	// gens64 (28.12)
 
 	if (Sound_Enable) Core_Sound_Restart();
 
@@ -1715,6 +1740,7 @@ int Init_32X(struct Rom *MD_Rom)
 
 	_32X_VDP.State |= 0x2000;
 
+	magic_key_take();	// gens64 (28.12)
 	Checksum_At_Load();	// gens64 (28.12)
 
 	if (Sound_Enable) Core_Sound_Restart();

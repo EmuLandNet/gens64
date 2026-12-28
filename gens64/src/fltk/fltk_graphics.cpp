@@ -51,11 +51,22 @@ void Gui_Graphics_Command(int command)
 	case GUI_INTEGER_SCALE: Integer_Scale = !Integer_Scale; message_on(tr("Integer scaling"), Integer_Scale); break;
 	case GUI_ASPECT_FIRST + VIDEO_ASPECT_SQUARE: case GUI_ASPECT_FIRST + VIDEO_ASPECT_TV:
 	case GUI_ASPECT_FIRST + VIDEO_ASPECT_4_3: case GUI_ASPECT_FIRST + VIDEO_ASPECT_STRETCH:
+	case GUI_ASPECT_FIRST + VIDEO_ASPECT_LOWRES:
 	{
 		// 28.12: Graphics > Aspect Ratio
-		static const char *names[4] = { "Square pixels", "As on a TV", "4:3", "Stretched to the window" };
+		static const char *names[5] = { "Square pixels", "As on a TV", "4:3", "Stretched to the window",
+			"Square pixels, low-res stretched" };
 		Video_Aspect = command - GUI_ASPECT_FIRST;
 		Gui_Info(tr_fmt("Aspect ratio: %s", tr(names[Video_Aspect])).c_str(), 2000, true);
+		break;
+	}
+	case GUI_TV_FIRST + VIDEO_TV_AUTO: case GUI_TV_FIRST + VIDEO_TV_NTSC: case GUI_TV_FIRST + VIDEO_TV_PAL:
+	{
+		// 28.12: the TV of "as on a TV"; choosing it also chooses that mode
+		static const char *tvs[3] = { "As on a TV (by the region)", "As on a TV (NTSC)", "As on a TV (PAL)" };
+		Video_TV_Standard = command - GUI_TV_FIRST;
+		Video_Aspect = VIDEO_ASPECT_TV;
+		Gui_Info(tr_fmt("Aspect ratio: %s", tr(tvs[Video_TV_Standard])).c_str(), 2000, true);
 		break;
 	}
 	case GUI_SPRITE_LIMIT: Sprite_Over = !Sprite_Over; message_on(tr("Sprite limit"), Sprite_Over); break;
@@ -360,9 +371,13 @@ void Graphics_Load_Config(void)
 	W_VSync = Ini_Get_Int("Graphics", "Windows VSync", 0);
 	Integer_Scale = Ini_Get_Int("Graphics", "Integer Scaling", 0);
 	// 28.12: [Graphics] Aspect; none yet: Proper Aspect Ratio (the 256-wide modes stretched) became "as on a TV"
-	Video_Aspect = Ini_Get_Int("Graphics", "Aspect", Ini_Get_Int("Graphics", "Proper Aspect Ratio", 0) ? VIDEO_ASPECT_TV : VIDEO_ASPECT_SQUARE);
-	if (Video_Aspect < VIDEO_ASPECT_SQUARE || Video_Aspect > VIDEO_ASPECT_STRETCH)
+	// (28.12 later: it becomes "square pixels, low-res stretched", the same picture)
+	Video_Aspect = Ini_Get_Int("Graphics", "Aspect", Ini_Get_Int("Graphics", "Proper Aspect Ratio", 0) ? VIDEO_ASPECT_LOWRES : VIDEO_ASPECT_SQUARE);
+	if (Video_Aspect < VIDEO_ASPECT_SQUARE || Video_Aspect > VIDEO_ASPECT_LOWRES)
 		Video_Aspect = VIDEO_ASPECT_SQUARE;
+	Video_TV_Standard = Ini_Get_Int("Graphics", "Aspect TV", VIDEO_TV_AUTO);
+	if (Video_TV_Standard < VIDEO_TV_AUTO || Video_TV_Standard > VIDEO_TV_PAL)
+		Video_TV_Standard = VIDEO_TV_AUTO;
 	Never_Skip_Frame = Ini_Get_Int("Graphics", "Never Skip Frame", 1) > 0;
 	PinkBG = Ini_Get_Int("Graphics", "Pink Background", 0) != 0;
 	Effect_Color = Ini_Get_Int("General", "Free Mode Color", 0);
@@ -378,6 +393,7 @@ void Graphics_Save_Config(void (*set)(const char *section, const char *key, cons
 	SET_INT("Graphics", "Windows VSync", W_VSync);
 	SET_INT("Graphics", "Integer Scaling", Integer_Scale);
 	SET_INT("Graphics", "Aspect", Video_Aspect);
+	SET_INT("Graphics", "Aspect TV", Video_TV_Standard);
 	SET_INT("Graphics", "Sprite limit", Sprite_Over & 1);
 	SET_INT("Graphics", "Frame skip", Frame_Skip);
 	SET_INT("Graphics", "Video Latency Compensation", VideoLatencyCompensation);

@@ -78,6 +78,13 @@ static void cb_lang(Fl_Widget *, void *v)
 }
 static void cb_country(Fl_Widget *, void *v) { Gui_Change_Country((int) (intptr_t) v); }
 static void cb_country_order(Fl_Widget *, void *v) { Gui_Change_Country_Order((int) (intptr_t) v); }
+static void cb_magic_key(Fl_Widget *, void *)
+{
+	// 28.12: the version register tells the region the game asks for, the console keeps its frequency (Gens.cpp)
+	Magic_Key = !Magic_Key;
+	Gui_Info(Magic_Key ? tr("Magic Key on") : tr("Magic Key off"), 2000, true);
+	Gui_Update_Menu();
+}
 static void cb_m68k_speed(Fl_Widget *, void *v) { if (v) Gui_M68K_Speed((int) (intptr_t) v); else Gui_M68K_Speed_Custom(); }
 static void cb_m68k_ram(Fl_Widget *, void *) { Gui_M68K_Ram_2MB(); }
 static void cb_tmss(Fl_Widget *, void *)
@@ -249,11 +256,20 @@ static void build_menu(void)
 	item("&Graphics/&VSync", "VSyncKey", cb_cmd, GUI_VSYNC, T | (W_VSync ? FL_MENU_VALUE : 0) | (Video_Uses_OpenGL() ? 0 : I));
 	item("&Graphics/&Integer Scaling", "StretchKey", cb_cmd, GUI_INTEGER_SCALE, T | (Integer_Scale ? FL_MENU_VALUE : 0));
 	// 28.12: Graphics > Aspect Ratio (fltk_video.cpp, picture_rect)
-	static const char *aspects[4] = { "&Square Pixels", "As on a &TV", "&4:3", "S&tretched to the Window" };
-	for (int i = 0; i < 4; i++)
+	// the menu's order: the square ones first, the TV with its three standards (one radio group of 7)
+	static const struct { const char *name; int aspect, tv; } aspects[7] = {
+		{ "&Square Pixels", VIDEO_ASPECT_SQUARE, -1 },
+		{ "Square Pixels, &Low-Res Stretched", VIDEO_ASPECT_LOWRES, -1 },
+		{ "As on a &TV (by the Region)", VIDEO_ASPECT_TV, VIDEO_TV_AUTO },
+		{ "As on a TV (&NTSC)", VIDEO_ASPECT_TV, VIDEO_TV_NTSC },
+		{ "As on a TV (&PAL)", VIDEO_ASPECT_TV, VIDEO_TV_PAL },
+		{ "&4:3", VIDEO_ASPECT_4_3, -1 },
+		{ "S&tretched to the Window", VIDEO_ASPECT_STRETCH, -1 } };
+	for (auto &a : aspects)
 	{
-		snprintf(label, sizeof(label), "&Graphics/&Aspect Ratio/%s", aspects[i]);
-		item(label, NULL, cb_cmd, GUI_ASPECT_FIRST + i, R | (Video_Aspect == i ? FL_MENU_VALUE : 0));
+		snprintf(label, sizeof(label), "&Graphics/&Aspect Ratio/%s", a.name);
+		bool on = Video_Aspect == a.aspect && (a.tv < 0 || a.tv == Video_TV_Standard);
+		item(label, NULL, cb_cmd, a.tv < 0 ? GUI_ASPECT_FIRST + a.aspect : GUI_TV_FIRST + a.tv, R | (on ? FL_MENU_VALUE : 0));
 	}
 	menubar->mode(Lang_Menu_Find(menubar, "&Graphics/&Aspect Ratio"), FL_SUBMENU | D);
 	for (int i = 1; i <= 4; i++)
@@ -320,8 +336,10 @@ static void build_menu(void)
 	for (int i = 0; i < 3; i++)
 	{
 		sprintf(label, "&CPU/&Country/&Auto detection order/%d. %s", i + 1, order_names[Country_Order[i] % 3]);
-		item(label, NULL, cb_country_order, i, NL);
+		item(label, NULL, cb_country_order, i, NL | (i == 2 ? D : 0));
 	}
+	// 28.12: as a Mega Key region converter; off by default; a movie keeps its own, netplay takes the host's
+	item("&CPU/&Country/&Magic Key", NULL, cb_magic_key, 0, T | (Magic_Key ? FL_MENU_VALUE : 0) | (MainMovie.Status ? I : 0) | NL);
 	bool preset = false;
 	for (int k = 0; k < 7; k++)
 	{

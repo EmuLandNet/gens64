@@ -53,6 +53,7 @@ struct typeMovie
 	int TriplePlayerHack; // 0=No triple player hack 1=yes
 	int M68KSpeed; // gens64: 68000 speed in % (100 = normal)
 	int Ram2MB; // gens64: 68000 RAM 2 MB
+	int MagicKey; // gens64 (28.12): CPU > Country > Magic Key
 	unsigned char Type;
 	bool Recorded;
 	bool ClearSRAM;
