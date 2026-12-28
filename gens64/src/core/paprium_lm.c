@@ -2231,13 +2231,7 @@ static char bank_dir[1024];	/* beside the firmware (the ROM's folder when it cam
    ~/.cache/gens64/. The sound bank image goes there as paprium_sound_<firmware CRC>.cache (another firmware, another
    image); without the folder (gens-movietest) beside the firmware as before */
 char Cache_Dir[1024];
-#ifdef _WIN32
-#include <direct.h>
-static void lm_mkdir(const char *d) { _mkdir(d); }
-#else
-#include <sys/stat.h>
-static void lm_mkdir(const char *d) { mkdir(d, 0777); }
-#endif
+#include "core_host.h"
 static void bank_image_path(char *p, size_t n)
 {
 	if (Cache_Dir[0])
@@ -2279,7 +2273,7 @@ static void bank_image_load_file(void)
 		if (!bank_image_read(old))
 			return;
 		bank_image_ok = 1;
-		lm_mkdir(Cache_Dir);
+		Core_Mkdir(Cache_Dir);
 		f = fopen(p, "wb");
 		if (f)
 		{
@@ -2300,7 +2294,7 @@ static void bank_image_save(void)
 	bank_image_ok = 1;
 	bank_image_path(p, sizeof(p));
 	if (Cache_Dir[0])
-		lm_mkdir(Cache_Dir);
+		Core_Mkdir(Cache_Dir);
 	f = fopen(p, "wb");
 	if (!f)
 		return;
