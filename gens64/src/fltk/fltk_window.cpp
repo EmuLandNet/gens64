@@ -279,6 +279,8 @@ static void build_menu(void)
 		snprintf(label, sizeof(label), "&Graphics/&Borders/%s", borders[i]);
 		item(label, NULL, cb_cmd, GUI_BORDERS_FIRST + i, R | (Video_Borders == i ? FL_MENU_VALUE : 0) | (i == 3 ? D : 0));
 	}
+	item("&Graphics/&Borders/Always &Black", NULL, cb_cmd, GUI_BORDERS_BLACK,
+		FL_MENU_TOGGLE | (Video_Borders_Black ? FL_MENU_VALUE : 0));	// 28.12
 	item("&Graphics/&Borders/TV &Crop...", NULL, cb_cmd, GUI_TV_CROP, 0);	// 28.12
 	menubar->mode(Lang_Menu_Find(menubar, "&Graphics/&Borders"), FL_SUBMENU | D);
 	for (int i = 1; i <= 4; i++)
@@ -933,9 +935,58 @@ void Gui_Full_Screen_Top_Edge(void)
 	Fl::add_timeout(0.2, top_menu_check);
 }
 
+// 28.12, X11: in full screen the window manager keeps the full screen window over the other windows of Gens64 (Volume
+// Control, TV Crop, the tools...) when it has the focus: they went under it. Made "transient for" it while in full
+// screen (as FLTK makes its modal and non-modal windows), they stay over it; back as they were after it.
+#if !defined(_WIN32) && !defined(__APPLE__)
+unsigned long X11_Window_Id(Fl_Window *w);	// fltk_idle.cpp (with Xlib)
+void X11_Set_Transient(Fl_Window *w, Fl_Window *owner);
+struct Fs_Transient { Fl_Window *w; unsigned long xid; };
+static std::vector<Fs_Transient> fs_transient;
+
+static void fs_windows_check(void *)
+{
+	if (!full_screen || !main_win || !main_win->shown())
+		return;
+	for (Fl_Window *w = Fl::first_window(); w; w = Fl::next_window(w))
+	{
+		if (w == main_win || w == top_win || w->parent() || w->override() || !w->shown())
+			continue;
+		unsigned long x = X11_Window_Id(w);
+		bool known = false;
+		for (const Fs_Transient &t : fs_transient)
+			known |= t.w == w && t.xid == x;	// a window hidden and shown again has a new X window
+		if (known || !x)
+			continue;
+		X11_Set_Transient(w, main_win);
+		fs_transient.push_back({ w, x });
+		w->show();	// over the full screen window now
+	}
+	Fl::repeat_timeout(0.2, fs_windows_check);
+}
+
+static void fs_windows(bool on)
+{
+	Fl::remove_timeout(fs_windows_check);
+	if (on)
+	{
+		Fl::add_timeout(0.0, fs_windows_check);
+		return;
+	}
+	for (Fl_Window *w = Fl::first_window(); w; w = Fl::next_window(w))
+		for (const Fs_Transient &t : fs_transient)
+			if (t.w == w && w->shown() && t.xid == X11_Window_Id(w))
+				X11_Set_Transient(w, NULL);
+	fs_transient.clear();
+}
+#else
+static void fs_windows(bool) {}
+#endif
+
 void Gui_Toggle_Full_Screen(void)
 {
 	full_screen = !full_screen;
+	fs_windows(full_screen);
 	if (full_screen)
 	{
 		menubar->hide();
@@ -983,6 +1034,14 @@ void Gui_Context_Menu(void)
 	{
 		add("&Last Content", GUI_OPEN_RECENT_ROM, History_Count() ? 0 : FL_MENU_INACTIVE);
 		add("&Load Content...", GUI_OPEN_ROM);
+		divider();
+		// 28.12: the intro effect
+		add("&Intro Effect", 0, FL_SUBMENU);
+		add("&None", GUI_INTRO_NONE, FL_MENU_RADIO | (Intro_Style == INTRO_NONE ? FL_MENU_VALUE : 0));
+		add("&Gens Classic", GUI_INTRO_CLASSIC, FL_MENU_RADIO | (Intro_Style == INTRO_CLASSIC ? FL_MENU_VALUE : 0));
+		add("&TV Effect", GUI_INTRO_TV, FL_MENU_RADIO | (Intro_Style == INTRO_TV ? FL_MENU_VALUE : 0) | FL_MENU_DIVIDER);
+		add("Through the &Shaders", GUI_INTRO_SHADERS, FL_MENU_TOGGLE | (Intro_Shaders ? FL_MENU_VALUE : 0));
+		m.push_back(Fl_Menu_Item { 0 });
 	}
 	else
 	{

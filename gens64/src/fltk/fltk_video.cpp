@@ -108,8 +108,13 @@ static void border_size(int src_h, int &bx, int &by)
 }
 
 // the border's colour: the backdrop (CRAM entry of VDP register 7, as rendered), with the pause's tint
+int Video_Borders_Black = 0;	// 28.12: [Graphics] Borders Black: the border black whatever the backdrop's colour
+int Intro_Shaders = 1;		// 28.12: [General] Intro Shaders: the intro effect through the slang shaders
+
 static unsigned int border_color(void)
 {
+	if (Video_Borders_Black)
+		return 0;	// the game's picture keeps its backdrop
 	unsigned int c = MD_Palette32[0] & 0xFFFFFF;
 	if (pause_tint && Paused && FrameCount == pause_tint_frame)
 	{
@@ -358,6 +363,41 @@ static void draw_overlays(const Pic_Rect &r)
 // ---------------------------------------------------------------------------------------------------
 // the output on the processor
 
+// 28.12: the intro effect "TV Effect": the white noise of a TV with no signal, a frame of 320x240 console pixels each
+// step (50 a second). Each grain a random level, smeared a little to the
+// right (the TV's bandwidth: the grains are longer than high), each line a little brighter or darker, and a brighter
+// band slowly rolling down (the TV hunting for the sync). Grey; with a tint of the intro's colour (Effect_Color 1-7)
+// only the channels of its mask.
+static unsigned int tv_noise[320 * 240];
+static unsigned int tv_frame;
+
+static void tv_noise_step(void)
+{
+	static unsigned int rng = 0x9E3779B9u;
+	auto next = [&]() { rng ^= rng << 13; rng ^= rng >> 17; rng ^= rng << 5; return rng; };
+	tv_frame++;
+	int mask = Effect_Color >= 1 && Effect_Color <= 7 ? Effect_Color : 7;
+	double band = (tv_frame * 0.6) - floor(tv_frame * 0.6 / 360.0) * 360.0 - 60.0;	// its middle line
+	for (int y = 0; y < 240; y++)
+	{
+		double d = fabs(y - band) / 30.0;
+		double gain = 0.94 + (next() & 0xFF) / 255.0 * 0.10 + (d < 1.0 ? 0.16 * (1.0 - d) : 0.0);
+		int prev = next() & 0xFF;
+		unsigned int *line = &tv_noise[320 * y];
+		for (int x = 0; x < 320; x++)
+		{
+			unsigned int n = next();
+			int v = (int) (n & 0xFF);
+			v = (v * 3 + prev) >> 2;
+			prev = v;
+			v = (int) (v * gain);
+			if (v > 255)
+				v = 255;
+			line[x] = ((mask & 4) ? (unsigned int) v << 16 : 0) | ((mask & 2) ? (unsigned int) v << 8 : 0) | ((mask & 1) ? (unsigned int) v : 0);
+		}
+	}
+}
+
 class Cpu_Screen : public Fl_Widget
 {
 public:
@@ -384,23 +424,42 @@ public:
 			draw_frame(g);
 			fl_pop_clip();
 		}
+		else if (!Game && Intro_Style == INTRO_TV)
+			draw_tv_noise(r);
 		draw_overlays(r);
 		fl_pop_clip();
 	}
 
+	void draw_tv_noise(const Pic_Rect &r);
+
 	// the frame scaled into g.x, g.y, g.w, g.h
 	void draw_frame(const Pic_Rect &r)
 	{
+		// MD_Screen32: 336 pixels a line, the picture from 8
+		draw_pixels(screen_pixels() + 8, 336, r.src_w, r.src_h, r.x, r.y, r.w, r.h);
+	}
+
+	// pixels 0x00RRGGBB (sw x sh, stride a line) scaled into x, y, w, h
+	void draw_pixels(const unsigned int *screen, int stride, int sw, int sh, int x, int y, int w, int h)
+	{
+		Pic_Rect r;
+		r.x = x;
+		r.y = y;
+		r.w = w;
+		r.h = h;
+		r.src_w = sw;
+		r.src_h = sh;
+		if (w <= 0 || h <= 0)
+			return;
 		{
 			rgb.resize((size_t) r.w * r.h * 3);
 			xmap.resize(r.w);
 			for (int i = 0; i < r.w; i++)
-				xmap[i] = 8 + i * r.src_w / r.w;	// MD_Screen32: 336 pixels a line, the picture from 8
+				xmap[i] = i * r.src_w / r.w;
 			unsigned char *p = &rgb[0];
-			const unsigned int *screen = screen_pixels();
 			for (int j = 0; j < r.h; j++)
 			{
-				const unsigned int *line = &screen[336 * (j * r.src_h / r.h)];
+				const unsigned int *line = &screen[stride * (j * r.src_h / r.h)];
 				for (int i = 0; i < r.w; i++, p += 3)
 				{
 					unsigned int c = line[xmap[i]];	// 0x00RRGGBB
@@ -611,7 +670,7 @@ private:
 	GLuint src_tex = 0, src_fbo = 0, out_tex = 0;
 	int src_w = 0, src_h = 0, out_w = 0, out_h = 0;
 	unsigned shader_frame = 0;
-	bool draw_shaders(const Pic_Rect &r);
+	bool draw_shaders(const Pic_Rect &r, GLuint from = 0, bool coloured = false);
 
 	bool init();
 	void quad(float x0, float y0, float x1, float y1, float s0, float t0, float s1, float t1)
@@ -628,6 +687,13 @@ private:
 
 static Gl_Screen *gl_screen;
 static Cpu_Screen *cpu_screen;
+
+// the intro effect without OpenGL (TV Effect only: Gens' own needs OpenGL), the whole 320x240 area as draw_intro
+void Cpu_Screen::draw_tv_noise(const Pic_Rect &r)
+{
+	int w = (int) (SCREEN_W * r.k), h = (int) (SCREEN_H * r.k);
+	draw_pixels(tv_noise, 320, 320, 240, x() + (this->w() - w) / 2, y() + (this->h() - h) / 2, w, h);
+}
 static Fl_Window *video_parent;
 static int area_x, area_y, area_w, area_h;
 
@@ -773,7 +839,7 @@ void Gl_Screen::draw()
 		p_glUseProgram(0);
 		glDisable(GL_TEXTURE_2D);
 	}
-	else if (Intro_Style == 2)
+	else if (Intro_Style == INTRO_CLASSIC || Intro_Style == INTRO_TV)
 		draw_intro(r);
 	// over the picture: the fl_* calls of FLTK on OpenGL
 	draw_begin();
@@ -783,8 +849,9 @@ void Gl_Screen::draw()
 
 // the slang shaders: the frame (with Fast Blur) upright into src (the size of the frame), librashader
 // from src into out (the size of the picture in pixels), out on the screen. false: drawn as usual
-bool Gl_Screen::draw_shaders(const Pic_Rect &r)
+bool Gl_Screen::draw_shaders(const Pic_Rect &r, GLuint from, bool coloured)
 {
+	// from: the intro effect's texture (320x240 from x 8, shown by prog_show) in place of the frame
 	double ppu = pixels_per_unit();
 	int ow = (int) (r.ow * ppu + 0.5), oh = (int) (r.oh * ppu + 0.5);
 	int tw = r.src_w + 2 * r.bx - 2 * r.cx, th = r.src_h + 2 * r.by - 2 * r.cy;	// 28.12: the frame with its border, cropped
@@ -827,11 +894,21 @@ bool Gl_Screen::draw_shaders(const Pic_Rect &r)
 	glPushMatrix();
 	glLoadIdentity();
 	glOrtho(0, 1, 0, 1, -1, 1);
-	glBindTexture(GL_TEXTURE_2D, tex);
-	p_glUseProgram(prog_pic);
-	p_glUniform1i(p_glGetUniformLocation(prog_pic, "tex"), 0);
-	p_glUniform1f(p_glGetUniformLocation(prog_pic, "blur"), Fast_Blur ? 1.0f : 0.0f);
-	p_glUniform2f(p_glGetUniformLocation(prog_pic, "texel"), 1.0f / TEX_W, 1.0f / TEX_H);
+	if (from)
+	{
+		glBindTexture(GL_TEXTURE_2D, from);
+		p_glUseProgram(prog_show);
+		p_glUniform1i(p_glGetUniformLocation(prog_show, "tex"), 0);
+		p_glUniform1f(p_glGetUniformLocation(prog_show, "coloured"), coloured ? 1.0f : 0.0f);
+	}
+	else
+	{
+		glBindTexture(GL_TEXTURE_2D, tex);
+		p_glUseProgram(prog_pic);
+		p_glUniform1i(p_glGetUniformLocation(prog_pic, "tex"), 0);
+		p_glUniform1f(p_glGetUniformLocation(prog_pic, "blur"), Fast_Blur ? 1.0f : 0.0f);
+		p_glUniform2f(p_glGetUniformLocation(prog_pic, "texel"), 1.0f / TEX_W, 1.0f / TEX_H);
+	}
 	quad(0, 0, 1, 1, 8.0f / TEX_W, (float) r.src_h / TEX_H, (8.0f + r.src_w) / TEX_W, 0.0f);
 	glPopMatrix();
 	glMatrixMode(GL_MODELVIEW);
@@ -861,7 +938,7 @@ bool Gl_Screen::draw_shaders(const Pic_Rect &r)
 	glEnable(GL_TEXTURE_2D);
 	if (!ok)
 	{
-		glBindTexture(GL_TEXTURE_2D, tex);
+		glBindTexture(GL_TEXTURE_2D, from ? from : tex);
 		return false;
 	}
 	glBindTexture(GL_TEXTURE_2D, out_tex);
@@ -878,7 +955,24 @@ void Gl_Screen::draw_intro(const Pic_Rect &r)
 	int m = coloured ? 7 : Effect_Color;
 	glEnable(GL_TEXTURE_2D);
 	p_glActiveTexture(GL_TEXTURE0);
-	if (intro_step)
+	static int last_style = INTRO_CLASSIC;
+	if (Intro_Style == INTRO_CLASSIC && last_style == INTRO_TV)
+		intro_seed.assign((size_t) TEX_W * TEX_H, 0);	// 28.12: Gens' effect from black, not from the noise
+	last_style = Intro_Style;
+	if (Intro_Style == INTRO_TV)
+	{
+		// 28.12: the white noise, made by the processor (the same without OpenGL), into the texture as Gens' effect
+		coloured = false;
+		intro_seed.clear();
+		if (intro_step)
+		{
+			intro_step = false;
+			tv_noise_step();
+			glBindTexture(GL_TEXTURE_2D, intro_tex[intro_cur]);
+			glTexSubImage2D(GL_TEXTURE_2D, 0, 8, 0, 320, 240, GL_BGRA, GL_UNSIGNED_BYTE, tv_noise);
+		}
+	}
+	else if (intro_step)
 	{
 		intro_step = false;
 		int next = intro_cur ^ 1;
@@ -919,6 +1013,28 @@ void Gl_Screen::draw_intro(const Pic_Rect &r)
 	double k = r.k;
 	int w = (int) (SCREEN_W * k), h = (int) (SCREEN_H * k);
 	int x = (this->w() - w) / 2, y = (this->h() - h) / 2;
+	if (Intro_Shaders && Shaders_Active())
+	{
+		// 28.12: through the slang shaders, as a game's frame of 320x240 (a CRT shader curves the noise too)
+		Pic_Rect ir = r;
+		ir.src_w = 320;
+		ir.src_h = 240;
+		ir.bx = ir.by = ir.cx = ir.cy = 0;
+		ir.ox = x;
+		ir.oy = y;
+		ir.ow = w;
+		ir.oh = h;
+		GLuint from = intro_tex[intro_cur];
+		if (draw_shaders(ir, from, coloured))
+		{
+			p_glUseProgram(0);
+			glDisable(GL_TEXTURE_2D);
+			return;
+		}
+		p_glUseProgram(prog_show);
+		p_glUniform1i(p_glGetUniformLocation(prog_show, "tex"), 0);
+		p_glUniform1f(p_glGetUniformLocation(prog_show, "coloured"), coloured ? 1.0f : 0.0f);
+	}
 	quad((float) x, (float) y, (float) (x + w), (float) (y + h), 8.0f / TEX_W, 0.0f, 328.0f / TEX_W, 1.0f);
 	p_glUseProgram(0);
 	glDisable(GL_TEXTURE_2D);
@@ -1110,10 +1226,18 @@ void Video_Intro_Seed(void)
 static void intro_tick(void *)
 {
 	// 24.12: also with another window of Gens64 active (netplay, volume...), not under a modal dialog
-	if (!Game && Intro_Style == 2 && use_gl() && Gui_App_Active() && !Fl::modal())
+	if (!Game && Gui_App_Active() && !Fl::modal())
 	{
-		gl_screen->intro_step = true;
-		gl_screen->redraw();
+		if ((Intro_Style == INTRO_CLASSIC || Intro_Style == INTRO_TV) && use_gl())
+		{
+			gl_screen->intro_step = true;
+			gl_screen->redraw();
+		}
+		else if (Intro_Style == INTRO_TV && cpu_screen && cpu_screen->visible())
+		{
+			tv_noise_step();	// 28.12: without OpenGL too
+			cpu_screen->redraw();
+		}
 	}
 	Fl::repeat_timeout(0.02, intro_tick);
 }

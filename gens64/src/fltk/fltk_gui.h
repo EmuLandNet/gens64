@@ -108,6 +108,11 @@ void Video_Create(Fl_Window *parent, int X, int Y, int W, int H);
 void Video_Layout(int X, int Y, int W, int H);
 void Video_Redraw(void);
 void Video_Start_Intro(void);
+// 28.12: the intro effect when no game runs ([General] Intro Style): none, Gens' own, a TV's white noise; Intro Shaders:
+// through the slang shaders when they are on
+enum { INTRO_NONE = 0, INTRO_CLASSIC = 2, INTRO_TV = 4 };
+extern int Intro_Shaders;
+extern int Video_Borders_Black;	// 28.12: Graphics > Borders > Always Black
 void Video_Intro_Seed(void);		// the intro effect starts from the frame now (a game closed)
 bool Video_Uses_OpenGL(void);
 bool Video_Get_Frame(std::vector<unsigned char> &rgb, int &w, int &h);	// MD_Screen32 as RGB
@@ -128,7 +133,7 @@ void Idle_Inhibit_Quit(void);
 void Gui_Main_Window_Focus(void);	// the main window to the front, with the keys
 
 // ---- fltk_graphics.cpp: the Graphics menu ----
-enum { GUI_FULL_SCREEN = 200, GUI_VSYNC, GUI_INTEGER_SCALE, GUI_ASPECT_FIRST, GUI_ASPECT_LAST = GUI_ASPECT_FIRST + 4, GUI_TV_FIRST, GUI_TV_LAST = GUI_TV_FIRST + 2, GUI_BORDERS_FIRST, GUI_BORDERS_LAST = GUI_BORDERS_FIRST + 3, GUI_TV_CROP, GUI_SPRITE_LIMIT, GUI_FAST_BLUR, GUI_SHOW_FPS,
+enum { GUI_FULL_SCREEN = 200, GUI_VSYNC, GUI_INTEGER_SCALE, GUI_ASPECT_FIRST, GUI_ASPECT_LAST = GUI_ASPECT_FIRST + 4, GUI_TV_FIRST, GUI_TV_LAST = GUI_TV_FIRST + 2, GUI_BORDERS_FIRST, GUI_BORDERS_LAST = GUI_BORDERS_FIRST + 3, GUI_TV_CROP, GUI_BORDERS_BLACK, GUI_INTRO_NONE, GUI_INTRO_CLASSIC, GUI_INTRO_TV, GUI_INTRO_SHADERS, GUI_SPRITE_LIMIT, GUI_FAST_BLUR, GUI_SHOW_FPS,
 	GUI_FRAMESKIP_AUTO, GUI_FRAMESKIP_DEC, GUI_FRAMESKIP_INC, GUI_SCREENSHOT, GUI_SCREENSHOT_CLIPBOARD,
 	GUI_SHADERS, GUI_SHADER_PREV, GUI_SHADER_NEXT, GUI_GRAPHICS_LAST = GUI_SHADER_NEXT };
 enum { GUI_PINK_BG = 300, GUI_SPRITE_BOXING, GUI_RIPPING_RESET };

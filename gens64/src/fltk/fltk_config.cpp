@@ -51,6 +51,9 @@ void Load_Config_Gui(const char *Conf_File)
 		Frame_Advance_Delay = 1;
 	Disable_Blue_Screen = Ini_Get_Int("Options", "Disable Blue Screen", 0);	// gens64: the blue screen of the pause by default
 	Intro_Style = Ini_Get_Int("General", "Intro Style", 2);	// gens64: gens-fltk with the intro effect by default (Gens.exe: none)
+	if (Intro_Style != INTRO_NONE && Intro_Style != INTRO_CLASSIC && Intro_Style != INTRO_TV)
+		Intro_Style = INTRO_CLASSIC;	// 28.12: 1 (the logo) and 3 (the BIOS) of Gens.exe are not here
+	Intro_Shaders = Ini_Get_Int("General", "Intro Shaders", 1) ? 1 : 0;
 	// 24.12: [General] Rom N (Gens.exe's ROM history) is not read nor written: File > History is [History]
 
 	// the movies (Load_Config of win32_config.cpp)

@@ -69,6 +69,19 @@ void Gui_Graphics_Command(int command)
 		break;
 	}
 	case GUI_TV_CROP: Gui_TV_Crop(); return;
+	case GUI_BORDERS_BLACK:	// 28.12
+		Video_Borders_Black = !Video_Borders_Black;
+		message_on("Black borders", Video_Borders_Black);
+		break;
+	case GUI_INTRO_NONE:	// 28.12: also in the context menu
+	case GUI_INTRO_CLASSIC:
+	case GUI_INTRO_TV:
+		Intro_Style = command == GUI_INTRO_NONE ? INTRO_NONE : (command == GUI_INTRO_CLASSIC ? INTRO_CLASSIC : INTRO_TV);
+		Video_Start_Intro();
+		break;
+	case GUI_INTRO_SHADERS:
+		Intro_Shaders = !Intro_Shaders;
+		break;
 	case GUI_TV_FIRST + VIDEO_TV_AUTO: case GUI_TV_FIRST + VIDEO_TV_NTSC: case GUI_TV_FIRST + VIDEO_TV_PAL:
 	{
 		// 28.12: the TV of "as on a TV"; choosing it also chooses that mode
@@ -474,6 +487,7 @@ void Graphics_Load_Config(void)
 		Video_Aspect = VIDEO_ASPECT_SQUARE;
 	Video_Borders = Ini_Get_Int("Graphics", "Borders", 0) & 3;	// 28.12
 	Video_Crop = Ini_Get_Int("Graphics", "Crop", 0) ? 1 : 0;	// 28.12: the TV's crop
+	Video_Borders_Black = Ini_Get_Int("Graphics", "Borders Black", 0) ? 1 : 0;
 	Video_Crop_NTSC_H = Ini_Get_Int("Graphics", "Crop NTSC H", 17);
 	Video_Crop_NTSC_V = Ini_Get_Int("Graphics", "Crop NTSC V", 12);
 	Video_Crop_PAL_H = Ini_Get_Int("Graphics", "Crop PAL H", 17);
@@ -499,6 +513,7 @@ void Graphics_Save_Config(void (*set)(const char *section, const char *key, cons
 	SET_INT("Graphics", "Aspect TV", Video_TV_Standard);
 	SET_INT("Graphics", "Borders", Video_Borders);
 	SET_INT("Graphics", "Crop", Video_Crop);
+	SET_INT("Graphics", "Borders Black", Video_Borders_Black);
 	SET_INT("Graphics", "Crop NTSC H", Video_Crop_NTSC_H);
 	SET_INT("Graphics", "Crop NTSC V", Video_Crop_NTSC_V);
 	SET_INT("Graphics", "Crop PAL H", Video_Crop_PAL_H);
@@ -511,6 +526,7 @@ void Graphics_Save_Config(void (*set)(const char *section, const char *key, cons
 	SET_INT("Graphics", "Greyscale", Greyscale);
 	SET_INT("Graphics", "Invert", Invert_Color);
 	SET_INT("General", "Intro Style", Intro_Style);
+	SET_INT("General", "Intro Shaders", Intro_Shaders);
 	SET_INT("General", "Free Mode Color", Effect_Color);
 	SET_INT("FLTK", "OpenGL", Video_OpenGL);
 #undef SET_INT

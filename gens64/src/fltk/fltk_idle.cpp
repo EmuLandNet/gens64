@@ -301,3 +301,25 @@ void Idle_Inhibit_Quit(void)
 		sys_inhibit(false);
 	}
 }
+
+#if !defined(_WIN32) && !defined(__APPLE__)
+// 28.12: for the full screen of fltk_window.cpp (fs_windows): another window of Gens64 "transient for" the main window
+// (owner NULL: not any more), so the window manager keeps it over the full screen window
+#include <X11/Xatom.h>
+
+unsigned long X11_Window_Id(Fl_Window *w)
+{
+	return w && w->shown() ? (unsigned long) fl_xid(w) : 0;
+}
+
+void X11_Set_Transient(Fl_Window *w, Fl_Window *owner)
+{
+	if (!fl_display || !w || !w->shown())
+		return;
+	if (owner && owner->shown())
+		XSetTransientForHint(fl_display, fl_xid(w), fl_xid(owner));
+	else
+		XDeleteProperty(fl_display, fl_xid(w), XA_WM_TRANSIENT_FOR);
+	XFlush(fl_display);
+}
+#endif

@@ -297,7 +297,7 @@ static Fl_Slider *color_slider(int x, int y, int value)
 
 void Gui_General_Options(void)
 {
-	const int W = 540, H = 676;	// room for the Russian texts
+	const int W = 540, H = 700;	// room for the Russian texts
 	Dialog_Result r;
 	r.win = new Fl_Double_Window(W, H, tr("General Options"));
 
@@ -322,52 +322,55 @@ void Gui_General_Options(void)
 	Fl_Slider *msg_color = color_slider(290, 228, (Message_Style >> 1) & 3);
 	Fl_Group::current()->end();
 
-	frame(10, 284, W - 20, 70, tr("Misc"));
+	frame(10, 284, W - 20, 94, tr("Misc"));
 	Fl_Check_Button *blue = check(20, 304, 400, tr("Disable Pause Blue Screen Effect"), Disable_Blue_Screen);
-	// the intro effect of Gens (Intro Style 2, the only one kept), drawn by OpenGL when no game runs
-	Fl_Check_Button *intro = check(20, 328, 250, tr("Intro effect"), Intro_Style == 2);
+	// the intro effect when no game runs (28.12: a choice): none, Gens' own (Intro Style 2, OpenGL), a TV's white noise (4)
+	Fl_Choice *intro = new Fl_Choice(130, 328, 150, 22, tr("Intro effect:"));
+	intro->add(tr("None|Gens Classic|TV Effect"));
+	intro->value(Intro_Style == INTRO_CLASSIC ? 1 : (Intro_Style == INTRO_TV ? 2 : 0));
 	Fl_Choice *intro_color = new Fl_Choice(370, 328, 150, 22, tr("Colour:"));
 	intro_color->add(tr("Coloured|Blue|Green|Cyan|Red|Magenta|Yellow|White"));	// Effect_Color: 1-7 = the mask B, G, R
 	intro_color->value(Effect_Color >= 0 && Effect_Color <= 7 ? Effect_Color : 0);
+	Fl_Check_Button *intro_shaders = check(20, 352, 500, tr("Intro effect through the shaders"), Intro_Shaders);
 	Fl_Group::current()->end();
 
-	frame(10, 362, W - 20, 256, tr("Movie"));
-	Fl_Check_Button *fc = check(20, 382, 210, tr("Show frame counter"), FrameCounterEnabled);
-	Fl_Check_Button *fc_frames = check(240, 382, 110, tr("in frames"), FrameCounterFrames);
-	Fl_Check_Button *lc = check(20, 404, 210, tr("Show lag frame counter"), LagCounterEnabled);
-	Fl_Check_Button *lc_frames = check(240, 404, 110, tr("in frames"), LagCounterFrames);
-	Fl_Check_Button *input = check(20, 426, 190, tr("Show Input"), ShowInputEnabled);
-	Fl_Check_Button *backup = check(20, 448, 190, tr("Automatic backup"), AutoBackupEnabled);
+	frame(10, 386, W - 20, 256, tr("Movie"));
+	Fl_Check_Button *fc = check(20, 406, 210, tr("Show frame counter"), FrameCounterEnabled);
+	Fl_Check_Button *fc_frames = check(240, 406, 110, tr("in frames"), FrameCounterFrames);
+	Fl_Check_Button *lc = check(20, 428, 210, tr("Show lag frame counter"), LagCounterEnabled);
+	Fl_Check_Button *lc_frames = check(240, 428, 110, tr("in frames"), LagCounterFrames);
+	Fl_Check_Button *input = check(20, 450, 190, tr("Show Input"), ShowInputEnabled);
+	Fl_Check_Button *backup = check(20, 472, 190, tr("Automatic backup"), AutoBackupEnabled);
 	// 28.12: the movie's desync warnings (save.cpp; "Do not show again" in the window turns them off)
-	Fl_Check_Button *desync = check(240, 448, 280, tr("Desync warnings"), Gens64_Desync_Warnings);
-	Fl_Check_Button *ro = check(20, 470, 190, tr("Default Read Only"), Def_Read_Only);
-	Fl_Check_Button *close = check(20, 492, 210, tr("Close the movie at its end"), AutoCloseMovie);
-	Fl_Check_Button *close_reset = check(240, 492, 210, tr("Close the movie on reset"), AutoCloseMovieReset);
-	Fl_Check_Button *bind = check(20, 514, 250, tr("Bind QuickSave to Movie"), UseMovieStates);
+	Fl_Check_Button *desync = check(240, 472, 280, tr("Desync warnings"), Gens64_Desync_Warnings);
+	Fl_Check_Button *ro = check(20, 494, 190, tr("Default Read Only"), Def_Read_Only);
+	Fl_Check_Button *close = check(20, 516, 210, tr("Close the movie at its end"), AutoCloseMovie);
+	Fl_Check_Button *close_reset = check(240, 516, 210, tr("Close the movie on reset"), AutoCloseMovieReset);
+	Fl_Check_Button *bind = check(20, 538, 250, tr("Bind QuickSave to Movie"), UseMovieStates);
 	// a movie beside the ROM (fltk_main.cpp, autoplay_movie)
-	Fl_Choice *beside = new Fl_Choice(300, 540, 220, 22, tr("Movie beside the ROM:"));
+	Fl_Choice *beside = new Fl_Choice(300, 564, 220, 22, tr("Movie beside the ROM:"));
 	beside->add(tr("Don't play|Play|Play read-only"));
 	beside->value(Movie_Beside_Rom >= 0 && Movie_Beside_Rom <= 2 ? Movie_Beside_Rom : 2);
 	// the pad types of ports 1 and 2 kept in a savestate (save.cpp; netplay keeps the host's in any case)
-	Fl_Choice *state_pads = new Fl_Choice(20, 588, 500, 22, tr("Controllers from a savestate:"));
+	Fl_Choice *state_pads = new Fl_Choice(20, 612, 500, 22, tr("Controllers from a savestate:"));
 	state_pads->align(FL_ALIGN_TOP_LEFT);	// the Russian text is long: above the choice
 	state_pads->add(tr("Only when recording or playing|Always"));
 	state_pads->value(Gens64_State_Pads_Always ? 1 : 0);
 	state_pads->tooltip(tr("A savestate keeps the types of the pads on ports 1 and 2 (3 or 6 buttons, Team Player,\n"
 		"4 Way Play). Gens Re-Recording always took them from the savestate."));
-	Fl_Int_Input *delay = new Fl_Int_Input(470, 470, 50, 22, tr("Frame Advance Delay:"));
+	Fl_Int_Input *delay = new Fl_Int_Input(470, 494, 50, 22, tr("Frame Advance Delay:"));
 	char text[16];
 	snprintf(text, sizeof(text), "%d", Frame_Advance_Delay);
 	delay->value(text);
-	Fl_Box *pos_label = new Fl_Box(360, 382, 90, 22, tr("Position:"));
+	Fl_Box *pos_label = new Fl_Box(360, 406, 90, 22, tr("Position:"));
 	pos_label->align(FL_ALIGN_RIGHT | FL_ALIGN_INSIDE);
-	Fl_Group *pos = new Fl_Group(456, 382, 64, 64);
+	Fl_Group *pos = new Fl_Group(456, 406, 64, 64);
 	pos->box(FL_DOWN_FRAME);
 	static const int places[4] = { FRAME_COUNTER_TOP_LEFT, FRAME_COUNTER_TOP_RIGHT, FRAME_COUNTER_BOTTOM_LEFT, FRAME_COUNTER_BOTTOM_RIGHT };
 	Fl_Round_Button *pb[4];
 	for (int i = 0; i < 4; i++)
 	{
-		pb[i] = new Fl_Round_Button(458 + (i & 1) * 40, 384 + (i >> 1) * 40, 20, 20);
+		pb[i] = new Fl_Round_Button(458 + (i & 1) * 40, 408 + (i >> 1) * 40, 20, 20);
 		pb[i]->type(FL_RADIO_BUTTON);
 		pb[i]->value(FrameCounterPosition == places[i]);
 	}
@@ -389,7 +392,8 @@ void Gui_General_Options(void)
 		Show_Message = msg->value();
 		Message_Style = (msg_x2->value() ? 0x10 : 0) | (Message_Style & 0x8) | (((int) msg_color->value() << 1) & 6);
 		Disable_Blue_Screen = blue->value();
-		Intro_Style = intro->value() ? 2 : 0;
+		Intro_Style = intro->value() == 1 ? INTRO_CLASSIC : (intro->value() == 2 ? INTRO_TV : INTRO_NONE);
+		Intro_Shaders = intro_shaders->value();
 		Effect_Color = intro_color->value();
 		Video_Start_Intro();
 		FrameCounterEnabled = fc->value();
