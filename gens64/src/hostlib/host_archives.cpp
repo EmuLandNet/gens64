@@ -493,6 +493,17 @@ static int choose_item(Archive_Type t, std::vector<Item> items, bool auto_if_one
 			return other;
 		if (others == 0 && gmvs == 1)
 			return gmv;
+		// 28.12: one ROM with an explicit extension (.gen, .md, .smd, .32x) among other files (a .bin firmware, a
+		// readme...) — that ROM: a .bin may be anything
+		int rom = -1, roms = 0;
+		for (const Item &f : files)
+		{
+			std::string e = ext_of(f.name);
+			if (e == "gen" || e == "md" || e == "smd" || e == "32x")
+				rom = f.index, roms++;
+		}
+		if (roms == 1)
+			return rom;
 	}
 	// the shown names: without the folders common to all, sorted
 	std::vector<std::string> names;

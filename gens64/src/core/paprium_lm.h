@@ -1,5 +1,5 @@
 /* gens64: Paprium, low level (paprium_lm.c): the cart's chip as the Little-Man Firmware runs it. Called by
-   paprium.c only, which keeps the high-level code for when the firmware is not used. */
+   paprium.c only (since 28.12 the only emulation of the chip). */
 #ifndef GENS64_PAPRIUM_LM_H
 #define GENS64_PAPRIUM_LM_H
 
@@ -9,6 +9,7 @@ struct STARSCREAM_PROGRAMREGION;
 void LM_Detect(void);
 /* a hard reset: the next reset is a power-on */
 void LM_Power_Next(void);
+int LM_Power_Pending(void);
 /* every reset (at a power-on: the firmware loaded, if it is to be used); 1 = the firmware runs */
 int LM_Reset(void);
 int LM_Active(void);

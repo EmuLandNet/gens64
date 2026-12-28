@@ -14,8 +14,7 @@ void Z80_Reset(void)
 
 	memset(Ram_Z80, 0, 8 * 1024);
 
-//	Bank_Z80 = 0x000000;
-	Bank_Z80 = 0xFF8000;
+	Bank_Z80 = 0x000000;	// gens64 (28.12): 0 as on the console and in Genesis Plus GX (r341: 0xFF8000; Hayato's Journey)
 
 	Z80_State &= 1;
 //	Z80_State |= 2;		// RZWL needs it but Breath of Fire 3 don't want it...

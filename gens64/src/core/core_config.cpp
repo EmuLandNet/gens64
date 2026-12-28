@@ -217,7 +217,6 @@ int Load_Config_Core(const char *Conf_File)
 	if (M68K_Speed_Setting < 100 || M68K_Speed_Setting > 1300) M68K_Speed_Setting = 100;
 	Ram_2MB_Setting = Ini_Get_Int("CPU", "68000 RAM 2MB", 0) ? 1 : 0;
 	Gens64_TMSS = Ini_Get_Int("CPU", "TMSS", 0) ? 1 : 0;	// gens64: CPU > TMSS (24.12)
-	Paprium_Use_Firmware = Ini_Get_Int("CPU", "Paprium Firmware", 1) ? 1 : 0;	// gens64 (27.12): CPU > Paprium: Little-Man Firmware
 
 	MSH2_Speed = Ini_Get_Int("CPU", "Main SH2 Speed", 100);
 	SSH2_Speed = Ini_Get_Int("CPU", "Slave SH2 Speed", 100);

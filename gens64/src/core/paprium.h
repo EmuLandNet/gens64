@@ -1,6 +1,5 @@
-/* gens64: Paprium (T-574120-00): the cartridge's own processor, high-level.
-   Everything is in paprium.c; the rest of the emulator calls these only when Rom_Mapper == 3,
-   a mapper type that only this ROM gets. Without GENS64_PAPRIUM (cmake -DGENS64_PAPRIUM=OFF) the
+/* gens64: Paprium (T-574120-00): the cartridge's own processor: the Little-Man Firmware (paprium_lm.c) behind
+   paprium.c; the rest of the emulator calls these only when Rom_Mapper == 3, a mapper type that only this ROM gets. Without GENS64_PAPRIUM (cmake -DGENS64_PAPRIUM=OFF) the
    calls are empty and the ROM runs as an ordinary large ROM (it does not boot). */
 #ifndef GENS64_PAPRIUM_H
 #define GENS64_PAPRIUM_H
@@ -15,10 +14,8 @@ extern "C" {
    Little-Man Firmware (paprium_lm.c) the block is larger: PAPRIUM_STATE_SIZE is the size this session */
 #define PAPRIUM_HLE_STATE_SIZE 0x47000
 
-/* gens64 (27.12): the Little-Man Firmware file and whether it is used (Rom.cpp; [General] Paprium Firmware,
-   [Options] Paprium Firmware On) */
+/* gens64 (27.12): the Little-Man Firmware file (Rom.cpp; [General] Paprium Firmware) */
 extern char Paprium_Firmware[1024];
-extern int Paprium_Use_Firmware;
 extern unsigned int Datenmeister_Enable;	/* Sound > Datenmeister: the cart's sound heard (not the emulation) */
 extern unsigned short DatenmeisterVol;	/* Volume Control, 256 = as made */
 

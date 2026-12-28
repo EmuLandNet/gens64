@@ -2416,7 +2416,7 @@ static int lm_power_on(void)
 			found = 1;
 		}
 		if (!found)
-			return 0;	/* none: the built-in emulation, nothing to say */
+			return 0;	/* none: paprium.c says so */
 		{
 			uint32_t crc = fw_file_crc;
 			bad = fw_load(path, why, sizeof(why));
@@ -2503,6 +2503,11 @@ void LM_Power_Next(void)
 	lm_power_pending = 1;
 }
 
+int LM_Power_Pending(void)
+{
+	return lm_power_pending;
+}
+
 static void ref_take(void);
 
 /* every reset; returns 1 when the firmware runs */
@@ -2513,7 +2518,7 @@ int LM_Reset(void)
 	if (lm_power_pending)
 	{
 		lm_power_pending = 0;
-		lm_on = Paprium_Use_Firmware ? lm_power_on() : 0;
+		lm_on = lm_power_on();
 		lm_set_z80_wait();
 	}
 	if (!lm_on)

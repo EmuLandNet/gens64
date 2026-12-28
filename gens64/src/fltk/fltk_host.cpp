@@ -77,6 +77,14 @@ extern "C" void Core_Info_L(const char *key, const char *def)
 	Gui_Info(Str_Tmp, 4000, true);
 }
 
+// 28.12: Auto Fix Checksum rewrote a wrong checksum (shown with the game's first frames)
+extern "C" void Core_Checksum_Fixed(unsigned int from, unsigned int to)
+{
+	char t[256];
+	snprintf(t, sizeof(t), tr("ROM checksum fixed (%04X -> %04X)"), from, to);
+	Gui_Info(t, 4000, false);
+}
+
 extern "C" void Core_Set_Title(const char *title) { Gui_Set_Title(title); }
 extern "C" void Core_Menu_Changed(void) { Gui_Update_Menu(); }
 extern "C" void Core_Show_Screen(void) { Gui_Redraw_Screen(); }

@@ -87,14 +87,6 @@ static void cb_tmss(Fl_Widget *, void *)
 	Gui_Info(Gens64_TMSS ? tr("TMSS on (at the next hard reset)") : tr("TMSS off"), 2000, true);
 	Gui_Update_Menu();
 }
-static void cb_paprium_fw(Fl_Widget *, void *)
-{
-	// 27.12: the Little-Man Firmware or the built-in emulation for Paprium, from the next power-on (hard reset)
-	Paprium_Use_Firmware = !Paprium_Use_Firmware;
-	Gui_Info(Paprium_Use_Firmware ? tr("Paprium: Little-Man Firmware (at the next hard reset)") :
-		tr("Paprium: built-in emulation (at the next hard reset)"), 2500, true);
-	Gui_Update_Menu();
-}
 static void cb_reset(Fl_Widget *, void *v)
 {
 	Gui_Reset_CPU((int) (intptr_t) v);	// 28.12: netplay's reset for all is CPU > Reset now
@@ -229,7 +221,7 @@ static void build_menu(void)
 	item(tray_on && SCD.Status_CDD == TRAY_OPEN ? "&File/Close CD &Tray..." : "&File/Open CD &Tray", "OpenCloseCDKey",
 		cb_cmd, GUI_CD_TRAY, tray_on ? 0 : I);
 	// 28.12: the current content opened again from the disk (as from the history)
-	item("&File/Re&load Content", "ReloadContentKey", cb_cmd, GUI_RELOAD_CONTENT, game && !Netplay_Active() ? 0 : I);
+	item("&File/Re&load Content", "ReloadContentKey", cb_cmd, GUI_RELOAD_CONTENT, Game && !Netplay_Active() ? 0 : I);
 	item("&File/&Close Content", "CloseROMKey", cb_cmd, GUI_CLOSE_ROM, game | D);
 	// the Backup RAM of the Sega CD (20.12): in the BIOS's menu (Boot Sega CD) the saves of any game
 	int scd = (Game && SegaCD_Started) ? 0 : I;
@@ -344,9 +336,6 @@ static void build_menu(void)
 		// inactive without the BIOS, in netplay and in a movie (it does nothing there; 24.12)
 		item("&CPU/&TMSS", NULL, cb_tmss, 0, T | (Gens64_TMSS ? FL_MENU_VALUE : 0) | (bf && !Netplay_Active() && !MainMovie.Status ? 0 : I));
 	}
-	// 27.12: Paprium's chip: the Little-Man Firmware (paprium_lm.c) or the built-in code; not in a movie or netplay
-	item("&CPU/&Paprium: Little-Man Firmware", NULL, cb_paprium_fw, 0, T | (Paprium_Use_Firmware ? FL_MENU_VALUE : 0) |
-		(!Netplay_Active() && !MainMovie.Status ? 0 : I));
 	item("&CPU/68000 RAM &2 MB (debug)", NULL, cb_m68k_ram, 0, T | (Ram_2MB_Setting ? FL_MENU_VALUE : 0) | D | NL);
 	// 28.12: Reset = the console's Reset button; Hard Reset = a power-on (the ROM as loaded); the resets of one CPU
 	// below are for debugging (they close a movie; not in netplay)
@@ -494,9 +483,16 @@ static void build_menu(void)
 		menu_label(label, "&Tools/&Lua Scripting/", p);
 		item(label, i == 0 ? "OpenMostRecentLua" : NULL, cb_cmd, GUI_LUA_RECENT_FIRST + i);
 	}
-	item("&Tools/&Tracer tools/&Trace", "TraceKey", cb_cmd, GUI_TRACE, T | (trace_map ? FL_MENU_VALUE : 0));
-	item("&Tools/&Tracer tools/&Hook RAM", "HookKey", cb_cmd, GUI_HOOK_RAM, T | (hook_trace ? FL_MENU_VALUE : 0));
-	menubar->mode(Lang_Menu_Find(menubar, "&Tools/&Tracer tools"), FL_SUBMENU | D);
+	// 28.12: Tools > Debug in the place of Tracer tools: the viewers, the debuggers and the tracer
+	item("&Tools/&Debug/RAM &Search", "RamSearchKey", cb_cmd, GUI_RAM_SEARCH, game);
+	item("&Tools/&Debug/RAM &Watch", "RamWatchKey", cb_cmd, GUI_RAM_WATCH);
+	item("&Tools/&Debug/RAM &Dump", NULL, cb_cmd, GUI_RAM_DUMP, game);
+	item("&Tools/&Debug/&VDP RAM", NULL, cb_cmd, GUI_VDP_RAM, game);
+	item("&Tools/&Debug/VDP S&prites", NULL, cb_cmd, GUI_VDP_SPRITES, game);
+	item("&Tools/&Debug/M&68k Debug", NULL, cb_cmd, GUI_M68K_DEBUG, game);
+	item("&Tools/&Debug/&Z80 Debug", NULL, cb_cmd, GUI_Z80_DEBUG, game | D);
+	item("&Tools/&Debug/&Trace", "TraceKey", cb_cmd, GUI_TRACE, T | (trace_map ? FL_MENU_VALUE : 0));
+	item("&Tools/&Debug/&Hook RAM", "HookKey", cb_cmd, GUI_HOOK_RAM, T | (hook_trace ? FL_MENU_VALUE : 0));
 	item("&Tools/S&low Mode/Speed &Up", "SpeedUpKey", cb_cmd, GUI_SLOW_SPEED_UP, SlowDownMode ? 0 : I);
 	item("&Tools/S&low Mode/Slow &Down", "SlowDownKey", cb_cmd, GUI_SLOW_SPEED_DOWN,
 		((SlowDownMode == 0 || SlowDownSpeed < 31) ? 0 : I) | D);
@@ -508,13 +504,6 @@ static void build_menu(void)
 		item(label, NULL, cb_cmd, GUI_SLOW_SPEED_FIRST + s, R | (SlowDownSpeed == s ? FL_MENU_VALUE : 0));
 	}
 	menubar->mode(Lang_Menu_Find(menubar, "&Tools/S&low Mode"), FL_SUBMENU | D);
-	item("&Tools/RAM &Search", "RamSearchKey", cb_cmd, GUI_RAM_SEARCH, game);
-	item("&Tools/RAM &Watch", "RamWatchKey", cb_cmd, GUI_RAM_WATCH);
-	item("&Tools/RAM &Dump", NULL, cb_cmd, GUI_RAM_DUMP, game);
-	item("&Tools/&VDP RAM", NULL, cb_cmd, GUI_VDP_RAM, game);
-	item("&Tools/VDP S&prites", NULL, cb_cmd, GUI_VDP_SPRITES, game);
-	item("&Tools/M&68k Debug", NULL, cb_cmd, GUI_M68K_DEBUG, game);
-	item("&Tools/&Z80 Debug", NULL, cb_cmd, GUI_Z80_DEBUG, game | D);
 	item("&Tools/FPS &Counter", "ShowFPSKey", cb_cmd, GUI_SHOW_FPS, T | (Show_FPS ? FL_MENU_VALUE : 0));	// 27.12: as Settings > FPS > Enable
 	item("&Tools/&Frame Counter", "ShowFrameCounterKey", cb_cmd, GUI_SHOW_FRAME_COUNTER, T | (FrameCounterEnabled ? FL_MENU_VALUE : 0));
 	item("&Tools/&Lag Counter", "ShowLagCounterKey", cb_cmd, GUI_SHOW_LAG_COUNTER, T | (LagCounterEnabled ? FL_MENU_VALUE : 0));
@@ -530,7 +519,7 @@ static void build_menu(void)
 	}
 	item("&Tools/&Reset Lag Counter", "LagResetKey", cb_cmd, GUI_LAG_RESET, game | D);
 	// 28.12: the game's save files deleted and a power-on (not in a movie or netplay; asks first)
-	item("&Tools/Clear SRAM and B&RAM...", NULL, cb_cmd, GUI_CLEAR_SAVES, game && !Netplay_Active() && !MainMovie.Status ? 0 : I);
+	item("&Tools/Clear SRAM and B&RAM...", NULL, cb_cmd, GUI_CLEAR_SAVES, Game && !Netplay_Active() && !MainMovie.Status ? 0 : I);
 
 	// Options (Options menu of Gens.exe; Current CD Drive: gens-fltk reads no CD drive)
 	item("&Options/&Input...", NULL, cb_options, 0);

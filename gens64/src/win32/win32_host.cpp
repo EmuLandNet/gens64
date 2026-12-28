@@ -79,6 +79,7 @@ extern "C" void Core_Info_L(const char *key, const char *def)
 extern "C" void Core_Info(const char *text) { Put_Info((char *) text); }
 extern "C" void Core_Info_For(const char *text, int ms) { Put_Info((char *) text, ms); }
 extern "C" void Core_Info_Later(const char *text, int ms) { Put_Info_NonImmediate((char *) text, ms); }
+extern "C" void Core_Checksum_Fixed(unsigned int from, unsigned int to) {}
 extern "C" void Core_Pause_Screen(void) { Pause_Screen(); }
 extern "C" void Core_Check_Hotkeys(void) { Check_Misc_Key(); }
 extern "C" void Core_Menu_Changed(void) { Build_Main_Menu(); }

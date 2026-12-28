@@ -106,6 +106,8 @@ void Core_Trace_Exec(int cd);
 
 /* a short message on the screen, in the user's language: key in language.dat, def if missing */
 void Core_Info_L(const char *key, const char *def);
+/* gens64 (28.12): Auto Fix Checksum rewrote a wrong checksum in the header (from, to) */
+void Core_Checksum_Fixed(unsigned int from, unsigned int to);
 /* the window title (the game's name, "Idle") */
 void Core_Set_Title(const char *title);
 // restart the frame-time / FPS counter (after a ROM is started or reset)

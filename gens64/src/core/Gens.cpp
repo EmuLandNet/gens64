@@ -886,6 +886,19 @@ void Init_Genesis_Bios(void)
 }
 
 
+/* gens64 (28.12): Auto Fix Checksum when a ROM is started: the header's checksum ($18E) is rewritten only when it
+   is wrong, and the host says so once (Fix_Checksum at a reset then changes nothing more) */
+static void Checksum_At_Load(void)
+{
+	unsigned int hdr, calc;
+	if (!Auto_Fix_CS || !Game || !Rom_Size) return;
+	calc = Calculate_Checksum();
+	hdr = Rom_Data[0x18E] | (Rom_Data[0x18F] << 8);
+	if (hdr == calc) return;
+	Fix_Checksum();
+	Core_Checksum_Fixed(hdr, calc);
+}
+
 int Init_Genesis(struct Rom *MD_Rom)
 {
 	Misc_Genesis_Init();
@@ -1017,7 +1030,8 @@ int Init_Genesis(struct Rom *MD_Rom)
 	}
 	Gens64_Set_CPL_M68K();	// gens64: 68000 speed
 
-	if (Auto_Fix_CS) Fix_Checksum();
+	Rom_Pristine_Take();	// gens64 (28.12): the ROM as loaded, for Hard Reset (a power-on)
+	Checksum_At_Load();	// gens64 (28.12)
 
 	if (Sound_Enable) Core_Sound_Restart();
 
@@ -1089,7 +1103,7 @@ void Soft_Reset_Console(void)
 	}
 	else
 		M68K_Reset(0, 0);
-	Bank_Z80 = 0xFF8000;	/* as Z80_Reset, without clearing the Z80's RAM */
+	Bank_Z80 = 0;	/* as Z80_Reset, without clearing the Z80's RAM */
 	Z80_State &= 1;
 	Last_BUS_REQ_Cnt = 0;
 	Last_BUS_REQ_St = 0;
@@ -1250,7 +1264,6 @@ int Do_Genesis_Frame(bool fast)
 	main68k_tripOdometer();
 	z80_Clear_Odo(&M_Z80);
 
-	Rom_Pristine_Take();	// gens64 (28.12): the ROM as loaded, for Hard Reset (a power-on)
 	Patch_Codes();
 
 	VRam_Flag = 1;
@@ -1702,7 +1715,7 @@ int Init_32X(struct Rom *MD_Rom)
 
 	_32X_VDP.State |= 0x2000;
 
-	if (Auto_Fix_CS) Fix_Checksum();
+	Checksum_At_Load();	// gens64 (28.12)
 
 	if (Sound_Enable) Core_Sound_Restart();
 

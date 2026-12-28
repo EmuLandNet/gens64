@@ -17,7 +17,7 @@
 #include <FL/Fl_Slider.H>
 
 #include "fltk_gui.h"
-#include "paprium.h"	// 27.12: Paprium_Use_Firmware
+#include "paprium.h"
 #include "gens.h"
 #include "ym_audio.h"
 #include "movie.h"
@@ -471,7 +471,6 @@ void Cpu_Sound_Save_Config(void (*set)(const char *section, const char *key, con
 	SET_INT("CPU", "68000 Speed", M68K_Speed_Setting);
 	SET_INT("CPU", "68000 RAM 2MB", Ram_2MB_Setting);
 	SET_INT("CPU", "TMSS", Gens64_TMSS);
-	SET_INT("CPU", "Paprium Firmware", Paprium_Use_Firmware);	// 27.12
 	SET_INT("Sound", "Z80 State", Z80_State & 1);
 	SET_INT("Sound", "YM2612 State", YM2612_Enable);
 	SET_INT("Sound", "PSG State", PSG_Enable);

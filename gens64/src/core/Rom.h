@@ -71,6 +71,7 @@ int Load_Rom_CC(char *Name, int Size);
 struct Rom *Load_Bios(void *hWnd, char *Name);
 struct Rom *Load_Rom(void *hWnd, char *Name, int inter);
 //struct Rom *Load_Rom_Zipped(HWND hWnd, char *Name, int inter);
+unsigned short Calculate_Checksum(void);
 void Fix_Checksum(void);
 unsigned int Calculate_CRC32(void);
 int IPS_Patching();

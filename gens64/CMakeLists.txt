@@ -170,7 +170,7 @@ function(gens64_compile_options t)
     $<$<COMPILE_LANGUAGE:CXX>:-std=gnu++11 -include ${compat} -fdelayed-template-parsing
        -Wno-error=incompatible-function-pointer-types -Wno-error=invalid-token-paste>)
 endfunction()
-# Paprium (T-574120-00): high-level emulation of the cartridge's processor, all in src/paprium.c.
+# Paprium (T-574120-00): the cartridge's processor (src/core/paprium.c, paprium_lm.c: the Little-Man Firmware).
 # OFF leaves it out: the hooks become empty and the ROM does not boot.
 option(GENS64_PAPRIUM "Paprium cartridge processor (src/core/paprium.c)" ON)
 if(GENS64_PAPRIUM)

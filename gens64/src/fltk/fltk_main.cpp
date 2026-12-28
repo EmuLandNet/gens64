@@ -11,6 +11,8 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <string>
+#include <vector>
 #ifdef _WIN32
 #include <windows.h>
 #include <mmsystem.h>
@@ -1536,9 +1538,10 @@ bool Gui_Main_Loop_Step(bool allow_sleep, bool allow_emulate)
 
 // the command line of Gens.exe (ParseCmdLine.cpp): -rom, -play, -readwrite, -loadstate, -pause, -lua, and for
 // the sync tests (tools/movietest.py) -hashlog, -moviestate, -stopframe, -batch; a lone name is a ROM
+// (28.12) "--": the options end, the rest are files
 static const char *arg_value(int argc, char **argv, const char *name)
 {
-	for (int i = 1; i + 1 < argc; i++)
+	for (int i = 1; i + 1 < argc && strcmp(argv[i], "--"); i++)
 		if (!strcmp(argv[i], name))
 			return argv[i + 1];
 	return NULL;
@@ -1546,10 +1549,36 @@ static const char *arg_value(int argc, char **argv, const char *name)
 
 static bool arg_flag(int argc, char **argv, const char *name)
 {
-	for (int i = 1; i < argc; i++)
+	for (int i = 1; i < argc && strcmp(argv[i], "--"); i++)
 		if (!strcmp(argv[i], name))
 			return true;
 	return false;
+}
+
+// 28.12: the content to open without -rom: the first argument that is neither an option nor an option's value —
+// a name beginning with '-' too, when such a file exists ("-Pong Kombat.gen"); after "--" the next argument
+static const char *lone_file(int argc, char **argv)
+{
+	static const char *with_value[] = { "-rom", "-play", "-hashlog", "-moviestate", "-stopframe", "-loadstate", "-lua",
+		"-cd", "-netplay", "-nick", "-netkey", "-netserver" };
+	for (int i = 1; i < argc; i++)
+	{
+		const char *a = argv[i];
+		if (!strcmp(a, "--"))
+			return i + 1 < argc ? argv[i + 1] : NULL;
+		bool value = false;
+		for (const char *o : with_value)
+			if (!strcmp(a, o))
+				value = true;
+		if (value)
+		{
+			i++;
+			continue;
+		}
+		if (a[0] != '-' || fl_access(a, 0) == 0)
+			return a;
+	}
+	return NULL;
 }
 
 int main(int argc, char **argv)
@@ -1573,14 +1602,42 @@ int main(int argc, char **argv)
 	// (Windows.Gaming.Input) would make it multithreaded first, OleInitialize of FLTK then failed and
 	// the windows took no dropped files
 	OleInitialize(NULL);
+	// 28.12: the arguments in UTF-8 from the wide command line: MinGW's main gets them in the ANSI code page
+	// (Windows 7, and Windows 10 before 1903, which ignore the manifest's UTF-8 code page: names in Cyrillic
+	// were not found)
+	{
+		int n = 0;
+		LPWSTR *w = CommandLineToArgvW(GetCommandLineW(), &n);
+		if (w && n > 0)
+		{
+			static std::vector<std::string> keep;
+			static std::vector<char *> ptrs;
+			for (int i = 0; i < n; i++)
+			{
+				int len = WideCharToMultiByte(CP_UTF8, 0, w[i], -1, NULL, 0, NULL, NULL);
+				std::string u(len > 0 ? len : 1, '\0');
+				if (len > 0)
+					WideCharToMultiByte(CP_UTF8, 0, w[i], -1, &u[0], len, NULL, NULL);
+				u.resize(strlen(u.c_str()));
+				keep.push_back(u);
+			}
+			for (std::string &k : keep)
+				ptrs.push_back(&k[0]);
+			ptrs.push_back(NULL);
+			argc = n;
+			argv = ptrs.data();
+		}
+		if (w)
+			LocalFree(w);
+	}
 #endif
 	const char *rom = arg_value(argc, argv, "-rom"), *movie = arg_value(argc, argv, "-play");
 	const char *hashlog = arg_value(argc, argv, "-hashlog"), *movie_state = arg_value(argc, argv, "-moviestate");
 	const char *stop = arg_value(argc, argv, "-stopframe"), *state = arg_value(argc, argv, "-loadstate");
 	const char *lua = arg_value(argc, argv, "-lua");
 	const char *cd = arg_value(argc, argv, "-cd");	// 24.12: -rom <cartridge> -cd <image>: mode 1 (Open ROM + CD)
-	if (!rom && argc == 2 && argv[1][0] != '-')
-		rom = argv[1];
+	if (!rom)
+		rom = lone_file(argc, argv);
 	// the program works in the folder of gens.cfg (choose_config): the names of the command line from
 	// the current folder, made absolute first
 	static std::string abs_names[8];

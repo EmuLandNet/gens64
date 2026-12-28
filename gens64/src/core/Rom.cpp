@@ -41,7 +41,7 @@ char _32X_Genesis_Bios[1024];
 char _32X_Master_Bios[1024];
 char _32X_Slave_Bios[1024];
 char Genesis_Bios[1024];
-extern "C" { char Paprium_Firmware[1024]; int Paprium_Use_Firmware = 1;
+extern "C" { char Paprium_Firmware[1024];
 	unsigned int Datenmeister_Enable = 1; unsigned short DatenmeisterVol = 256; }	// 27.12: Sound > Datenmeister	// gens64 (27.12): paprium.h
 
 // gens64 (27.12): the Little-Man Firmware for Paprium (paprium_lm.c): the file chosen, else little_man_firmware.bin
