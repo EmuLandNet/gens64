@@ -80,6 +80,14 @@ extern "C" void Core_Info(const char *text) { Put_Info((char *) text); }
 extern "C" void Core_Info_For(const char *text, int ms) { Put_Info((char *) text, ms); }
 extern "C" void Core_Info_Later(const char *text, int ms) { Put_Info_NonImmediate((char *) text, ms); }
 extern "C" void Core_Checksum_Fixed(unsigned int from, unsigned int to) {}
+extern "C" void Core_Movie_Warning(const char *title, const char *head, const char *reason, int a, int b)
+{
+	char t[1500], r[300];
+	snprintf(r, sizeof(r), reason, a, b);
+	snprintf(t, sizeof(t), "%s\n\n%s", head, r);
+	Core_Sound_Clear();
+	Core_Message(title, t);
+}
 extern "C" void Core_Pause_Screen(void) { Pause_Screen(); }
 extern "C" void Core_Check_Hotkeys(void) { Check_Misc_Key(); }
 extern "C" void Core_Menu_Changed(void) { Build_Main_Menu(); }

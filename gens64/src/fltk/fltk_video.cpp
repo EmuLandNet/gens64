@@ -69,28 +69,66 @@ static const unsigned int *screen_pixels(void)
 int Video_OpenGL = 1;			// [FLTK] OpenGL: 0 = the processor always
 int W_VSync = 0;			// [Graphics] Windows VSync
 int Integer_Scale = 0;			// [Graphics] Integer Scaling
-int Correct_256_Aspect_Ratio = 0;	// [Graphics] Proper Aspect Ratio (off: 256-wide modes are not stretched)
+int Video_Aspect = 0;			// 28.12: [Graphics] Aspect: Graphics > Aspect Ratio (VIDEO_ASPECT_*)
 int Effect_Color = 0;			// [General] Free Mode Color: 0 the coloured intro effect, 1-7 a tint
 
 static const int SCREEN_W = 320, SCREEN_H = 240;	// the area of the picture at 1x (as Gens.exe)
 
 // ---------------------------------------------------------------------------------------------------
-// the place of the picture in an area (Show_Genesis_Screen): 320x240 times k, the lines of the frame
-// centred in it; 256-wide modes 256 times k unless Proper Aspect Ratio stretches them to 320
+// the place of the picture in an area (Show_Genesis_Screen); 28.12: Graphics > Aspect Ratio (docs/aspect-ratio.md)
+//  - square pixels: 320x240 times k, the lines of the frame centred in it, a 256-wide mode 256 times k (as before);
+//  - as on a TV: a pixel as wide as the TV draws it: the VDP's dot clock against the TV's square-pixel rate
+//    (NTSC 12 3/11 MHz / 2, PAL 14.75 MHz / 2); both widths of the console come out as wide as each other;
+//  - 4:3: the frame's lines and columns stretched to 4:3;
+//  - stretched: the whole area.
+// Integer scaling keeps k whole (the height); the width follows the pixel's proportion. Only the output: the
+// frame, screenshots and videos stay as they are
 
 struct Pic_Rect { int x, y, w, h; double k; int src_w, src_h; };
+
+// the width of a pixel shown, in square pixels, for the mode and the region
+static double pixel_aspect(int src_w, int src_h)
+{
+	switch (Video_Aspect)
+	{
+	case VIDEO_ASPECT_TV:
+	{
+		// master clock 53.693175 MHz (NTSC) / 53.203424 MHz (PAL); dots: MCLK / 8 (320 wide), MCLK / 10 (256)
+		double mclk = CPU_Mode ? 53203424.0 : 53693175.0;
+		double square = CPU_Mode ? 7375000.0 : 135000000.0 / 22.0;	// PAL 14.75 MHz / 2, NTSC 12 3/11 MHz / 2
+		double dot = mclk / (src_w == 256 ? 10.0 : 8.0);
+		return square / dot;	// NTSC: 32/35 (320), 8/7 (256)
+	}
+	case VIDEO_ASPECT_4_3:
+		return src_h * 4.0 / 3.0 / src_w;
+	default:
+		return 1.0;
+	}
+}
 
 static Pic_Rect picture_rect(int X, int Y, int W, int H)
 {
 	Pic_Rect r;
 	r.src_w = IS_FULL_X_RESOLUTION ? 320 : 256;
 	r.src_h = VDP_Num_Vis_Lines;
-	double k = W / (double) SCREEN_W < H / (double) SCREEN_H ? W / (double) SCREEN_W : H / (double) SCREEN_H;
+	if (Video_Aspect == VIDEO_ASPECT_STRETCH)
+	{
+		r.k = H / (double) SCREEN_H;
+		r.x = X;
+		r.y = Y;
+		r.w = W;
+		r.h = H;
+		return r;
+	}
+	double par = pixel_aspect(r.src_w, r.src_h);
+	// the area at 1x: 320x240 with square pixels (a 256-wide mode does not change the scale), else as wide as the
+	// picture
+	double area_w = Video_Aspect == VIDEO_ASPECT_SQUARE ? SCREEN_W : r.src_w * par;
+	double k = W / area_w < H / (double) SCREEN_H ? W / area_w : H / (double) SCREEN_H;
 	if (Integer_Scale && k >= 1)
 		k = floor(k);
 	r.k = k;
-	int out_w = (r.src_w == 256 && !Correct_256_Aspect_Ratio) ? 256 : SCREEN_W;
-	r.w = (int) (out_w * k);
+	r.w = (int) (r.src_w * par * k + 0.5);
 	r.h = (int) (r.src_h * k);
 	r.x = X + (W - r.w) / 2;
 	r.y = Y + (H - r.h) / 2;

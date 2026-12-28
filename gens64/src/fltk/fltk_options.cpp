@@ -123,6 +123,7 @@ void Options_Load_Config(void)
 	Show_LED = Ini_Get_Int("Options", "LED", 1);
 	Auto_Pause = Ini_Get_Int("Options", "Auto Pause", 0);
 	Movie_Beside_Rom = Ini_Get_Int("Options", "Movie Beside ROM", 2);	// gens64: 0 off, 1 play, 2 read-only
+	Gens64_Desync_Warnings = Ini_Get_Int("Options", "Movie Desync Warnings", 1) != 0;	// 28.12 (save.cpp)
 	Gens64_State_Pads_Always = Ini_Get_Int("Options", "State Pad Types", 0) != 0;	// 27.12: 0 only with a movie, 1 always (save.cpp)
 	Ini_Get_String("General", "Dump path", Rom_Dir, Dump_Dir, sizeof(Dump_Dir));
 	Ini_Get_String("General", "Screen Shot path", Rom_Dir, ScrShot_Dir, sizeof(ScrShot_Dir));
@@ -168,6 +169,7 @@ void Options_Save_Config(void (*set)(const char *section, const char *key, const
 	SET_INT("Options", "Auto Pause", Auto_Pause);
 	SET_INT("Options", "Movie Beside ROM", Movie_Beside_Rom);
 	SET_INT("Options", "State Pad Types", Gens64_State_Pads_Always);
+	SET_INT("Options", "Movie Desync Warnings", Gens64_Desync_Warnings);
 	SET_INT("Options", "Auto Fix Checksum", Auto_Fix_CS);
 	SET_INT("Options", "AutoBackupEnabled", AutoBackupEnabled);
 	SET_INT("Options", "Disable Blue Screen", Disable_Blue_Screen);
@@ -336,6 +338,8 @@ void Gui_General_Options(void)
 	Fl_Check_Button *lc_frames = check(240, 404, 110, tr("in frames"), LagCounterFrames);
 	Fl_Check_Button *input = check(20, 426, 190, tr("Show Input"), ShowInputEnabled);
 	Fl_Check_Button *backup = check(20, 448, 190, tr("Automatic backup"), AutoBackupEnabled);
+	// 28.12: the movie's desync warnings (save.cpp; "Do not show again" in the window turns them off)
+	Fl_Check_Button *desync = check(240, 448, 280, tr("Desync warnings"), Gens64_Desync_Warnings);
 	Fl_Check_Button *ro = check(20, 470, 190, tr("Default Read Only"), Def_Read_Only);
 	Fl_Check_Button *close = check(20, 492, 210, tr("Close the movie at its end"), AutoCloseMovie);
 	Fl_Check_Button *close_reset = check(240, 492, 210, tr("Close the movie on reset"), AutoCloseMovieReset);
@@ -394,6 +398,7 @@ void Gui_General_Options(void)
 		LagCounterFrames = lc_frames->value();
 		ShowInputEnabled = input->value();
 		AutoBackupEnabled = backup->value();
+		Gens64_Desync_Warnings = desync->value() != 0;
 		Def_Read_Only = ro->value() != 0;
 		AutoCloseMovie = close->value() != 0;
 		AutoCloseMovieReset = close_reset->value() != 0;

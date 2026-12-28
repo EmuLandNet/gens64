@@ -102,12 +102,14 @@ struct Net_Settings
 	unsigned pads[5] = { 0, 0, 0, 0, 0 };	// Controller_1, 2, 1B, 1C, 1D _Type
 	int sprite_over = 1;
 	int sound = 1, rate = 44100, z80 = 1, ym = 1, psg = 1, dac = 1, ym_hq = 0, cd_sync = 1;
+	int fix_cs = 0;	// 28.12: Auto Fix Checksum (a ROM with a wrong checksum starts or not)
 
 	bool operator==(const Net_Settings &o) const
 	{
 		return region == o.region && m68k == o.m68k && ram2mb == o.ram2mb && msh2 == o.msh2 && ssh2 == o.ssh2 &&
 			!memcmp(pads, o.pads, sizeof(pads)) && sprite_over == o.sprite_over && sound == o.sound &&
-			rate == o.rate && z80 == o.z80 && ym == o.ym && psg == o.psg && dac == o.dac && ym_hq == o.ym_hq;
+			rate == o.rate && z80 == o.z80 && ym == o.ym && psg == o.psg && dac == o.dac && ym_hq == o.ym_hq &&
+			fix_cs == o.fix_cs;
 	}
 	bool operator!=(const Net_Settings &o) const { return !(*this == o); }
 };
@@ -133,6 +135,7 @@ static Net_Settings current_settings(void)
 	s.psg = PSG_Enable;
 	s.dac = DAC_Enable;
 	s.ym_hq = 0;	// YM2612 High Quality is gone (always off); the field stays in INFO
+	s.fix_cs = Auto_Fix_CS ? 1 : 0;
 	s.cd_sync = 1;	// 24.12: the perfect synchro is always on in netplay (SegaCD_Force_Accurate); the field stays in INFO
 	return s;
 }
@@ -170,6 +173,13 @@ static void apply_settings(const Net_Settings &s)
 		Gui_Sound_Chip(GUI_SOUND_PSG);
 	if (c.dac != s.dac)
 		Gui_Sound_Chip(GUI_SOUND_DAC);
+	if (c.fix_cs != s.fix_cs)
+	{
+		// 28.12: on — the header fixed now; off — the ROM as loaded comes back at the next power-on
+		Auto_Fix_CS = s.fix_cs;
+		if (Auto_Fix_CS)
+			Fix_Checksum();
+	}
 	Gui_Update_Menu();
 }
 
@@ -194,6 +204,7 @@ static std::string settings_diff(const Net_Settings &host, const Net_Settings &m
 	if (host.sound != me.sound) add(host.sound ? tr("sound is off (on at the host)") : tr("sound"));
 	if (host.rate != me.rate) { snprintf(b, sizeof(b), tr("sound rate: host %d, you %d"), host.rate, me.rate); add(b); }
 	if (host.z80 != me.z80 || host.ym != me.ym || host.psg != me.psg || host.dac != me.dac) add(tr("sound chips on / off"));
+	if (host.fix_cs != me.fix_cs) add(tr("Auto Fix Checksum"));
 	return d;
 }
 
@@ -543,10 +554,10 @@ static void send_info(void)
 	const Net_Settings &s = my_info.set;
 	char b[512];
 	snprintf(b, sizeof(b), "INFO v=3 sys=%d stop=%d rom=%s region=%d m68k=%d ram=%d msh2=%d ssh2=%d pads=%x,%x,%x,%x,%x spr=%d snd=%d rate=%d "
-		"z80=%d ym=%d psg=%d dac=%d ymhq=%d cdsync=%d maxp=%d name=%s", my_info.system, (int) my_info.stopped,
+		"z80=%d ym=%d psg=%d dac=%d ymhq=%d cdsync=%d fixcs=%d maxp=%d name=%s", my_info.system, (int) my_info.stopped,
 		my_info.rom_md5.empty() ? "-" : my_info.rom_md5.c_str(), s.region, s.m68k, s.ram2mb, s.msh2, s.ssh2, s.pads[0],
 		s.pads[1], s.pads[2], s.pads[3], s.pads[4], s.sprite_over, s.sound, s.rate, s.z80, s.ym, s.psg, s.dac, s.ym_hq,
-		s.cd_sync, max_players, my_info.rom_name.c_str());
+		s.cd_sync, s.fix_cs, max_players, my_info.rom_name.c_str());
 	send_service(b);
 }
 
@@ -556,9 +567,9 @@ static bool parse_info(const char *p, Net_Info &i)
 	char rom[64] = "";
 	int n = 0, stop = 0;
 	if (sscanf(p, "INFO v=3 sys=%d stop=%d rom=%63s region=%d m68k=%d ram=%d msh2=%d ssh2=%d pads=%x,%x,%x,%x,%x spr=%d snd=%d rate=%d "
-		"z80=%d ym=%d psg=%d dac=%d ymhq=%d cdsync=%d maxp=%d name=%n", &i.system, &stop, rom, &s.region, &s.m68k, &s.ram2mb, &s.msh2,
+		"z80=%d ym=%d psg=%d dac=%d ymhq=%d cdsync=%d fixcs=%d maxp=%d name=%n", &i.system, &stop, rom, &s.region, &s.m68k, &s.ram2mb, &s.msh2,
 		&s.ssh2, &s.pads[0], &s.pads[1], &s.pads[2], &s.pads[3], &s.pads[4], &s.sprite_over, &s.sound, &s.rate, &s.z80, &s.ym,
-		&s.psg, &s.dac, &s.ym_hq, &s.cd_sync, &i.maxp, &n) < 23 || !n)
+		&s.psg, &s.dac, &s.ym_hq, &s.cd_sync, &s.fix_cs, &i.maxp, &n) < 24 || !n)
 		return false;
 	if (i.maxp < 1 || i.maxp > CONTROLLERS)
 		i.maxp = 2;

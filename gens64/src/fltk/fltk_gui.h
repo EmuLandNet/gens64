@@ -97,7 +97,8 @@ class Fl_Window;
 #include <vector>
 #include <string>
 #include "fltk_lang.h"
-extern int Video_OpenGL, W_VSync, Integer_Scale, Correct_256_Aspect_Ratio, Effect_Color;
+extern int Video_OpenGL, W_VSync, Integer_Scale, Video_Aspect, Effect_Color;
+enum { VIDEO_ASPECT_SQUARE, VIDEO_ASPECT_TV, VIDEO_ASPECT_4_3, VIDEO_ASPECT_STRETCH };	// 28.12: Graphics > Aspect Ratio
 void Video_Create(Fl_Window *parent, int X, int Y, int W, int H);
 void Video_Layout(int X, int Y, int W, int H);
 void Video_Redraw(void);
@@ -122,7 +123,7 @@ void Idle_Inhibit_Quit(void);
 void Gui_Main_Window_Focus(void);	// the main window to the front, with the keys
 
 // ---- fltk_graphics.cpp: the Graphics menu ----
-enum { GUI_FULL_SCREEN = 200, GUI_VSYNC, GUI_INTEGER_SCALE, GUI_ASPECT, GUI_SPRITE_LIMIT, GUI_FAST_BLUR, GUI_SHOW_FPS,
+enum { GUI_FULL_SCREEN = 200, GUI_VSYNC, GUI_INTEGER_SCALE, GUI_ASPECT_FIRST, GUI_ASPECT_LAST = GUI_ASPECT_FIRST + 3, GUI_SPRITE_LIMIT, GUI_FAST_BLUR, GUI_SHOW_FPS,
 	GUI_FRAMESKIP_AUTO, GUI_FRAMESKIP_DEC, GUI_FRAMESKIP_INC, GUI_SCREENSHOT, GUI_SCREENSHOT_CLIPBOARD,
 	GUI_SHADERS, GUI_SHADER_PREV, GUI_SHADER_NEXT, GUI_GRAPHICS_LAST = GUI_SHADER_NEXT };
 enum { GUI_PINK_BG = 300, GUI_SPRITE_BOXING, GUI_RIPPING_RESET };
@@ -198,6 +199,7 @@ extern int FrameCounterEnabled, FrameCounterFrames, FrameCounterPosition;	// [Op
 extern int LagCounterEnabled, LagCounterFrames, ShowInputEnabled;
 void Gui_Movie_Command(int command);
 const char *Gui_Play_Movie(const char *filename, bool silent);	// NULL file: the dialog; NULL result: playing
+void Gui_Play_Movie_Dialog(const char *movie);	// 28.12: the Play Movie window with this movie in it
 void Gui_Open_Recent_Movie(int n);	// Recent_Movie[n]
 void Gui_Draw_Movie_Overlay(int X, int Y, int W, int H, double k);	// counters, input, recording mark
 

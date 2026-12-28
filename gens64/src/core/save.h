@@ -52,6 +52,7 @@ int Gens64_State_Length(void);	// gens64 (25.12): the length Save_State_To_Buffe
 int Save_State_To_Buffer_(unsigned char *buf);
 extern int Gens64_State_Volatile[8][2];	/* gens64: offset, size of the bytes with host addresses */
 extern int Gens64_State_Volatile_Count;
+extern int Gens64_Desync_Warnings;	/* gens64 (28.12): the movie's desync warnings shown ([Options] Movie Desync Warnings) */
 extern int Gens64_State_Pads_Always;	/* gens64: pad types of ports 1, 2 from a state: 1 always, 0 only with a movie */
 int Load_State(char *Name);
 int Save_State(char *Name);

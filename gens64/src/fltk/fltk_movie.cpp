@@ -279,6 +279,8 @@ static Fl_Box *field(int x, int y, int w, const char *name, int name_w = 110)
 }
 
 // 0 cancelled, 1 play SubMovie, 2 resume record from its savestate
+static const char *dialog_movie;	// 28.12: the movie the window opens with (Gui_Play_Movie_Dialog)
+
 static int play_movie_dialog(void)
 {
 	Play_Dialog d;
@@ -334,7 +336,10 @@ static int play_movie_dialog(void)
 	d.clear_sram->value(1);
 	SubMovie.ClearSRAM = true;
 	char name[1100];
-	snprintf(name, sizeof(name), "%s%s.gmv", Movie_Dir, Rom_Name);
+	if (dialog_movie)
+		snprintf(name, sizeof(name), "%s", dialog_movie);
+	else
+		snprintf(name, sizeof(name), "%s%s.gmv", Movie_Dir, Rom_Name);
 	d.movie->value(name);
 	play_movie_changed(NULL, &d);
 	d.result = 0;
@@ -421,6 +426,14 @@ const char *Gui_Play_Movie(const char *filename, bool silent)
 	Gui_Update_Menu();
 	Gui_Redraw_Screen();
 	return NULL;
+}
+
+// 28.12: a movie dropped on the window whose savestate is not found: the window, this movie chosen in it
+void Gui_Play_Movie_Dialog(const char *movie)
+{
+	dialog_movie = movie;
+	Gui_Play_Movie(NULL, false);
+	dialog_movie = NULL;
 }
 
 // ID_RECORD_MOVIE and RecordMovieProc

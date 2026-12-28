@@ -49,7 +49,15 @@ void Gui_Graphics_Command(int command)
 	case GUI_FULL_SCREEN: Gui_Toggle_Full_Screen(); return;
 	case GUI_VSYNC: W_VSync = !W_VSync; message_on(tr("VSync"), W_VSync); break;
 	case GUI_INTEGER_SCALE: Integer_Scale = !Integer_Scale; message_on(tr("Integer scaling"), Integer_Scale); break;
-	case GUI_ASPECT: Correct_256_Aspect_Ratio = !Correct_256_Aspect_Ratio; message_on(tr("Proper aspect ratio"), Correct_256_Aspect_Ratio); break;
+	case GUI_ASPECT_FIRST + VIDEO_ASPECT_SQUARE: case GUI_ASPECT_FIRST + VIDEO_ASPECT_TV:
+	case GUI_ASPECT_FIRST + VIDEO_ASPECT_4_3: case GUI_ASPECT_FIRST + VIDEO_ASPECT_STRETCH:
+	{
+		// 28.12: Graphics > Aspect Ratio
+		static const char *names[4] = { "Square pixels", "As on a TV", "4:3", "Stretched to the window" };
+		Video_Aspect = command - GUI_ASPECT_FIRST;
+		Gui_Info(tr_fmt("Aspect ratio: %s", tr(names[Video_Aspect])).c_str(), 2000, true);
+		break;
+	}
 	case GUI_SPRITE_LIMIT: Sprite_Over = !Sprite_Over; message_on(tr("Sprite limit"), Sprite_Over); break;
 	case GUI_FAST_BLUR: Fast_Blur = !Fast_Blur; message_on(tr("Fast blur"), Fast_Blur); break;
 	case GUI_SHOW_FPS: Show_FPS = !Show_FPS; break;
@@ -351,7 +359,10 @@ void Graphics_Load_Config(void)
 {
 	W_VSync = Ini_Get_Int("Graphics", "Windows VSync", 0);
 	Integer_Scale = Ini_Get_Int("Graphics", "Integer Scaling", 0);
-	Correct_256_Aspect_Ratio = Ini_Get_Int("Graphics", "Proper Aspect Ratio", 0);
+	// 28.12: [Graphics] Aspect; none yet: Proper Aspect Ratio (the 256-wide modes stretched) became "as on a TV"
+	Video_Aspect = Ini_Get_Int("Graphics", "Aspect", Ini_Get_Int("Graphics", "Proper Aspect Ratio", 0) ? VIDEO_ASPECT_TV : VIDEO_ASPECT_SQUARE);
+	if (Video_Aspect < VIDEO_ASPECT_SQUARE || Video_Aspect > VIDEO_ASPECT_STRETCH)
+		Video_Aspect = VIDEO_ASPECT_SQUARE;
 	Never_Skip_Frame = Ini_Get_Int("Graphics", "Never Skip Frame", 1) > 0;
 	PinkBG = Ini_Get_Int("Graphics", "Pink Background", 0) != 0;
 	Effect_Color = Ini_Get_Int("General", "Free Mode Color", 0);
@@ -366,7 +377,7 @@ void Graphics_Save_Config(void (*set)(const char *section, const char *key, cons
 #define SET_INT(s, k, x) (snprintf(v, sizeof(v), "%d", (int) (x)), set(s, k, v))
 	SET_INT("Graphics", "Windows VSync", W_VSync);
 	SET_INT("Graphics", "Integer Scaling", Integer_Scale);
-	SET_INT("Graphics", "Proper Aspect Ratio", Correct_256_Aspect_Ratio);
+	SET_INT("Graphics", "Aspect", Video_Aspect);
 	SET_INT("Graphics", "Sprite limit", Sprite_Over & 1);
 	SET_INT("Graphics", "Frame skip", Frame_Skip);
 	SET_INT("Graphics", "Video Latency Compensation", VideoLatencyCompensation);

@@ -28,6 +28,8 @@
 #include "vdp_io.h"
 #include "hashlog.h"
 #include "host_archives.h"
+#include "movie.h"
+#include "movie_play.h"
 
 enum File_Type
 {
@@ -98,6 +100,19 @@ static File_Type guess_type(const char *filename, const char *ext)
 }
 
 // GensOpenFile (G_main.cpp): a file in an archive is unpacked first (Core_Obtain_File, the category "drop")
+// 28.12: a dropped movie: played; its savestate not found - the Play Movie window with it, to choose one; another
+// error - said (it was silent)
+static void play_dropped_movie(const char *name)
+{
+	const char *err = Gui_Play_Movie(name, false);
+	if (!err || !strcmp(err, "user cancelled") || !strcmp(err, "no ROM"))
+		return;
+	if (SubMovie.Ok && SubMovie.UseState && !SubMovie.StateOk)
+		Gui_Play_Movie_Dialog(name);
+	else
+		Core_Message("Play Movie", err);
+}
+
 void Gui_Open_File(const char *dropped)
 {
 	char logical[1024], physical[1024];
@@ -161,7 +176,7 @@ void Gui_Open_File(const char *dropped)
 	switch (type)
 	{
 	case FILETYPE_MOVIE:
-		Gui_Play_Movie(logical, false);
+		play_dropped_movie(logical);
 		break;
 	case FILETYPE_ROM:
 		Gui_Open_Rom(logical);
@@ -416,18 +431,61 @@ void Gui_Open_Dropped(const char *text, int len)
 		else
 			line += all[p];
 	}
-	// the ROM before a movie or a state dropped with it (the TODO of Gens.exe)
-	std::vector<std::string> later;
+	// 28.12: one file of each kind (user's decision): the first ROM (or other file), the first movie, the first
+	// savestate; a movie dropped with a savestate starts from it (as -moviestate), the state is not loaded again;
+	// a state without a movie is loaded after the ROM. More of a kind: the first, the rest skipped with a message
+	std::vector<std::string> others, movies, states;
 	for (const std::string &f : files)
 	{
-		const char *ext = strrchr(f.c_str(), '.');
-		bool rom = !ext || !(same(ext + 1, "gmv") || same(ext + 1, "gm2") || (tolower((unsigned char) ext[1]) == 'g'
-			&& tolower((unsigned char) ext[2]) == 's'));
-		if (rom)
-			Gui_Open_File(f.c_str());
+		const char *slash = strrchr(f.c_str(), '/');
+#ifdef _WIN32
+		const char *bs = strrchr(f.c_str(), '\\');
+		if (bs > slash)
+			slash = bs;
+#endif
+		const char *ext = strrchr(slash ? slash : f.c_str(), '.');
+		bool ignored = false;
+		if (ext)
+			for (const char *ig : drop_ignore)
+				if (same(ext + 1, ig))
+					ignored = true;
+		if (ignored)
+			continue;	// a readme, a picture... beside the game: silently, as before
+		if (ext && (same(ext + 1, "gmv") || same(ext + 1, "gm2")))
+			movies.push_back(f);
+		else if (ext && tolower((unsigned char) ext[1]) == 'g' && tolower((unsigned char) ext[2]) == 's' &&
+			(same(ext + 1, "gst") || isdigit((unsigned char) ext[3])) && !ext[4])
+			states.push_back(f);
 		else
-			later.push_back(f);
+			others.push_back(f);
 	}
-	for (const std::string &f : later)
-		Gui_Open_File(f.c_str());
+	std::string opened;
+	auto base = [](const std::string &f) {
+		size_t p = f.find_last_of("/\\");
+		return p == std::string::npos ? f : f.substr(p + 1);
+	};
+	auto note = [&](const std::string &f) { opened += (opened.empty() ? "" : ", ") + base(f); };
+	bool skipped = others.size() > 1 || movies.size() > 1 || states.size() > 1;
+	if (!others.empty())
+	{
+		Gui_Open_File(others[0].c_str());
+		note(others[0]);
+	}
+	if (!movies.empty())
+	{
+		if (!states.empty())
+			Gens64_SetMovieState(states[0].c_str());
+		play_dropped_movie(movies[0].c_str());
+		Gens64_SetMovieState("");
+		note(movies[0]);
+		if (!states.empty())
+			note(states[0]);
+	}
+	else if (!states.empty())
+	{
+		Gui_Open_File(states[0].c_str());
+		note(states[0]);
+	}
+	if (skipped)
+		Gui_Info(tr_fmt("Opened only %s, the other files skipped", opened.c_str()).c_str(), 5000, true);
 }

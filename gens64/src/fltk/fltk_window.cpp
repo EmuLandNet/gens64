@@ -248,7 +248,14 @@ static void build_menu(void)
 	item("&Graphics/&Full Screen", "FullscreenKey", cb_cmd, GUI_FULL_SCREEN, T | (Gui_Full_Screen() ? FL_MENU_VALUE : 0));
 	item("&Graphics/&VSync", "VSyncKey", cb_cmd, GUI_VSYNC, T | (W_VSync ? FL_MENU_VALUE : 0) | (Video_Uses_OpenGL() ? 0 : I));
 	item("&Graphics/&Integer Scaling", "StretchKey", cb_cmd, GUI_INTEGER_SCALE, T | (Integer_Scale ? FL_MENU_VALUE : 0));
-	item("&Graphics/Proper &Aspect Ratio in low-res mode", NULL, cb_cmd, GUI_ASPECT, T | (Correct_256_Aspect_Ratio ? FL_MENU_VALUE : 0) | D);
+	// 28.12: Graphics > Aspect Ratio (fltk_video.cpp, picture_rect)
+	static const char *aspects[4] = { "&Square Pixels", "As on a &TV", "&4:3", "S&tretched to the Window" };
+	for (int i = 0; i < 4; i++)
+	{
+		snprintf(label, sizeof(label), "&Graphics/&Aspect Ratio/%s", aspects[i]);
+		item(label, NULL, cb_cmd, GUI_ASPECT_FIRST + i, R | (Video_Aspect == i ? FL_MENU_VALUE : 0));
+	}
+	menubar->mode(Lang_Menu_Find(menubar, "&Graphics/&Aspect Ratio"), FL_SUBMENU | D);
 	for (int i = 1; i <= 4; i++)
 	{
 		sprintf(label, "&Graphics/Window &Size/&%dx", i);

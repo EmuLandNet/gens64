@@ -160,6 +160,9 @@ void BeginMoviePlayback()
 	frameSearchFrames = -1; frameSearchInitialized = false;
 	if(MainMovie.UseState)
 	{
+		extern bool g_disableStatestateWarnings;
+		bool w = g_disableStatestateWarnings;
+		g_disableStatestateWarnings = true;	// gens64 (28.12): the movie's own start state: no desync warning
 		if(MainMovie.Status==MOVIE_PLAYING)
 		{
 			int t=MainMovie.ReadOnly;
@@ -171,6 +174,7 @@ void BeginMoviePlayback()
 		{
 			Load_State(MainMovie.StateName);
 		}
+		g_disableStatestateWarnings = w;
 		if(MainMovie.Status==MOVIE_RECORDING)
 		{
 			Str_Tmp[0] = 0;

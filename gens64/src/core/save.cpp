@@ -81,17 +81,16 @@ extern bool s_nextInputCondensedSet;
 bool g_disableStatestateWarnings = false;
 bool g_onlyCallSavestateCallbacks = false;
 
-#ifdef _WIN32
-	#define MINIMIZE								\
-{Core_Sound_Clear();}	// gens64: dialogs open over the borderless full screen
-
-	#define WARNINGBOX(message, title) \
-	do{	if(!g_disableStatestateWarnings) { MINIMIZE \
-		Core_Message(title, message); } } while(0)
-#else
-	#define WARNINGBOX(message, title) \
-		if(!g_disableStatestateWarnings) fprintf(stderr, "%s: %s\n", title, message)
-#endif
+/* gens64 (28.12): the movie's desync warnings: a window on every system (Linux and macOS printed them only to
+   stderr), translated by the host part by part, and an option to stop them ([Options] Movie Desync Warnings, "Do
+   not show again" in the window). Off while a movie loads its own savestate at its start (g_disableStatestateWarnings) */
+int Gens64_Desync_Warnings = 1;
+static void desync_warning(const char *title, const char *head, const char *reason, int a, int b)
+{
+	if (g_disableStatestateWarnings || !Gens64_Desync_Warnings)
+		return;
+	Core_Movie_Warning(title, head, reason, a, b);
+}
 
 
 int s_lastStateNumberGotten = -1;
@@ -389,9 +388,8 @@ int Load_State(char *Name)
 		{
 			if(MainMovie.ReadOnly == 1 && MainMovie.Status != MOVIE_FINISHED)
 			{
-				char inconsistencyMessage[1024];
-				sprintf(inconsistencyMessage, "%s\n\nReason: State is after the end of the current movie. (State is on frame %d, Movie ends on frame %d)", standardInconsistencyMessage, FrameCount, MainMovie.LastFrame);
-				WARNINGBOX(inconsistencyMessage, "Movie End Warning");
+				desync_warning("Movie End Warning", standardInconsistencyMessage,
+					"Reason: State is after the end of the current movie. (State is on frame %d, Movie ends on frame %d)", FrameCount, MainMovie.LastFrame);
 			}
 			MainMovie.Status = MOVIE_FINISHED;
 			switched = 2;
@@ -479,9 +477,10 @@ int Load_State(char *Name)
 		int m = fgetc(f);
 		if (m != 'M')
 		{
-			char inconsistencyMessage[1024];
-			sprintf(inconsistencyMessage, "Warning: The state you are loading is inconsistent with the current movie.\nYou should load a different savestate\nReason: Savestate contains no input data.");
-			WARNINGBOX(inconsistencyMessage, "Desync Warning");
+			// gens64 (28.12): a state of frame 0 has no input to compare (the movie's own start state): no warning
+			if (FrameCount)
+				desync_warning("Desync Warning", "Warning: The state you are loading is inconsistent with the current movie.\nYou should load a different savestate",
+					"Reason: Savestate contains no input data.", 0, 0);
 		}
 		else if(!feof(f) && !ferror(f))
 		{
@@ -493,9 +492,7 @@ int Load_State(char *Name)
 			if((FrameCount*3 != fread(bla, 1, FrameCount*3, f)) 
 			|| (FrameCount*3 != fread(bla2, 1, FrameCount*3, MainMovie.File)))
 			{
-				char inconsistencyMessage[1024];
-				sprintf(inconsistencyMessage, "%s\n\nReason: Unable to compare %d frames.", standardInconsistencyMessage, FrameCount);
-				WARNINGBOX(inconsistencyMessage, "Desync Warning");
+				desync_warning("Desync Warning", standardInconsistencyMessage, "Reason: Unable to compare %d frames.", FrameCount, 0);
 			}
  			else if(memcmp(bla,bla2,FrameCount*3))
 			{
@@ -509,9 +506,7 @@ int Load_State(char *Name)
 					}
 				}
 
-				char inconsistencyMessage[1024];
-				sprintf(inconsistencyMessage, "%s\n\nReason: Different input starting on frame %d.", standardInconsistencyMessage, firstMismatch/3);
-				WARNINGBOX(inconsistencyMessage, "Desync Warning");
+				desync_warning("Desync Warning", standardInconsistencyMessage, "Reason: Different input starting on frame %d.", firstMismatch/3, 0);
 			}
 			delete[] bla;
 			delete[] bla2;

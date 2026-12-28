@@ -84,6 +84,12 @@ extern "C" void Core_Info(const char *text) {}
 extern "C" void Core_Info_For(const char *text, int ms) {}
 extern "C" void Core_Info_Later(const char *text, int ms) {}
 extern "C" void Core_Checksum_Fixed(unsigned int from, unsigned int to) {}
+extern "C" void Core_Movie_Warning(const char *title, const char *head, const char *reason, int a, int b)
+{
+	fprintf(stderr, "%s: %s\n", title, head);
+	fprintf(stderr, reason, a, b);
+	fprintf(stderr, "\n");
+}
 extern "C" void Core_Pause_Screen(void) {}
 extern "C" void Core_Check_Hotkeys(void) {}
 extern "C" void Core_Menu_Changed(void) {}

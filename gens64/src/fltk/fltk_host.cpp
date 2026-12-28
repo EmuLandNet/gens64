@@ -10,6 +10,11 @@
 #include <FL/Fl.H>
 #include <FL/fl_ask.H>
 #include <FL/Fl_Native_File_Chooser.H>
+#include <FL/Fl_Double_Window.H>
+#include <FL/Fl_Box.H>
+#include <FL/Fl_Check_Button.H>
+#include <FL/Fl_Return_Button.H>
+#include <FL/fl_draw.H>
 
 #include "fltk_gui.h"
 #include "core_host.h"
@@ -19,6 +24,7 @@
 #include "core_state.h"
 #include "vdp_rend.h"
 #include "Rom.h"
+#include "save.h"
 #include "Mem_M68k.h"
 #include "ym2612.h"
 #include "psg.h"
@@ -83,6 +89,51 @@ extern "C" void Core_Checksum_Fixed(unsigned int from, unsigned int to)
 	char t[256];
 	snprintf(t, sizeof(t), tr("ROM checksum fixed (%04X -> %04X)"), from, to);
 	Gui_Info(t, 4000, false);
+}
+
+// 28.12: a movie's desync warning (save.cpp): translated part by part, the same window on every system, with
+// "Do not show again" ([Options] Movie Desync Warnings; Options > General > Desync warnings turns them on again)
+extern "C" void Core_Movie_Warning(const char *title, const char *head, const char *reason, int a, int b)
+{
+	// the table keys texts with their line breaks as spaces (tools/l10n/gen_lang.py)
+	auto trn = [](const char *en) -> std::string {
+		std::string k(en);
+		for (char &c : k)
+			if (c == '\n')
+				c = ' ';
+		const char *t = tr(k.c_str());
+		return t == k.c_str() || !strcmp(t, k.c_str()) ? std::string(en) : std::string(t);
+	};
+	char r[400];
+	snprintf(r, sizeof(r), trn(reason).c_str(), a, b);
+	std::string text = trn(head) + "\n\n" + r;
+	if (batch_message(title, text.c_str()))
+		return;
+	Core_Sound_Clear();
+	const int tw = 460;
+	int w = tw, h = 0;
+	fl_font(FL_HELVETICA, FL_NORMAL_SIZE);
+	fl_measure(text.c_str(), w, h, 0);
+	if (w < tw)
+		w = tw;
+	Fl_Double_Window win(w + 30, h + 90, tr(title));
+	Fl_Box *msg = new Fl_Box(15, 15, w, h);
+	msg->copy_label(text.c_str());
+	msg->align(FL_ALIGN_LEFT | FL_ALIGN_TOP | FL_ALIGN_INSIDE | FL_ALIGN_WRAP);
+	Fl_Check_Button *never = new Fl_Check_Button(15, h + 30, w - 120, 22, tr("Do not show again"));
+	Fl_Return_Button *close = new Fl_Return_Button(w + 15 - 100, h + 52, 100, 28, tr("Close"));
+	close->callback([](Fl_Widget *b, void *) { b->window()->hide(); });
+	win.end();
+	win.set_modal();
+	win.show();
+	Theme_Window_Shown(&win);
+	while (win.shown())
+		Fl::wait();
+	if (never->value())
+	{
+		Gens64_Desync_Warnings = 0;
+		Gui_Info(tr("Desync warnings off (Options > General)"), 3000, true);
+	}
 }
 
 extern "C" void Core_Set_Title(const char *title) { Gui_Set_Title(title); }

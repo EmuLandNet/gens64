@@ -558,7 +558,11 @@ void Gui_Hard_Reset(void)
 	if (MainMovie.Status && MainMovie.StateRequired && MainMovie.StateName[0])
 	{
 		// the movie's savestate is its beginning (Load_State cuts a recording to the state's frame, 0)
-		if (Load_State(MainMovie.StateName))
+		extern bool g_disableStatestateWarnings;
+		g_disableStatestateWarnings = true;	// 28.12: the movie's own start state: no desync warning
+		int loaded = Load_State(MainMovie.StateName);
+		g_disableStatestateWarnings = false;
+		if (loaded)
 		{
 			Gui_Info(recording ? tr("Recording started over") : tr("The movie from its beginning"), 2500, true);
 			Core_Lua_Event(0);
