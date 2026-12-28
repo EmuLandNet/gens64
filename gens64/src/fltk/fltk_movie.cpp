@@ -10,6 +10,7 @@
 #include <string>
 #include <vector>
 #include <ctype.h>
+#include <strings.h>
 
 #include <FL/Fl.H>
 #include <FL/Fl_Double_Window.H>
@@ -103,6 +104,25 @@ struct Play_Dialog
 	int result;	// 0 cancelled, 1 play, 2 resume record
 };
 
+static void play_state_changed(Fl_Widget *, void *v);
+
+// 28.12: the savestate of a movie: its own name with .gst (name.gmv -> name.gst)
+static std::string movie_state_name(const char *gmv)
+{
+	std::string n = gmv;
+	size_t l = n.size();
+	if (l > 4 && !strcasecmp(n.c_str() + l - 4, ".gmv"))
+		n.resize(l - 4);
+	return n + ".gst";
+}
+static bool exists(const std::string &f)
+{
+	FILE *x = fopen(f.c_str(), "rb");
+	if (x)
+		fclose(x);
+	return x != NULL;
+}
+
 static void play_update_buttons(Play_Dialog *d)
 {
 	bool ok = SubMovie.Ok && (!SubMovie.UseState || SubMovie.StateOk) && (!SubMovie.StateRequired || SubMovie.StateOk);
@@ -148,6 +168,17 @@ static void play_movie_changed(Fl_Widget *, void *v)
 		warning = tr("Controller settings will be loaded from movie.");
 	set_text(d->con_warning, warning);
 	set_text(d->state_req, SubMovie.StateRequired ? tr("Savestate required !") : "");
+	// 28.12: the movie's own savestate (name.gst, or name[GMV].gst of the older ones) chosen by itself
+	if (SubMovie.Ok && SubMovie.StateRequired)
+	{
+		std::string st = movie_state_name(filename), old = st.substr(0, st.size() - 4) + "[GMV].gst";
+		const char *pick = exists(st) ? st.c_str() : exists(old) ? old.c_str() : NULL;
+		if (pick && strcmp(d->state->value(), pick))
+		{
+			d->state->value(pick);
+			play_state_changed(NULL, d);
+		}
+	}
 	set_text(d->players3, SubMovie.TriplePlayerHack ? tr("3 players movie.  Configure controllers with Teamplay and 3 buttons setting") : "");
 
 	if (!(SubMovie.Ok && (!SubMovie.UseState || SubMovie.StateOk) && (!SubMovie.StateRequired || SubMovie.StateOk)))
@@ -467,7 +498,13 @@ static bool record_movie_dialog(void)
 
 	InitMovie(&SubMovie);
 	char name[1100];
-	snprintf(name, sizeof(name), "%s%s.gmv", Movie_Dir, Rom_Name);
+	// 28.12: <ROM>_0000.gmv, the first number with neither a .gmv nor a .gst in the movie folder (as screenshots)
+	for (int n = 0; n < 10000; n++)
+	{
+		snprintf(name, sizeof(name), "%s%s_%04d.gmv", Movie_Dir, Rom_Name, n);
+		if (!exists(name) && !exists(movie_state_name(name)))
+			break;
+	}
 	d.movie->value(name);
 	record_movie_changed(NULL, &d);
 	d.ok = false;
@@ -831,15 +868,16 @@ static void record_movie(void)
 		if (MainMovie.StateRequired)
 		{
 			reset_counters();
-			char name[1024];
-			snprintf(name, sizeof(name), "%.507s[GMV].gst", Rom_Name);
-			if (!choose_file(name, Movie_Dir, tr("Save state"), "State Files\t*.{gs0,gs1,gs2,gs3,gs4,gs5,gs6,gs7,gs8,gs9,gst}\nAll Files\t*", true))
+			// 28.12: beside the movie with its name (name.gst), no file chooser
+			char name[1100];
+			snprintf(name, sizeof(name), "%s", movie_state_name(MainMovie.FileName).c_str());
+			if (Save_State(name) == 0)
 			{
 				MainMovie.Status = 0;
 				return;
 			}
-			if (Save_State(name) == 0)
-				return;
+			// the movie's beginning: Hard Reset loads it again (fltk_main.cpp, Gui_Hard_Reset)
+			snprintf(MainMovie.StateName, sizeof(MainMovie.StateName), "%s", name);
 		}
 		MainMovie.File = fopen(MainMovie.FileName, "wb");
 		if (MainMovie.File)

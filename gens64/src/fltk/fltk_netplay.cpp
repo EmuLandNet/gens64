@@ -910,7 +910,7 @@ static void cb_command(void *, int cmd)
 	if (cmd == MNP_CMD_POWER)
 		power_on_next = false;
 	if (cmd == MNP_CMD_RESET)
-		Gui_Reset_CPU(GUI_RESET_68K);	// the reset button
+		Gui_Soft_Reset(true);	// the reset button (28.12: CPU > Reset, the console's; was the 68000 alone)
 	else if (on)
 		power_on();
 	else if (cmd == MNP_CMD_POWER)
@@ -1031,7 +1031,7 @@ static bool connect_to(const char *address, const char *nick, const char *key, c
 	}
 	l.local_players = 1;
 	l.nick = nick && nick[0] ? nick : "Player";
-	l.emulator = "Gens64 NP1.0";	// 1.0 since the release 2.30 (before: 0.x; 0.2: the frame counter out of the hash; 0.3: INFO v=3)	// the version of the service lines: other versions do not meet
+	l.emulator = "Gens64 NP1.1";	// 1.1 since 28.12 (the I/O word reads, the reset button); 1.0 since the release 2.30 (before: 0.x; 0.2: the frame counter out of the hash; 0.3: INFO v=3)	// the version of the service lines: other versions do not meet
 	l.fps = (CPU_Mode ? 50u : 60u) << 24;
 	mnp_callbacks cb = { NULL, cb_text, cb_players, cb_save, cb_load, cb_command, cb_md5, cb_ping };
 	char err[256];

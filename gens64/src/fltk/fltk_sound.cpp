@@ -35,6 +35,10 @@ bool Sound_Out_Open(void)
 	if (!sdl_audio)
 	{
 		SDL_SetAppMetadata("Gens64", NULL, "net.emu-land.gens64");
+		// 28.12: the volume mixer's icon (Linux; fltk_about.cpp puts it in the icon theme)
+		extern bool Gui_Desktop_Icon;
+		if (Gui_Desktop_Icon)
+			SDL_SetHint(SDL_HINT_AUDIO_DEVICE_APP_ICON_NAME, "gens64");
 		// SDL would turn SIGINT / SIGTERM into its quit event, which nobody reads here: the program
 		// could not be stopped from a terminal
 		SDL_SetHint(SDL_HINT_NO_SIGNAL_HANDLERS, "1");

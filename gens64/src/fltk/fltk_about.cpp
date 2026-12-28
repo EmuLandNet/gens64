@@ -19,9 +19,65 @@
 
 static const char *FORUM_URL = "https://www.emu-land.net/forum/index.php?topic=93643";
 
+#ifndef _WIN32
+#include <stdio.h>
+#include <stdlib.h>
+#include <sys/stat.h>
+#include <errno.h>
+// 28.12: the sound's icon in the desktop's volume mixer (KDE plasma-pa, GNOME): PulseAudio / PipeWire take an icon
+// NAME of the icon theme from SDL (SDL_HINT_AUDIO_DEVICE_APP_ICON_NAME, else "applications-games", a playing
+// card). The windows' icon put once in $XDG_DATA_HOME/icons/hicolor as "gens64" (silently; again when it differs)
+static bool icon_file(const char *base, const char *size, const unsigned char *png, size_t n)
+{
+	char path[2048];
+	snprintf(path, sizeof(path), "%s/icons/hicolor/%s/apps/gens64.png", base, size);
+	FILE *f = fopen(path, "rb");
+	if (f)
+	{
+		static unsigned char buf[65536];
+		size_t got = n <= sizeof(buf) ? fread(buf, 1, n + 1 <= sizeof(buf) ? n + 1 : n, f) : 0;
+		fclose(f);
+		if (got == n && !memcmp(buf, png, n))
+			return true;
+	}
+	// the folders, one by one (mkdir -p)
+	for (char *p = path + strlen(base) + 1; *p; p++)
+		if (*p == '/')
+		{
+			*p = 0;
+			if (mkdir(path, 0755) && errno != EEXIST)
+				return false;
+			*p = '/';
+		}
+	f = fopen(path, "wb");
+	if (!f)
+		return false;
+	bool ok = fwrite(png, 1, n, f) == n;
+	return (fclose(f) == 0) && ok;
+}
+static bool desktop_icon(void)
+{
+	char base[1536];
+	const char *x = getenv("XDG_DATA_HOME"), *h = getenv("HOME");
+	if (x && *x == '/')
+		snprintf(base, sizeof(base), "%s", x);
+	else if (h && *h)
+		snprintf(base, sizeof(base), "%s/.local/share", h);
+	else
+		return false;
+	return icon_file(base, "32x32", icon_sonic_32, sizeof(icon_sonic_32)) &
+		icon_file(base, "16x16", icon_sonic_16, sizeof(icon_sonic_16));
+}
+#endif
+
+bool Gui_Desktop_Icon = false;	// the theme has "gens64" (fltk_sound.cpp gives it to SDL)
+
 // the icon of all windows (the taskbar, the title bars): before the first window is shown
 void Gui_Set_Icons(void)
 {
+#ifndef _WIN32
+	Gui_Desktop_Icon = desktop_icon();
+#endif
 	static Fl_PNG_Image i32(NULL, icon_sonic_32, sizeof(icon_sonic_32));
 	static Fl_PNG_Image i16(NULL, icon_sonic_16, sizeof(icon_sonic_16));
 	const Fl_RGB_Image *icons[2] = { &i32, &i16 };
@@ -56,6 +112,8 @@ static const char *credits =
 	"(c) 2008 Grazvydas \"notaz\" Ignotas<p>"
 	"Paprium cartridge processor: \"Project Little Man\"<br>"
 	"high-level emulation from a Genesis Plus GX fork<p>"
+	"Low-pass filters: the Genesis core of MiSTer<br>"
+	"(c) 2019 Gregory Hogan (MIT)<p>"
 	"Video recording: the ZMBV format of DOSBox;<br>"
 	"MP4 and MKV through ffmpeg (a separate program)<p>"
 	"Netplay: the netplay protocol of Mednafen;<br>"

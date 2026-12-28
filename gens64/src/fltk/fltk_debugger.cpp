@@ -1,4 +1,4 @@
-// gens64: the 68000 and Z80 debuggers of Gens r57shell mod in gens-fltk (Tools > M68k Debug, z80 Debug),
+// gens64: the 68000 and Z80 debuggers of Gens r57shell mod in gens-fltk (Tools > M68k Debug, Z80 Debug),
 // as the windows of Gens.exe (win32/debugwindow.cpp, m68k_debugwindow.cpp, z80_debugwindow.cpp;
 // r57shell 2012-2014): breakpoints on PC / read / write ranges ("forbid" ranges suppress the others),
 // Step Into (F7), Step Over (F6), Run (F5), the call stack (68000), the code map (.map: one bit per
@@ -8,7 +8,7 @@
 // the main window is off and its keys are ignored; closing the debugger window resumes.
 // Differences from Gens.exe (marked "gens64"):
 // - the disassembly scrolls with the mouse wheel too;
-// - the hooks of the Z80 core (z80_trace_*) are set only while the z80 Debug window or a Lua window is open.
+// - the hooks of the Z80 core (z80_trace_*) are set only while the Z80 Debug window or a Lua window is open.
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -412,7 +412,7 @@ static void z80_hook_write(unsigned int adr, unsigned int size);
 class Z80_Debugger : public Debugger
 {
 public:
-	Z80_Debugger() : Debugger(tr("z80 Debug"), 0xFFFF, 4) {}
+	Z80_Debugger() : Debugger(tr("Z80 Debug"), 0xFFFF, 4) {}
 
 	int disasm_len(dbg_u32 pc) override
 	{
@@ -498,7 +498,7 @@ static void z80_hook_write(unsigned int adr, unsigned int size)
 	CallRegisteredLuaMemHook(adr, size, 0, LUAMEMHOOK_WRITE_Z80);
 }
 
-// gens64: the Z80 core calls its hooks only while the z80 Debug window or a Lua window is open
+// gens64: the Z80 core calls its hooks only while the Z80 Debug window or a Lua window is open
 void Debugger_Update_Z80_Hooks(void)
 {
 	bool on = z80_dbg.open() || Lua_Window_Count() > 0;

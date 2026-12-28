@@ -68,6 +68,8 @@ void Detect_Country_Genesis(void);
 void Init_Genesis_Bios(void);
 int Init_Genesis(struct Rom *MD_Rom);
 void Reset_Genesis();
+void Soft_Reset_Console(void);	// gens64 (28.12): the Reset button
+void Rom_Pristine_Take(void);
 int Do_VDP_Refresh(void);
 int Do_Genesis_Frame_No_VDP(void);
 int Do_Genesis_Frame(void);

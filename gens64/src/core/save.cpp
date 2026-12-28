@@ -2569,6 +2569,34 @@ int Load_SRAMFromBuf(char *buf)
 	return 1;
 }
 
+/* gens64 (28.12): Tools > Clear SRAM / BRAM: the game's save files go (the .srm, with a Sega CD the .brm too) and
+   the memories are blank; the caller powers the console on again. Returns how many files were deleted, -1 when a
+   file could not be */
+int Clear_Game_Saves(void)
+{
+	char Name[2048];
+	int n = 0, bad = 0;
+	Core_Chdir(Gens_Path);
+	memset(SRAM, 0, 64 * 1024);
+	game_file(Name, sizeof(Name), SRAM_Dir, ".srm");
+	if (FILE *f = fopen(Name, "rb"))
+	{
+		fclose(f);
+		if (remove(Name) == 0) n++; else bad = 1;
+	}
+	if (SegaCD_Started)
+	{
+		Format_Backup_Ram();
+		game_file(Name, sizeof(Name), BRAM_Dir, ".brm");
+		if (FILE *f = fopen(Name, "rb"))
+		{
+			fclose(f);
+			if (remove(Name) == 0) n++; else bad = 1;
+		}
+	}
+	return bad ? -1 : n;
+}
+
 int Save_SRAM(void)
 {
 	FILE *SRAM_File;	// gens64: stdio instead of CreateFile/WriteFile

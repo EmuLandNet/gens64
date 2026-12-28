@@ -18,6 +18,7 @@ enum Gui_Commands
 	GUI_HARD_RESET, GUI_PAUSE, GUI_TOGGLE_FAST_FORWARD,
 	GUI_SAVE_STATE_AS, GUI_LOAD_STATE_AS, GUI_NEXT_SLOT, GUI_PREVIOUS_SLOT,
 	GUI_SOUND_ENABLE, GUI_SOUND_STEREO, GUI_SOUND_MUTE,
+	GUI_SOFT_RESET, GUI_CLEAR_SAVES, GUI_RELOAD_CONTENT,	// 28.12: the Reset button, Tools > Clear SRAM / BRAM, File > Reload Content
 	// the movies (fltk_movie.cpp: Gui_Movie_Command)
 	GUI_MOVIE_FIRST = 100,
 	GUI_PLAY_MOVIE = GUI_MOVIE_FIRST, GUI_RECORD_MOVIE, GUI_RESUME_RECORD, GUI_STOP_MOVIE,
@@ -78,7 +79,7 @@ bool Gui_Copy_Config_To(const char *name);	// fltk_config.cpp: gens.cfg with the
 enum { GUI_RESET_68K, GUI_RESET_SUB68K, GUI_RESET_MSH2, GUI_RESET_SSH2, GUI_RESET_Z80 };
 enum { GUI_SOUND_Z80, GUI_SOUND_YM2612, GUI_SOUND_PSG, GUI_SOUND_DAC, GUI_SOUND_PCM, GUI_SOUND_PWM, GUI_SOUND_CDDA,
 	GUI_SOUND_YM_GENS, GUI_SOUND_YM_YMFM, GUI_SOUND_YM_YMFM_3438,
-	GUI_SOUND_DATENMEISTER, GUI_SOUND_CONSOLE_FILTER, GUI_SOUND_FILTER_MD, GUI_SOUND_FILTER_MD2 };	// Datenmeister: the sound of the Paprium cart (paprium.h)	// the YM2612 heard (ym_audio.h)
+	GUI_SOUND_DATENMEISTER, GUI_SOUND_CONSOLE_FILTER, GUI_SOUND_FILTER_MD, GUI_SOUND_FILTER_MD2, GUI_SOUND_FILTER_MIN };	// Datenmeister: the sound of the Paprium cart (paprium.h)	// the YM2612 heard (ym_audio.h)
 extern const int M68K_Speed_Presets[7];
 void Gui_Change_Country(int num);	// -1 auto, 0 Japan NTSC, 1 USA, 2 Europe, 3 Japan PAL
 void Gui_Change_Country_Order(int num);
@@ -236,6 +237,8 @@ int History_Count(void);
 const History_Entry &History_Get(int i);
 std::string History_Label(int i);
 void History_Open(int i);
+void Gui_Soft_Reset(bool from_net);	// 28.12 (fltk_main.cpp)
+void Gui_Clear_Saves(void);
 bool History_Remove(const char *path);	// a file not found: its entries out
 bool History_Prune(void);	// the entries whose files are gone out (true: changed)
 void History_Clear(void);

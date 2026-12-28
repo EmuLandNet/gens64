@@ -40,6 +40,8 @@ static Hotkey hotkeys[] =
 	{ "PauseKey0", "Pause/Unpause", HK_NONE, 0x70, cmd, GUI_PAUSE },	// VK_F1 (24.12; Gens.exe: Escape, which leaves the full screen here)
 	{ "PauseKey", "Pause/Unpause (key 2)", HK_NONE, 0x13, cmd, GUI_PAUSE },	// VK_PAUSE
 	{ "ResetKey", "Reset Game", HK_CTRL | HK_SHIFT, 'R', cmd, GUI_HARD_RESET },
+	{ "SoftResetKey", "Reset (the Reset button)", HK_NONE, 0, cmd, GUI_SOFT_RESET },	// 28.12
+	{ "ReloadContentKey", "Reload Content", HK_NONE, 0, cmd, GUI_RELOAD_CONTENT },	// 28.12
 	{ "OpenMostRecentROM", "Last Content", HK_NONE, 0, cmd, GUI_OPEN_RECENT_ROM },
 	{ "BootCDKey", "Boot Sega CD", HK_NONE, 0, cmd, GUI_BOOT_SEGACD },
 	{ "OpenCloseCDKey", "Open/Close CD Tray", HK_CTRL, 'V', cmd, GUI_CD_TRAY },	// Gens.exe: Ctrl+V	// gens64: Gens.exe has Ctrl+B for its Boot CD

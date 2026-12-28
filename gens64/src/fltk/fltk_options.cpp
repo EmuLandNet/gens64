@@ -52,6 +52,7 @@ char ScrShot_Dir[1024];	// fltk_graphics.cpp: screenshots
 char Video_Dir[1024];	// fltk_record.cpp: the video recordings ([General] Video path, 20.12)
 static bool paths_changed = false;	// the directories / BIOS dialogs were confirmed: their keys are written
 void Options_Paths_Changed(void) { paths_changed = true; }	// Gui_Find_Bios too (20.12)
+extern "C" char Cache_Dir[1024];	// 28.12: [General] Cache path (paprium_lm.c: the sound bank image)
 char Data_Dir[1024];	// [FLTK] Data path: the folder of the data made with a new gens.cfg (20.12; BIOS files open there)
 
 // a new gens.cfg (20.12): a folder for everything of Options > Directories in data (relative to the folder
@@ -67,6 +68,26 @@ static void make_dir(const char *dir)
 	fl_make_path(mk.c_str());
 }
 
+// 28.12: the cache folder by default: "cache" in a portable data folder (Windows too), ~/.cache/gens64/ by XDG for a
+// configuration in the home folder, else "cache" beside gens.cfg
+static void cache_default(void)
+{
+#ifndef _WIN32
+	const char *x = getenv("XDG_CACHE_HOME"), *h = getenv("HOME");
+	if (Data_Dir[0] == '/' && x && *x == '/')
+	{
+		snprintf(Cache_Dir, sizeof(Cache_Dir), "%s/gens64/", x);
+		return;
+	}
+	if (Data_Dir[0] == '/' && h && *h)
+	{
+		snprintf(Cache_Dir, sizeof(Cache_Dir), "%s/.cache/gens64/", h);
+		return;
+	}
+#endif
+	snprintf(Cache_Dir, sizeof(Cache_Dir), "%scache/", Data_Dir[0] ? Data_Dir : "");
+}
+
 void Options_Default_Dirs(const char *data)
 {
 	struct { char *dir; const char *sub; } dirs[] = {
@@ -79,6 +100,7 @@ void Options_Default_Dirs(const char *data)
 		snprintf(d.dir, 1024, "%s%s%s", data, d.sub, *d.sub ? "/" : "");
 		make_dir(d.dir);
 	}
+	cache_default();	// 28.12 (made when first written)
 	make_dir((std::string(data) + "bios").c_str());
 	// the BIOS files: the folder for now (the file chooser opens there)
 	char *bios[] = { Genesis_Bios, _32X_Genesis_Bios, _32X_Master_Bios, _32X_Slave_Bios, US_CD_Bios, EU_CD_Bios, JA_CD_Bios, Paprium_Firmware };
@@ -122,10 +144,15 @@ void Options_Load_Config(void)
 		else
 			snprintf(VGM_Dir, sizeof(VGM_Dir), "%s", Rom_Dir);
 	}
-	char *dirs[] = { Dump_Dir, VGM_Dir, ScrShot_Dir, Video_Dir, Patch_Dir, IPS_Dir, Watch_Dir, Lua_Dir };
+	// 28.12: [General] Cache path (core_config.cpp read it): none yet - "cache" in a portable data folder (Windows
+	// too), ~/.cache/gens64/ by XDG for a configuration in the home folder, else "cache" beside gens.cfg
+	bool cache_new = !Cache_Dir[0];
+	if (cache_new)
+		cache_default();
+	char *dirs[] = { Dump_Dir, VGM_Dir, ScrShot_Dir, Video_Dir, Patch_Dir, IPS_Dir, Watch_Dir, Lua_Dir, Cache_Dir };
 	for (char *p : dirs)
 		Gui_Unix_Path(p, true);
-	paths_changed = false;
+	paths_changed = cache_new;	// a new default is written
 }
 
 void Options_Save_Config(void (*set)(const char *section, const char *key, const char *value))
@@ -188,6 +215,7 @@ void Options_Save_Config(void (*set)(const char *section, const char *key, const
 		set("General", "Watch path", Watch_Dir);
 		set("General", "Lua path", Lua_Dir);
 		set("FLTK", "Data path", Data_Dir);
+		set("General", "Cache path", Cache_Dir);	// 28.12
 		set("General", "Genesis Bios", Genesis_Bios);
 		set("General", "USA CD Bios", US_CD_Bios);
 		set("General", "EUROPE CD Bios", EU_CD_Bios);
@@ -988,13 +1016,13 @@ static bool path_dialog(const char *title, const char *const *labels, char **val
 void Gui_Directories(void)
 {
 	static const char *labels[] = { "SAVE STATE", "SRAM BACKUP", "BRAM BACKUP", "WAV DUMP", "VGM", "SCREEN SHOT",
-		"VIDEO", "PAT PATCH", "IPS PATCH", "MOVIE", "WATCHES", "LUA SCRIPT", "SHADERS" };
+		"VIDEO", "PAT PATCH", "IPS PATCH", "MOVIE", "WATCHES", "LUA SCRIPT", "SHADERS", "CACHE" };
 	// SHADERS: [FLTK] Shaders path, shown as the folder used ("shaders" beside the program when empty)
 	static char shaders[1024];
 	snprintf(shaders, sizeof(shaders), "%s", Shader_Dir[0] ? Shader_Dir : Shader_Folder().c_str());
 	char *values[] = { State_Dir, SRAM_Dir, BRAM_Dir, Dump_Dir, VGM_Dir, ScrShot_Dir, Video_Dir, Patch_Dir, IPS_Dir,
-		Movie_Dir, Watch_Dir, Lua_Dir, shaders };
-	if (path_dialog(tr("Directories Configuration"), labels, values, 13, true))
+		Movie_Dir, Watch_Dir, Lua_Dir, shaders, Cache_Dir };	// 28.12: CACHE (made when first written)
+	if (path_dialog(tr("Directories Configuration"), labels, values, 14, true))
 	{
 		// as written (a relative path stays relative); empty or the built-in folder: none of the user's
 		Shader_Dir[0] = 0;
@@ -1012,7 +1040,10 @@ void Gui_Bios_Files(void)
 	if (path_dialog(tr("BIOS files configuration"), labels, values, 8, false, groups, starts, 4))
 	{
 		Gui_Find_Bios();	// a folder given: the files in it (20.12)
-		Init_Genesis_Bios();
+		// 28.12: Init_Genesis_Bios (Gens.exe's BIOS intro) put the BIOS over a running game's ROM and reset the
+		// CPUs; with a game the new files are taken at the next power-on
+		if (!Game)
+			Init_Genesis_Bios();
 	}
 }
 

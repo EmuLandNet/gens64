@@ -2158,6 +2158,8 @@ static uint32_t crc32_ieee(const uint8_t *p, size_t n)
 	return c ^ 0xFFFFFFFFu;
 }
 
+static uint32_t fw_file_crc;	/* the firmware file's CRC32 (as on disk; 28.12: the cache image's name) */
+
 /* the file (on disk every 16-bit pair swapped: MCU byte j = file byte j ^ 1): 0 = good */
 static int fw_load(const char *path, char *why, size_t whylen)
 {
@@ -2181,6 +2183,7 @@ static int fw_load(const char *path, char *why, size_t whylen)
 		snprintf(why, whylen, "not 256 KB");
 		return 1;
 	}
+	fw_file_crc = crc32_ieee(raw, sizeof(raw));
 	for (i = 0; i < sizeof(raw); i++)
 		m[i] = raw[i ^ 1];
 	for (i = 0; i < 0x20; i++)
@@ -2224,25 +2227,66 @@ static int fw_load(const char *path, char *why, size_t whylen)
 /* ======================= the sound bank cache ======================= */
 
 static char bank_dir[1024];	/* beside the firmware (the ROM's folder when it came from the ROM's archive) */
+/* 28.12: the cache folder (Settings > Directories > CACHE, [General] Cache path; core_config.cpp): data/cache/ or
+   ~/.cache/gens64/. The sound bank image goes there as paprium_sound_<firmware CRC>.cache (another firmware, another
+   image); without the folder (gens-movietest) beside the firmware as before */
+char Cache_Dir[1024];
+#ifdef _WIN32
+#include <direct.h>
+static void lm_mkdir(const char *d) { _mkdir(d); }
+#else
+#include <sys/stat.h>
+static void lm_mkdir(const char *d) { mkdir(d, 0777); }
+#endif
 static void bank_image_path(char *p, size_t n)
 {
-	snprintf(p, n, "%spaprium_sound.cache", bank_dir);
+	if (Cache_Dir[0])
+		snprintf(p, n, "%spaprium_sound_%08x.cache", Cache_Dir, (unsigned) fw_file_crc);
+	else
+		snprintf(p, n, "%spaprium_sound.cache", bank_dir);
+}
+
+static int bank_image_read(const char *p)
+{
+	FILE *f = fopen(p, "rb");
+	int ok = 0;
+	if (!f)
+		return 0;
+	if (fread(bank_image, 1, BANK_IMAGE, f) == BANK_IMAGE && rd32(bank_image) == 0x52504150u &&
+		rd32(bank_image + 4) == 0x31444E53u)
+		ok = 1;
+	fclose(f);
+	return ok;
 }
 
 static void bank_image_load_file(void)
 {
 	char p[1100];
-	FILE *f;
 	if (bank_image_ok)
 		return;
 	bank_image_path(p, sizeof(p));
-	f = fopen(p, "rb");
-	if (!f)
-		return;
-	if (fread(bank_image, 1, BANK_IMAGE, f) == BANK_IMAGE && rd32(bank_image) == 0x52504150u &&
-		rd32(bank_image + 4) == 0x31444E53u)
+	if (bank_image_read(p))
+	{
 		bank_image_ok = 1;
-	fclose(f);
+		return;
+	}
+	if (Cache_Dir[0])
+	{
+		/* the image of before 28.12, beside the firmware: taken, and written to the cache */
+		char old[1100];
+		FILE *f;
+		snprintf(old, sizeof(old), "%spaprium_sound.cache", bank_dir);
+		if (!bank_image_read(old))
+			return;
+		bank_image_ok = 1;
+		lm_mkdir(Cache_Dir);
+		f = fopen(p, "wb");
+		if (f)
+		{
+			fwrite(bank_image, 1, BANK_IMAGE, f);
+			fclose(f);
+		}
+	}
 }
 
 /* the firmware set CACHE: the image in CRAM is complete and checked */
@@ -2255,6 +2299,8 @@ static void bank_image_save(void)
 	memcpy(bank_image, cram, BANK_IMAGE);
 	bank_image_ok = 1;
 	bank_image_path(p, sizeof(p));
+	if (Cache_Dir[0])
+		lm_mkdir(Cache_Dir);
 	f = fopen(p, "wb");
 	if (!f)
 		return;
@@ -2377,10 +2423,13 @@ static int lm_power_on(void)
 		}
 		if (!found)
 			return 0;	/* none: the built-in emulation, nothing to say */
-		if (strcmp(bank_dir, dir))
-			bank_image_ok = 0;
+		{
+			uint32_t crc = fw_file_crc;
+			bad = fw_load(path, why, sizeof(why));
+			if (strcmp(bank_dir, dir) || crc != fw_file_crc)
+				bank_image_ok = 0;	/* another folder or another firmware: its own image */
+		}
 		snprintf(bank_dir, sizeof(bank_dir), "%s", dir);
-		bad = fw_load(path, why, sizeof(why));
 		if (found == 2)
 		{
 			fw_loaded_path[0] = 0;	/* a temporary file: read again next time */

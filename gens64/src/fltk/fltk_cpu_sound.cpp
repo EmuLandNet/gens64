@@ -262,6 +262,11 @@ static bool reset_start(void)
 
 void Gui_Reset_CPU(int which)
 {
+	if (Netplay_Active())
+	{
+		Gui_Info("Not in netplay", 2500, false);	// 28.12: one CPU at one player: a desync (CPU > Reset is for all)
+		return;
+	}
 	if (!reset_start())
 		return;
 	switch (which)
@@ -317,10 +322,13 @@ void Gui_Sound_Chip(int which)
 	case GUI_SOUND_CONSOLE_FILTER:	// off
 	case GUI_SOUND_FILTER_MD:
 	case GUI_SOUND_FILTER_MD2:
-		// the console's low-pass on the sound heard (sound_core.c): the sound only
-		Sound_Console_Filter = which == GUI_SOUND_FILTER_MD ? 1 : which == GUI_SOUND_FILTER_MD2 ? 2 : 0;
+	case GUI_SOUND_FILTER_MIN:
+		// the console's low-pass on the sound heard (sound_core.c, MiSTer's filters): the sound only
+		Sound_Console_Filter = which == GUI_SOUND_FILTER_MD ? 1 : which == GUI_SOUND_FILTER_MD2 ? 2 :
+			which == GUI_SOUND_FILTER_MIN ? 3 : 0;
 		Core_Info(Sound_Console_Filter == 1 ? tr("Low-pass filter: Mega Drive") : Sound_Console_Filter == 2 ?
-			tr("Low-pass filter: Mega Drive 2") : tr("Low-pass filter off"));
+			tr("Low-pass filter: Mega Drive 2") : Sound_Console_Filter == 3 ? tr("Low-pass filter: Minimal") :
+			tr("Low-pass filter off"));
 		Gui_Update_Menu();
 		return;
 	case GUI_SOUND_DATENMEISTER: now = Datenmeister_Enable = !Datenmeister_Enable; on = tr("DT (Paprium) Enabled"); off = tr("DT (Paprium) Disabled"); break;

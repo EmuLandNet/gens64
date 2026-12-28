@@ -35,6 +35,7 @@
 #include "core_host.h"
 #include "core_state.h"
 #include "sound_core.h"
+extern "C" char Cache_Dir[1024];	// paprium_lm.c (28.12)
 
 static std::map<std::string, std::string> ini;
 
@@ -201,8 +202,9 @@ int Load_Config_Core(const char *Conf_File)
 	CDDAVol = (Ini_Get_Int("Sound", "CDDA Volume", 256) & 0x1FF);
 	PWMVol = (Ini_Get_Int("Sound", "PWM Volume", 256) & 0x1FF);
 	DatenmeisterVol = (Ini_Get_Int("Sound", "Datenmeister Volume", 256) & 0x1FF);
-	Sound_Console_Filter = Ini_Get_Int("Sound", "Console Filter", 0);	// 27.12: 0 off, 1 Mega Drive, 2 Mega Drive 2
-	if (Sound_Console_Filter < 0 || Sound_Console_Filter > 2) Sound_Console_Filter = 0;
+	Ini_Get_String("General", "Cache path", "", Cache_Dir, 1024);	// 28.12: the cache folder (paprium_lm.c); gens-fltk fills a default
+	Sound_Console_Filter = Ini_Get_Int("Sound", "Console Filter", 0);	// 27.12: 0 off, 1 Mega Drive, 2 Mega Drive 2; 28.12: 3 Minimal
+	if (Sound_Console_Filter < 0 || Sound_Console_Filter > 3) Sound_Console_Filter = 0;
 
 	Country = Ini_Get_Int("CPU", "Country", -1);
 	Country_Order[0] = Ini_Get_Int("CPU", "Prefered Country 1", 0);

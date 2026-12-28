@@ -223,7 +223,8 @@ void Gui_Find_Bios(void)
 	if (changed)
 	{
 		Options_Paths_Changed();
-		Init_Genesis_Bios();
+		if (!Game)	// 28.12: not over a running game (see Gui_Bios_Files)
+			Init_Genesis_Bios();
 		if (!Gui_Batch)
 			Save_Config_Gui(cfg_file_name());
 	}
@@ -534,6 +535,12 @@ void Gui_CD_Tray(void)
 }
 
 // ID_CPU_RESET (G_main.cpp)
+void TruncateMovieToFrameCount();	// save.cpp
+
+// 28.12: CPU > Hard Reset, a power-on (Reset_Genesis: the RAM cleared, the ROM as loaded, the cartridge's chips on
+// again). With a movie (option "Close the movie on reset" off): the movie from its beginning, as Gens RR (the frame
+// counter 0, the frames written from 0 on); now honestly: recording, the movie is cut to 0 frames (the old take's
+// tail went on), and a movie that starts from a savestate loads it (a power-on did not give its start)
 void Gui_Hard_Reset(void)
 {
 	if (!Game)
@@ -545,6 +552,17 @@ void Gui_Hard_Reset(void)
 	}
 	if (MainMovie.Status == MOVIE_RECORDING && !AutoCloseMovieReset && MainMovie.ReadOnly)
 		MainMovie.Status = MOVIE_PLAYING;
+	bool recording = MainMovie.Status == MOVIE_RECORDING;
+	if (MainMovie.Status && MainMovie.StateRequired && MainMovie.StateName[0])
+	{
+		// the movie's savestate is its beginning (Load_State cuts a recording to the state's frame, 0)
+		if (Load_State(MainMovie.StateName))
+		{
+			Gui_Info(recording ? tr("Recording started over") : tr("The movie from its beginning"), 2500, true);
+			Core_Lua_Event(0);
+			return;
+		}
+	}
 	if (Genesis_Started)
 		Reset_Genesis();
 	else if (_32X_Started && !SegaCD_Started)
@@ -556,13 +574,51 @@ void Gui_Hard_Reset(void)
 	LagCountPersistent = 0;
 	frameSearchFrames = -1;
 	frameSearchInitialized = false;
-	if (Genesis_Started)
+	if (recording && MainMovie.File)
+	{
+		Track1_FrameCount = Track2_FrameCount = Track3_FrameCount = 0;
+		TruncateMovieToFrameCount();	// save.cpp: the movie's frames from 0 (the old take's tail gone)
+		Gui_Info(tr("Recording started over"), 2500, true);
+	}
+	else if (Genesis_Started)
 		Core_Info_L("Genesis reseted", "Genesis reset");
 	else if (_32X_Started && !SegaCD_Started)
 		Core_Info_L("32X reseted", "32X reset");
 	else if (SegaCD_Started)
 		Core_Info_L("SegaCD reseted", "SegaCD reset");
 	Core_Lua_Event(0);	// LUACALL_ONSTART: no Lua yet
+}
+
+// 28.12: CPU > Reset, the console's Reset button (Soft_Reset_Console, Gens.cpp): the 68000, the Z80 and the YM2612;
+// the RAM and the VDP stay. A movie is closed (GMV holds no reset), as with the resets of one CPU. Netplay: for all
+void Gui_Soft_Reset(bool from_net)
+{
+	if (!Game)
+		return;
+	if (!from_net && Netplay_Reset(false))
+		return;
+	if (MainMovie.File)
+		CloseMovieFile(&MainMovie);
+	MainMovie.Status = 0;
+	Soft_Reset_Console();
+	Core_Info_L("Reset", "Reset");
+	Gui_Update_Menu();
+}
+
+// 28.12: Tools > Clear SRAM and BRAM...: the game's save files deleted (save.cpp) and a power-on (the ROM in memory,
+// not read from the disk)
+void Gui_Clear_Saves(void)
+{
+	if (!Game || Netplay_Active() || MainMovie.Status)
+		return;
+	const char *what = SegaCD_Started ? tr("Delete the save files of this game (SRAM and the Sega CD's Backup RAM) and "
+		"start it again?\nThe saves are lost.") : tr("Delete the save file of this game (SRAM) and start it again?\n"
+		"The saves are lost.");
+	if (fl_choice("%s", tr("Cancel"), tr("Delete"), NULL, what) != 1)
+		return;
+	int n = Clear_Game_Saves();
+	Gui_Hard_Reset();
+	Gui_Info(n < 0 ? tr("A save file could not be deleted") : tr("Saves cleared, the game started again"), 3000, n < 0);
 }
 
 // full screen: paused while its menu is shown (Gui_Menu_Pause); the pause of the user is kept
@@ -866,6 +922,12 @@ void Gui_Command(int command)
 	case GUI_GAME_GENIE: Gui_Game_Genie(); break;
 	case GUI_Z80_DEBUG: Gui_Z80_Debug(); break;
 	case GUI_HARD_RESET: Gui_Hard_Reset(); break;
+	case GUI_SOFT_RESET: Gui_Soft_Reset(false); break;
+	case GUI_CLEAR_SAVES: Gui_Clear_Saves(); break;
+	case GUI_RELOAD_CONTENT:
+		if (Game && !Netplay_Active())
+			History_Open(0);	// 28.12: the current content is the history's first
+		break;
 	case GUI_PAUSE: toggle_pause(); break;
 	case GUI_TOGGLE_FAST_FORWARD: fast_forward_toggle = !fast_forward_toggle; break;
 	case GUI_SAVE_STATE_AS: state_as(true); break;

@@ -97,9 +97,7 @@ static void cb_paprium_fw(Fl_Widget *, void *)
 }
 static void cb_reset(Fl_Widget *, void *v)
 {
-	if ((intptr_t) v == GUI_RESET_68K && Netplay_Reset(false))
-		return;	// netplay: for all (fltk_netplay.cpp)
-	Gui_Reset_CPU((int) (intptr_t) v);
+	Gui_Reset_CPU((int) (intptr_t) v);	// 28.12: netplay's reset for all is CPU > Reset now
 }
 static void cb_romcd(Fl_Widget *, void *) { Gui_Open_Rom_CD(); }
 static void cb_vgm(Fl_Widget *, void *) { if (Gui_Vgm_Playing()) Gui_Stop_Vgm(false); else Gui_Choose_Vgm(); }
@@ -230,6 +228,8 @@ static void build_menu(void)
 	bool tray_on = Game && SegaCD_Started && !Netplay_Active();
 	item(tray_on && SCD.Status_CDD == TRAY_OPEN ? "&File/Close CD &Tray..." : "&File/Open CD &Tray", "OpenCloseCDKey",
 		cb_cmd, GUI_CD_TRAY, tray_on ? 0 : I);
+	// 28.12: the current content opened again from the disk (as from the history)
+	item("&File/Re&load Content", "ReloadContentKey", cb_cmd, GUI_RELOAD_CONTENT, game && !Netplay_Active() ? 0 : I);
 	item("&File/&Close Content", "CloseROMKey", cb_cmd, GUI_CLOSE_ROM, game | D);
 	// the Backup RAM of the Sega CD (20.12): in the BIOS's menu (Boot Sega CD) the saves of any game
 	int scd = (Game && SegaCD_Started) ? 0 : I;
@@ -348,6 +348,9 @@ static void build_menu(void)
 	item("&CPU/&Paprium: Little-Man Firmware", NULL, cb_paprium_fw, 0, T | (Paprium_Use_Firmware ? FL_MENU_VALUE : 0) |
 		(!Netplay_Active() && !MainMovie.Status ? 0 : I));
 	item("&CPU/68000 RAM &2 MB (debug)", NULL, cb_m68k_ram, 0, T | (Ram_2MB_Setting ? FL_MENU_VALUE : 0) | D | NL);
+	// 28.12: Reset = the console's Reset button; Hard Reset = a power-on (the ROM as loaded); the resets of one CPU
+	// below are for debugging (they close a movie; not in netplay)
+	item("&CPU/&Reset", "SoftResetKey", cb_cmd, GUI_SOFT_RESET, game);
 	item("&CPU/&Hard Reset", "ResetKey", cb_cmd, GUI_HARD_RESET, game);
 	if (SegaCD_Started)
 	{
@@ -399,6 +402,7 @@ static void build_menu(void)
 	int filt = item("&Sound/&Low-Pass Filter/&Off", NULL, cb_chip, GUI_SOUND_CONSOLE_FILTER, R | (!Sound_Console_Filter ? FL_MENU_VALUE : 0));
 	item("&Sound/&Low-Pass Filter/&Mega Drive", NULL, cb_chip, GUI_SOUND_FILTER_MD, R | (Sound_Console_Filter == 1 ? FL_MENU_VALUE : 0));
 	item("&Sound/&Low-Pass Filter/Mega Drive &2", NULL, cb_chip, GUI_SOUND_FILTER_MD2, R | (Sound_Console_Filter == 2 ? FL_MENU_VALUE : 0));
+	item("&Sound/&Low-Pass Filter/M&inimal", NULL, cb_chip, GUI_SOUND_FILTER_MIN, R | (Sound_Console_Filter == 3 ? FL_MENU_VALUE : 0));	// 28.12 (MiSTer's filters)
 	menubar->mode(filt - 1, menubar->mode(filt - 1) | D);	// the submenu's own entry (just before its first item): a divider under it
 	// the YM2612 heard (ym_audio.h): not the emulation, free in netplay
 	item("&Sound/YM2612 c&ore/&ymfm: YM2612 (Mega Drive 1)", NULL, cb_chip, GUI_SOUND_YM_YMFM, R | (YM_Audio_Core == YM_AUDIO_YMFM ? FL_MENU_VALUE : 0));
@@ -510,7 +514,7 @@ static void build_menu(void)
 	item("&Tools/&VDP RAM", NULL, cb_cmd, GUI_VDP_RAM, game);
 	item("&Tools/VDP S&prites", NULL, cb_cmd, GUI_VDP_SPRITES, game);
 	item("&Tools/M&68k Debug", NULL, cb_cmd, GUI_M68K_DEBUG, game);
-	item("&Tools/&z80 Debug", NULL, cb_cmd, GUI_Z80_DEBUG, game | D);
+	item("&Tools/&Z80 Debug", NULL, cb_cmd, GUI_Z80_DEBUG, game | D);
 	item("&Tools/FPS &Counter", "ShowFPSKey", cb_cmd, GUI_SHOW_FPS, T | (Show_FPS ? FL_MENU_VALUE : 0));	// 27.12: as Settings > FPS > Enable
 	item("&Tools/&Frame Counter", "ShowFrameCounterKey", cb_cmd, GUI_SHOW_FRAME_COUNTER, T | (FrameCounterEnabled ? FL_MENU_VALUE : 0));
 	item("&Tools/&Lag Counter", "ShowLagCounterKey", cb_cmd, GUI_SHOW_LAG_COUNTER, T | (LagCounterEnabled ? FL_MENU_VALUE : 0));
@@ -524,7 +528,9 @@ static void build_menu(void)
 		sprintf(label, "&Tools/Counter &Position/%s", pl.name);
 		item(label, NULL, cb_counter_pos, pl.pos, R | (FrameCounterPosition == pl.pos ? FL_MENU_VALUE : 0));
 	}
-	item("&Tools/&Reset Lag Counter", "LagResetKey", cb_cmd, GUI_LAG_RESET, game);
+	item("&Tools/&Reset Lag Counter", "LagResetKey", cb_cmd, GUI_LAG_RESET, game | D);
+	// 28.12: the game's save files deleted and a power-on (not in a movie or netplay; asks first)
+	item("&Tools/Clear SRAM and B&RAM...", NULL, cb_cmd, GUI_CLEAR_SAVES, game && !Netplay_Active() && !MainMovie.Status ? 0 : I);
 
 	// Options (Options menu of Gens.exe; Current CD Drive: gens-fltk reads no CD drive)
 	item("&Options/&Input...", NULL, cb_options, 0);
@@ -979,6 +985,7 @@ void Gui_Context_Menu(void)
 		add("&Open Lua...", GUI_LUA_NEW);
 		divider();
 		add(Paused ? "&Unpause Emulation" : "&Pause Emulation", GUI_PAUSE);
+		add("&Reset", GUI_SOFT_RESET);
 		add("&Hard Reset", GUI_HARD_RESET);
 	}
 	Fl_Menu_Item end = { 0 };

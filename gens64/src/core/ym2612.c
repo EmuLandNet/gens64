@@ -242,8 +242,10 @@ extern int GYM_Dumping;
 extern int YM2612_Enable;
 extern int DAC_Enable;
 extern int disableSound2, Seg_Junk[882];
-static int* LeftAudioBuffer()  {	return disableSound2 ? Seg_Junk : Seg_L;	}
-static int* RightAudioBuffer() {	return disableSound2 ? Seg_Junk : Seg_R;	}
+/* gens64 (28.12): the YM2612 apart while the Mega Drive 2 low-pass is on (sound_core.c) */
+extern int Sound_Console_Filter, Seg_FM_L[882], Seg_FM_R[882];
+static int* LeftAudioBuffer()  {	return disableSound2 ? Seg_Junk : Sound_Console_Filter == 2 ? Seg_FM_L : Seg_L;	}
+static int* RightAudioBuffer() {	return disableSound2 ? Seg_Junk : Sound_Console_Filter == 2 ? Seg_FM_R : Seg_R;	}
 
 
 int YM2612_Enable;
