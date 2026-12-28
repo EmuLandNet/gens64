@@ -277,8 +277,9 @@ static void build_menu(void)
 	for (int i = 0; i < 4; i++)
 	{
 		snprintf(label, sizeof(label), "&Graphics/&Borders/%s", borders[i]);
-		item(label, NULL, cb_cmd, GUI_BORDERS_FIRST + i, R | (Video_Borders == i ? FL_MENU_VALUE : 0));
+		item(label, NULL, cb_cmd, GUI_BORDERS_FIRST + i, R | (Video_Borders == i ? FL_MENU_VALUE : 0) | (i == 3 ? D : 0));
 	}
+	item("&Graphics/&Borders/TV &Crop...", NULL, cb_cmd, GUI_TV_CROP, 0);	// 28.12
 	menubar->mode(Lang_Menu_Find(menubar, "&Graphics/&Borders"), FL_SUBMENU | D);
 	for (int i = 1; i <= 4; i++)
 	{
@@ -896,6 +897,7 @@ static void top_menu_check(void *)
 	{
 		top_win->hide();
 		Gui_Menu_Pause(false);
+		Gui_Pointer_Menu(false);	// the pointer hides again after 2 seconds
 		return;
 	}
 	Fl::repeat_timeout(0.2, top_menu_check);
@@ -926,6 +928,7 @@ void Gui_Full_Screen_Top_Edge(void)
 	top_bar->resize(0, 0, main_win->w(), MENU_H);
 	top_win->show();
 	Gui_Menu_Pause(true);	// paused while the menu is shown (user's decision 18.12)
+	Gui_Pointer_Menu(true);	// 28.12: the pointer stays while the menu bar is shown (it hid in an open menu, Linux)
 	Fl::remove_timeout(top_menu_check);
 	Fl::add_timeout(0.2, top_menu_check);
 }
@@ -957,6 +960,7 @@ void Gui_Toggle_Full_Screen(void)
 		if (top_win)
 			top_win->hide();
 		Gui_Menu_Pause(false);
+		Gui_Pointer_Menu(false);
 		main_win->fullscreen_off();
 		menubar->show();
 		main_win->cursor(FL_CURSOR_DEFAULT);

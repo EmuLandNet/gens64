@@ -87,11 +87,15 @@ static const int SCREEN_W = 320, SCREEN_H = 240;	// the area of the picture at 1
 // Integer scaling keeps k whole (the height); the width follows the pixel's proportion. Only the output: the
 // frame, screenshots and videos stay as they are
 
-// x, y, w, h: the game's picture (the overlays, the mouse); ox, oy, ow, oh: with the border (28.12, Graphics > Borders);
-// bx, by: the border, in the console's pixels, on each side
-struct Pic_Rect { int x, y, w, h; double k; int src_w, src_h; int ox, oy, ow, oh, bx, by; };
+// x, y, w, h: the game's picture as seen (the overlays); gx, gy, gw, gh: the whole of it (the mouse, the drawing: it
+// may reach past the crop); ox, oy, ow, oh: what is shown, with the border (28.12, Graphics > Borders) and the TV's
+// crop; bx, by: the border, cx, cy: the crop, in the console's pixels, on each side
+struct Pic_Rect { int x, y, w, h; double k; int src_w, src_h; int ox, oy, ow, oh, bx, by; int gx, gy, gw, gh, cx, cy; };
 
 int Video_Borders = 0;	// 28.12: [Graphics] Borders: bit 0 top and bottom, bit 1 left and right (as Genesis Plus GX)
+// 28.12: Graphics > Borders > TV crop: what a TV's overscan hides, in the console's pixels on each side, of the
+// frame with its border ([Graphics] Crop, Crop NTSC H / V, Crop PAL H / V)
+int Video_Crop = 0, Video_Crop_NTSC_H = 17, Video_Crop_NTSC_V = 12, Video_Crop_PAL_H = 17, Video_Crop_PAL_V = 14;
 
 // the border as Genesis Plus GX draws it (system.c, vdp_ctrl.c): 14 pixels left and right; top and bottom up to 240
 // lines (NTSC) or 288 (PAL): 224 lines + 8 / + 32, 240 lines + 0 / + 24
@@ -148,6 +152,19 @@ static Pic_Rect picture_rect(int X, int Y, int W, int H)
 	r.src_h = VDP_Num_Vis_Lines;
 	border_size(r.src_h, r.bx, r.by);
 	int tw = r.src_w + 2 * r.bx, th = r.src_h + 2 * r.by;	// the frame with its border
+	// the TV's crop, at most down to 64 pixels / lines left
+	r.cx = r.cy = 0;
+	if (Video_Crop)
+	{
+		r.cx = CPU_Mode ? Video_Crop_PAL_H : Video_Crop_NTSC_H;
+		r.cy = CPU_Mode ? Video_Crop_PAL_V : Video_Crop_NTSC_V;
+		if (r.cx < 0) r.cx = 0;
+		if (r.cy < 0) r.cy = 0;
+		if (tw - 2 * r.cx < 64) r.cx = (tw - 64) / 2;
+		if (th - 2 * r.cy < 64) r.cy = (th - 64) / 2;
+	}
+	int vw = tw - 2 * r.cx, vh = th - 2 * r.cy;	// what is shown
+	double par, kx, ky;
 	if (Video_Aspect == VIDEO_ASPECT_STRETCH)
 	{
 		r.k = H / (double) SCREEN_H;
@@ -155,30 +172,44 @@ static Pic_Rect picture_rect(int X, int Y, int W, int H)
 		r.oy = Y;
 		r.ow = W;
 		r.oh = H;
-		r.x = X + (int) (W * (double) r.bx / tw + 0.5);
-		r.y = Y + (int) (H * (double) r.by / th + 0.5);
-		r.w = (int) (W * (double) r.src_w / tw + 0.5);
-		r.h = (int) (H * (double) r.src_h / th + 0.5);
-		return r;
+		kx = W / (double) vw;
+		ky = H / (double) vh;
 	}
-	// 4:3 takes the frame with its border
-	double par = Video_Aspect == VIDEO_ASPECT_4_3 ? th * 4.0 / 3.0 / tw : pixel_aspect(r.src_w, r.src_h);
-	// the area at 1x: 320x240 with square pixels (a 256-wide mode does not change the scale), else as wide as the
-	// picture; with the border as large as it
-	double area_w = Video_Aspect == VIDEO_ASPECT_SQUARE || Video_Aspect == VIDEO_ASPECT_LOWRES ? SCREEN_W + 2 * r.bx : tw * par;
-	double area_h = th > SCREEN_H ? th : SCREEN_H;
-	double k = W / area_w < H / area_h ? W / area_w : H / area_h;
-	if (Integer_Scale && k >= 1)
-		k = floor(k);
-	r.k = k;
-	r.ow = (int) (tw * par * k + 0.5);
-	r.oh = (int) (th * k);
-	r.ox = X + (W - r.ow) / 2;
-	r.oy = Y + (H - r.oh) / 2;
-	r.x = r.ox + (int) (r.bx * par * k + 0.5);
-	r.y = r.oy + (int) (r.by * k);
-	r.w = (int) (r.src_w * par * k + 0.5);
-	r.h = (int) (r.src_h * k);
+	else
+	{
+		// 4:3 takes what is shown (the frame with its border, cropped)
+		par = Video_Aspect == VIDEO_ASPECT_4_3 ? vh * 4.0 / 3.0 / vw : pixel_aspect(r.src_w, r.src_h);
+		// the area at 1x: 320x240 with square pixels (a 256-wide mode does not change the scale), else as wide as the
+		// picture; with the border as large as it, less the crop
+		double area_w = Video_Aspect == VIDEO_ASPECT_SQUARE || Video_Aspect == VIDEO_ASPECT_LOWRES ?
+			SCREEN_W + 2 * r.bx - 2 * r.cx : vw * par;
+		double area_h = th > SCREEN_H ? th : SCREEN_H;
+		area_h -= 2 * r.cy;
+		if (area_w < 1)
+			area_w = 1;
+		double k = W / area_w < H / area_h ? W / area_w : H / area_h;
+		if (Integer_Scale && k >= 1)
+			k = floor(k);
+		r.k = k;
+		r.ow = (int) (vw * par * k + 0.5);
+		r.oh = (int) (vh * k);
+		r.ox = X + (W - r.ow) / 2;
+		r.oy = Y + (H - r.oh) / 2;
+		kx = par * k;
+		ky = k;
+	}
+	// the game's picture, the whole of it (it may reach past what is shown)
+	r.gx = r.ox + (int) floor((r.bx - r.cx) * kx + 0.5);
+	r.gy = r.oy + (int) floor((r.by - r.cy) * ky + 0.5);
+	r.gw = (int) (r.src_w * kx + 0.5);
+	r.gh = (int) (r.src_h * ky + 0.5);
+	// as seen: inside what is shown
+	int x0 = r.gx > r.ox ? r.gx : r.ox, y0 = r.gy > r.oy ? r.gy : r.oy;
+	int x1 = r.gx + r.gw < r.ox + r.ow ? r.gx + r.gw : r.ox + r.ow, y1 = r.gy + r.gh < r.oy + r.oh ? r.gy + r.gh : r.oy + r.oh;
+	r.x = x0;
+	r.y = y0;
+	r.w = x1 > x0 ? x1 - x0 : 0;
+	r.h = y1 > y0 ? y1 - y0 : 0;
 	return r;
 }
 
@@ -344,6 +375,23 @@ public:
 				unsigned int c = border_color();
 				fl_rectf(r.ox, r.oy, r.ow, r.oh, fl_rgb_color((uchar) (c >> 16), (uchar) (c >> 8), (uchar) c));
 			}
+			fl_push_clip(r.ox, r.oy, r.ow, r.oh);	// 28.12: the TV's crop
+			Pic_Rect g = r;	// the whole picture
+			g.x = r.gx;
+			g.y = r.gy;
+			g.w = r.gw;
+			g.h = r.gh;
+			draw_frame(g);
+			fl_pop_clip();
+		}
+		draw_overlays(r);
+		fl_pop_clip();
+	}
+
+	// the frame scaled into g.x, g.y, g.w, g.h
+	void draw_frame(const Pic_Rect &r)
+	{
+		{
 			rgb.resize((size_t) r.w * r.h * 3);
 			xmap.resize(r.w);
 			for (int i = 0; i < r.w; i++)
@@ -363,8 +411,6 @@ public:
 			}
 			fl_draw_image(&rgb[0], r.x, r.y, r.w, r.h, 3);
 		}
-		draw_overlays(r);
-		fl_pop_clip();
 	}
 
 	int handle(int e) override;
@@ -711,8 +757,18 @@ void Gl_Screen::draw()
 			p_glUniform1i(p_glGetUniformLocation(prog_pic, "tex"), 0);
 			p_glUniform1f(p_glGetUniformLocation(prog_pic, "blur"), Fast_Blur ? 1.0f : 0.0f);
 			p_glUniform2f(p_glGetUniformLocation(prog_pic, "texel"), 1.0f / TEX_W, 1.0f / TEX_H);
-			quad((float) r.x, (float) r.y, (float) (r.x + r.w), (float) (r.y + r.h),
+			bool crop = r.cx || r.cy;
+			if (crop)
+			{
+				// 28.12: the TV's crop: only what is shown (the window's pixels, from the bottom)
+				double u = pixels_per_unit();
+				glEnable(GL_SCISSOR_TEST);
+				glScissor((int) (r.ox * u + 0.5), (int) ((h() - r.oy - r.oh) * u + 0.5), (int) (r.ow * u + 0.5), (int) (r.oh * u + 0.5));
+			}
+			quad((float) r.gx, (float) r.gy, (float) (r.gx + r.gw), (float) (r.gy + r.gh),
 				8.0f / TEX_W, 0.0f, (8.0f + r.src_w) / TEX_W, (float) r.src_h / TEX_H);
+			if (crop)
+				glDisable(GL_SCISSOR_TEST);
 		}
 		p_glUseProgram(0);
 		glDisable(GL_TEXTURE_2D);
@@ -731,7 +787,7 @@ bool Gl_Screen::draw_shaders(const Pic_Rect &r)
 {
 	double ppu = pixels_per_unit();
 	int ow = (int) (r.ow * ppu + 0.5), oh = (int) (r.oh * ppu + 0.5);
-	int tw = r.src_w + 2 * r.bx, th = r.src_h + 2 * r.by;	// 28.12: the frame with its border
+	int tw = r.src_w + 2 * r.bx - 2 * r.cx, th = r.src_h + 2 * r.by - 2 * r.cy;	// 28.12: the frame with its border, cropped
 	if (ow < 1 || oh < 1)
 		return false;
 	if (!src_fbo)
@@ -757,14 +813,15 @@ bool Gl_Screen::draw_shaders(const Pic_Rect &r)
 	// the frame: the last line at the bottom of src (OpenGL's way up, as librashader expects)
 	p_glBindFramebuffer(GL_FRAMEBUFFER, src_fbo);
 	glViewport(0, 0, src_w, src_h);
-	if (r.bx || r.by)
+	if (r.bx || r.by || r.cx || r.cy)
 	{
-		// 28.12: the border in the frame the shaders get, the picture inside it (the same on all four sides)
+		// 28.12: the border in the frame the shaders get, the picture inside it (the same on all four sides); the TV's
+		// crop: the picture may reach past the edges
 		unsigned int c = border_color();
 		glClearColor(((c >> 16) & 0xFF) / 255.0f, ((c >> 8) & 0xFF) / 255.0f, (c & 0xFF) / 255.0f, 1.0f);
 		glClear(GL_COLOR_BUFFER_BIT);
 		glClearColor(0, 0, 0, 1);
-		glViewport(r.bx, r.by, r.src_w, r.src_h);
+		glViewport(r.bx - r.cx, r.by - r.cy, r.src_w, r.src_h);
 	}
 	glMatrixMode(GL_PROJECTION);
 	glPushMatrix();
@@ -1031,11 +1088,11 @@ void Video_Mouse(int &x, int &y)
 	int mx, my;
 	Fl::get_mouse(mx, my);
 	Pic_Rect r = picture_rect(area_x, area_y, area_w, area_h);
-	mx -= video_parent->x_root() + r.x;
-	my -= video_parent->y_root() + r.y;
+	mx -= video_parent->x_root() + r.gx;	// 28.12: the whole picture (with a border or a crop)
+	my -= video_parent->y_root() + r.gy;
 	int xres = IS_FULL_X_RESOLUTION ? 320 : 256, yres = IS_FULL_Y_RESOLUTION ? 240 : 224;
-	x = mx * xres / (r.w > 0 ? r.w : 1);
-	y = my * yres / (r.h > 0 ? r.h : 1);
+	x = mx * xres / (r.gw > 0 ? r.gw : 1);
+	y = my * yres / (r.gh > 0 ? r.gh : 1);
 }
 
 // a game is closed: the intro effect starts from its last frame, in the levels of the effect (5 bits a

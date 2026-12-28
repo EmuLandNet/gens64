@@ -68,6 +68,7 @@ void Gui_Graphics_Command(int command)
 		Gui_Info(tr(names[Video_Borders]), 2000, true);
 		break;
 	}
+	case GUI_TV_CROP: Gui_TV_Crop(); return;
 	case GUI_TV_FIRST + VIDEO_TV_AUTO: case GUI_TV_FIRST + VIDEO_TV_NTSC: case GUI_TV_FIRST + VIDEO_TV_PAL:
 	{
 		// 28.12: the TV of "as on a TV"; choosing it also chooses that mode
@@ -325,6 +326,94 @@ void Gui_Color_Adjust(void)
 }
 
 // ---------------------------------------------------------------------------------------------------
+// 28.12: Graphics > Borders > TV Crop...: what the TV's overscan hides, on each side of the frame with its border,
+// NTSC and PAL apart (PAL has more border); seen at once, Cancel puts it back. "A typical TV": about 5% a side
+// (the broadcast "action safe" area is 90%): NTSC 348x240 -> 17 and 12, PAL 348x288 -> 17 and 14
+
+struct Crop_Dialog
+{
+	Fl_Double_Window *win = NULL;
+	Fl_Check_Button *on;
+	Fl_Value_Slider *s[4];
+	int before[5];
+};
+static Crop_Dialog crop_dlg;
+
+static void crop_apply(Fl_Widget *, void *)
+{
+	Crop_Dialog *d = &crop_dlg;
+	Video_Crop = d->on->value() ? 1 : 0;
+	Video_Crop_NTSC_H = (int) d->s[0]->value();
+	Video_Crop_NTSC_V = (int) d->s[1]->value();
+	Video_Crop_PAL_H = (int) d->s[2]->value();
+	Video_Crop_PAL_V = (int) d->s[3]->value();
+	Video_Redraw();
+}
+
+static void crop_values(const int v[4])
+{
+	for (int i = 0; i < 4; i++)
+		crop_dlg.s[i]->value(v[i]);
+	crop_dlg.on->value(1);
+	crop_apply(NULL, NULL);
+}
+
+void Gui_TV_Crop(void)
+{
+	Crop_Dialog *d = &crop_dlg;
+	if (!d->win)
+	{
+		d->win = new Fl_Double_Window(460, 250, tr("TV Crop"));
+		d->on = new Fl_Check_Button(14, 10, 430, 24, tr("Crop as a TV does (overscan)"));
+		d->on->callback(crop_apply);
+		static const char *labels[4] = { "NTSC: left / right", "NTSC: top / bottom", "PAL: left / right", "PAL: top / bottom" };
+		for (int i = 0; i < 4; i++)
+		{
+			Fl_Value_Slider *s = d->s[i] = new Fl_Value_Slider(170, 44 + i * 32, 276, 24, tr(labels[i]));
+			s->type(FL_HOR_NICE_SLIDER);
+			s->bounds(0, i & 1 ? 64 : 48);
+			s->step(1);
+			s->align(FL_ALIGN_LEFT);
+			s->callback(crop_apply);
+		}
+		Fl_Button *typical = new Fl_Button(14, 176, 140, 28, tr("A typical TV"));
+		typical->callback([](Fl_Widget *, void *) { static const int v[4] = { 17, 12, 17, 14 }; crop_values(v); });
+		Fl_Button *none = new Fl_Button(164, 176, 140, 28, tr("No crop"));
+		none->callback([](Fl_Widget *, void *) { static const int v[4] = { 0, 0, 0, 0 }; crop_values(v); crop_dlg.on->value(0); crop_apply(NULL, NULL); });
+		for (Fl_Button *b : { typical, none })
+			b->labelsize(12);
+		Fl_Return_Button *ok = new Fl_Return_Button(270, 214, 85, 28, "OK");
+		ok->callback([](Fl_Widget *, void *) { crop_dlg.win->hide(); });
+		Fl_Button *cancel = new Fl_Button(365, 214, 85, 28, tr("Cancel"));
+		auto restore = [](Fl_Widget *, void *)
+		{
+			Crop_Dialog *c = &crop_dlg;
+			Video_Crop = c->before[0];
+			Video_Crop_NTSC_H = c->before[1];
+			Video_Crop_NTSC_V = c->before[2];
+			Video_Crop_PAL_H = c->before[3];
+			Video_Crop_PAL_V = c->before[4];
+			c->win->hide();
+			Video_Redraw();
+		};
+		cancel->callback(restore);
+		d->win->callback(restore);
+		d->win->end();
+	}
+	if (!d->win->shown())
+	{
+		int v[5] = { Video_Crop, Video_Crop_NTSC_H, Video_Crop_NTSC_V, Video_Crop_PAL_H, Video_Crop_PAL_V };
+		for (int i = 0; i < 5; i++)
+			d->before[i] = v[i];
+		d->on->value(Video_Crop);
+		for (int i = 0; i < 4; i++)
+			d->s[i]->value(v[i + 1]);
+	}
+	d->win->show();
+	Theme_Window_Shown(d->win);
+}
+
+// ---------------------------------------------------------------------------------------------------
 // screenshots (Save_Shot / Save_Shot_Clipboard): the frame as the core drew it (no shaders), PNG named
 // <ROM>_0000.png in the Screen Shot path
 
@@ -384,6 +473,11 @@ void Graphics_Load_Config(void)
 	if (Video_Aspect < VIDEO_ASPECT_SQUARE || Video_Aspect > VIDEO_ASPECT_LOWRES)
 		Video_Aspect = VIDEO_ASPECT_SQUARE;
 	Video_Borders = Ini_Get_Int("Graphics", "Borders", 0) & 3;	// 28.12
+	Video_Crop = Ini_Get_Int("Graphics", "Crop", 0) ? 1 : 0;	// 28.12: the TV's crop
+	Video_Crop_NTSC_H = Ini_Get_Int("Graphics", "Crop NTSC H", 17);
+	Video_Crop_NTSC_V = Ini_Get_Int("Graphics", "Crop NTSC V", 12);
+	Video_Crop_PAL_H = Ini_Get_Int("Graphics", "Crop PAL H", 17);
+	Video_Crop_PAL_V = Ini_Get_Int("Graphics", "Crop PAL V", 14);
 	Video_TV_Standard = Ini_Get_Int("Graphics", "Aspect TV", VIDEO_TV_AUTO);
 	if (Video_TV_Standard < VIDEO_TV_AUTO || Video_TV_Standard > VIDEO_TV_PAL)
 		Video_TV_Standard = VIDEO_TV_AUTO;
@@ -404,6 +498,11 @@ void Graphics_Save_Config(void (*set)(const char *section, const char *key, cons
 	SET_INT("Graphics", "Aspect", Video_Aspect);
 	SET_INT("Graphics", "Aspect TV", Video_TV_Standard);
 	SET_INT("Graphics", "Borders", Video_Borders);
+	SET_INT("Graphics", "Crop", Video_Crop);
+	SET_INT("Graphics", "Crop NTSC H", Video_Crop_NTSC_H);
+	SET_INT("Graphics", "Crop NTSC V", Video_Crop_NTSC_V);
+	SET_INT("Graphics", "Crop PAL H", Video_Crop_PAL_H);
+	SET_INT("Graphics", "Crop PAL V", Video_Crop_PAL_V);
 	SET_INT("Graphics", "Sprite limit", Sprite_Over & 1);
 	SET_INT("Graphics", "Frame skip", Frame_Skip);
 	SET_INT("Graphics", "Video Latency Compensation", VideoLatencyCompensation);
