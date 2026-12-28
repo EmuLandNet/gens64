@@ -164,6 +164,7 @@ struct Shader_Entry { std::string path; bool on; };
 struct Shader_Param { std::string name, desc; float initial, minimum, maximum, step, value; };
 
 char Shader_Dir[1024];			// [FLTK] Shaders path (empty: "shaders" beside the program)
+static std::string add_dir;		// 28.12: [Shaders] Add Folder: where the last presets were added from
 static std::vector<Shader_Entry> chain;
 static std::map<std::string, float> param_values;	// [Shaders] Parameter1..: set by the user
 static std::vector<Shader_Param> params;		// those of the joined preset
@@ -780,6 +781,11 @@ void Gui_Shader_Step(int dir)
 void Shaders_Load_Config(void)
 {
 	Ini_Get_String("FLTK", "Shaders path", "", Shader_Dir, sizeof(Shader_Dir));
+	{
+		char d[2048];
+		Ini_Get_String("Shaders", "Add Folder", "", d, sizeof(d));	// 28.12
+		add_dir = d;
+	}
 	chain.clear();
 	int n = Ini_Get_Int("Shaders", "Count", -1);
 	if (n < 0)
@@ -836,6 +842,7 @@ void Shaders_Save_Config(void (*set)(const char *section, const char *key, const
 {
 	char v[64], key[32];
 	set("FLTK", "Shaders path", Shader_Dir);
+	set("Shaders", "Add Folder", add_dir.c_str());	// 28.12
 	snprintf(v, sizeof(v), "%d", (int) chain.size());
 	set("Shaders", "Count", v);
 	for (size_t i = 0; i < chain.size(); i++)
@@ -1189,17 +1196,59 @@ public:
 	}
 };
 
+// 28.12: is there a preset (.slangp / .slang) in the folder or its subfolders (a few levels)?
+static bool has_presets(const std::string &dir, int depth = 3)
+{
+	dirent **list;
+	int n = fl_filename_list(dir.c_str(), &list, fl_casealphasort);
+	if (n < 0)
+		return false;
+	bool found = false;
+	for (int i = 0; i < n; i++)
+	{
+		std::string name = list[i]->d_name;
+		if (!found && name != "./" && name != "../" && name != "." && name != "..")
+		{
+			if (!name.empty() && name.back() == '/')
+				found = depth > 0 && has_presets(dir + name, depth - 1);
+			else
+				found = fl_filename_match(name.c_str(), "*.{slangp,slang}") != 0;
+		}
+	}
+	fl_filename_free_list(&list, n);
+	return found;
+}
+
+
+// 28.12: Add opens the folder of the last presets added; the first time the user's folder if it has presets,
+// else the built-in one (a new gens.cfg's own folder, data/shaders, is empty for nearly everyone)
+static std::string add_start_dir(void)
+{
+	if (!add_dir.empty() && is_dir(add_dir))
+		return add_dir;
+	if (Shader_Dir[0] && is_dir(Shader_Folder()) && has_presets(Shader_Folder()))
+		return Shader_Folder();
+	return Shader_Builtin_Folder();
+}
+
 static void cb_add(Fl_Widget *, void *)
 {
 	Fl_Native_File_Chooser fc;
 	fc.title(tr("Add a shader preset"));
 	fc.type(Fl_Native_File_Chooser::BROWSE_MULTI_FILE);
 	fc.filter(tr_filter("Shader presets\t*.{slangp,slang}\nAll files\t*").c_str());
-	Gui_Chooser_Start(fc, Shader_Folder().c_str(), NULL);
+	Gui_Chooser_Start(fc, add_start_dir().c_str(), NULL);
 	if (fc.show() != 0)
 		return;
 	for (int i = 0; i < fc.count(); i++)
 		chain.push_back({ join("", fc.filename(i)), true });
+	if (fc.count() > 0)
+	{
+		std::string f = fc.filename(0);
+		size_t sl = f.find_last_of("/\\");
+		if (sl != std::string::npos)
+			add_dir = f.substr(0, sl + 1);
+	}
 	Shaders_Changed();
 	dialog_update();
 }
@@ -1327,14 +1376,18 @@ void Gui_Shaders(void)
 		rem->tooltip(tr("Remove"));
 		(new Fl_Button(bx + 152, by, 34, 26, "@8->"))->callback(cb_move, (void *) (intptr_t) -1);
 		(new Fl_Button(bx + 190, by, 34, 26, "@2->"))->callback(cb_move, (void *) (intptr_t) 1);
-		(new Fl_Button(bx + 230, by, 70, 26, tr("Clear")))->callback(cb_clear);
+		Fl_Button *clear = new Fl_Button(bx + 230, by, 70, 26, tr("Clear"));
+		clear->callback(cb_clear);
+		clear->labelsize(12);	// 28.12: the Russian text fits
 		Fl_Box *t2 = new Fl_Box(320, 8, 300, 20, tr("Parameters:"));
 		t2->align(FL_ALIGN_LEFT | FL_ALIGN_INSIDE);
 		dlg_params = new Fl_Scroll(320, 30, 310, 300);
 		dlg_params->box(FL_DOWN_BOX);
 		dlg_params->type(Fl_Scroll::VERTICAL);
 		dlg_params->end();
-		(new Fl_Button(320, by, 130, 26, tr("Default values")))->callback(cb_reset_params);
+		Fl_Button *defaults = new Fl_Button(320, by, 130, 26, tr("Default values"));
+		defaults->callback(cb_reset_params);
+		defaults->labelsize(12);
 		dlg_status = new Fl_Box(10, 372, W - 20, 44);
 		dlg_status->align(FL_ALIGN_LEFT | FL_ALIGN_INSIDE | FL_ALIGN_WRAP | FL_ALIGN_TOP);
 		dlg_status->labelsize(12);
