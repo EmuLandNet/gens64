@@ -1525,8 +1525,9 @@ bool Gui_Main_Loop_Step(bool allow_sleep, bool allow_emulate)
 			return false;
 		}
 		slow_wait = SlowDownMode ? SlowDownSpeed : 0;
-		// Frame Skip: fixed, or auto: frames not drawn while the sound runs short (behind)
-		bool draw = Gui_Frame_Render(Sound_Out_Queued_Frames() < 1.0);
+		// Frame Skip: fixed, or auto: frames not drawn while the sound runs short (behind: 28.12, less than half the
+		// latency queued; at 1 frame "less than one" was nearly always so after the wait)
+		bool draw = Gui_Frame_Render(Sound_Out_Queued_Frames() < Sound_Latency * 0.5);
 		Core_Emulate_Frame(draw ? 1 : 0);
 		Sound_Out_Frame(true);
 		if (draw)
