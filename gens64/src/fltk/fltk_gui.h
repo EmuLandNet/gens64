@@ -97,7 +97,7 @@ class Fl_Window;
 #include <vector>
 #include <string>
 #include "fltk_lang.h"
-extern int Video_OpenGL, W_VSync, Integer_Scale, Video_Aspect, Video_TV_Standard, Effect_Color;
+extern int Video_OpenGL, W_VSync, Integer_Scale, Video_Aspect, Video_TV_Standard, Video_Borders, Effect_Color;
 // 28.12: Graphics > Aspect Ratio ([Graphics] Aspect; the values are kept in gens.cfg, the menu has its own order);
 // LOWRES: square pixels, a 256-wide mode stretched to 320 (the old Proper Aspect Ratio in low-res mode)
 enum { VIDEO_ASPECT_SQUARE, VIDEO_ASPECT_TV, VIDEO_ASPECT_4_3, VIDEO_ASPECT_STRETCH, VIDEO_ASPECT_LOWRES };
@@ -126,7 +126,7 @@ void Idle_Inhibit_Quit(void);
 void Gui_Main_Window_Focus(void);	// the main window to the front, with the keys
 
 // ---- fltk_graphics.cpp: the Graphics menu ----
-enum { GUI_FULL_SCREEN = 200, GUI_VSYNC, GUI_INTEGER_SCALE, GUI_ASPECT_FIRST, GUI_ASPECT_LAST = GUI_ASPECT_FIRST + 4, GUI_TV_FIRST, GUI_TV_LAST = GUI_TV_FIRST + 2, GUI_SPRITE_LIMIT, GUI_FAST_BLUR, GUI_SHOW_FPS,
+enum { GUI_FULL_SCREEN = 200, GUI_VSYNC, GUI_INTEGER_SCALE, GUI_ASPECT_FIRST, GUI_ASPECT_LAST = GUI_ASPECT_FIRST + 4, GUI_TV_FIRST, GUI_TV_LAST = GUI_TV_FIRST + 2, GUI_BORDERS_FIRST, GUI_BORDERS_LAST = GUI_BORDERS_FIRST + 3, GUI_SPRITE_LIMIT, GUI_FAST_BLUR, GUI_SHOW_FPS,
 	GUI_FRAMESKIP_AUTO, GUI_FRAMESKIP_DEC, GUI_FRAMESKIP_INC, GUI_SCREENSHOT, GUI_SCREENSHOT_CLIPBOARD,
 	GUI_SHADERS, GUI_SHADER_PREV, GUI_SHADER_NEXT, GUI_GRAPHICS_LAST = GUI_SHADER_NEXT };
 enum { GUI_PINK_BG = 300, GUI_SPRITE_BOXING, GUI_RIPPING_RESET };

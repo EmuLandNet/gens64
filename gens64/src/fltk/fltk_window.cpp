@@ -271,7 +271,15 @@ static void build_menu(void)
 		bool on = Video_Aspect == a.aspect && (a.tv < 0 || a.tv == Video_TV_Standard);
 		item(label, NULL, cb_cmd, a.tv < 0 ? GUI_ASPECT_FIRST + a.aspect : GUI_TV_FIRST + a.tv, R | (on ? FL_MENU_VALUE : 0));
 	}
-	menubar->mode(Lang_Menu_Find(menubar, "&Graphics/&Aspect Ratio"), FL_SUBMENU | D);
+	menubar->mode(Lang_Menu_Find(menubar, "&Graphics/&Aspect Ratio"), FL_SUBMENU);
+	// 28.12: Graphics > Borders (fltk_video.cpp: the backdrop's colour around the picture, as Genesis Plus GX)
+	static const char *borders[4] = { "&Off", "&Top and Bottom", "&Left and Right", "&All" };
+	for (int i = 0; i < 4; i++)
+	{
+		snprintf(label, sizeof(label), "&Graphics/&Borders/%s", borders[i]);
+		item(label, NULL, cb_cmd, GUI_BORDERS_FIRST + i, R | (Video_Borders == i ? FL_MENU_VALUE : 0));
+	}
+	menubar->mode(Lang_Menu_Find(menubar, "&Graphics/&Borders"), FL_SUBMENU | D);
 	for (int i = 1; i <= 4; i++)
 	{
 		sprintf(label, "&Graphics/Window &Size/&%dx", i);

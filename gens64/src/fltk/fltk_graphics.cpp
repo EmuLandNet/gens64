@@ -60,6 +60,14 @@ void Gui_Graphics_Command(int command)
 		Gui_Info(tr_fmt("Aspect ratio: %s", tr(names[Video_Aspect])).c_str(), 2000, true);
 		break;
 	}
+	case GUI_BORDERS_FIRST: case GUI_BORDERS_FIRST + 1: case GUI_BORDERS_FIRST + 2: case GUI_BORDERS_FIRST + 3:
+	{
+		// 28.12: Graphics > Borders (as Genesis Plus GX: bit 0 top and bottom, bit 1 left and right)
+		static const char *names[4] = { "Borders off", "Borders: top and bottom", "Borders: left and right", "Borders: all" };
+		Video_Borders = command - GUI_BORDERS_FIRST;
+		Gui_Info(tr(names[Video_Borders]), 2000, true);
+		break;
+	}
 	case GUI_TV_FIRST + VIDEO_TV_AUTO: case GUI_TV_FIRST + VIDEO_TV_NTSC: case GUI_TV_FIRST + VIDEO_TV_PAL:
 	{
 		// 28.12: the TV of "as on a TV"; choosing it also chooses that mode
@@ -375,6 +383,7 @@ void Graphics_Load_Config(void)
 	Video_Aspect = Ini_Get_Int("Graphics", "Aspect", Ini_Get_Int("Graphics", "Proper Aspect Ratio", 0) ? VIDEO_ASPECT_LOWRES : VIDEO_ASPECT_SQUARE);
 	if (Video_Aspect < VIDEO_ASPECT_SQUARE || Video_Aspect > VIDEO_ASPECT_LOWRES)
 		Video_Aspect = VIDEO_ASPECT_SQUARE;
+	Video_Borders = Ini_Get_Int("Graphics", "Borders", 0) & 3;	// 28.12
 	Video_TV_Standard = Ini_Get_Int("Graphics", "Aspect TV", VIDEO_TV_AUTO);
 	if (Video_TV_Standard < VIDEO_TV_AUTO || Video_TV_Standard > VIDEO_TV_PAL)
 		Video_TV_Standard = VIDEO_TV_AUTO;
@@ -394,6 +403,7 @@ void Graphics_Save_Config(void (*set)(const char *section, const char *key, cons
 	SET_INT("Graphics", "Integer Scaling", Integer_Scale);
 	SET_INT("Graphics", "Aspect", Video_Aspect);
 	SET_INT("Graphics", "Aspect TV", Video_TV_Standard);
+	SET_INT("Graphics", "Borders", Video_Borders);
 	SET_INT("Graphics", "Sprite limit", Sprite_Over & 1);
 	SET_INT("Graphics", "Frame skip", Frame_Skip);
 	SET_INT("Graphics", "Video Latency Compensation", VideoLatencyCompensation);

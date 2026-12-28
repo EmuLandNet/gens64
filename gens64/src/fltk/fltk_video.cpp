@@ -87,7 +87,36 @@ static const int SCREEN_W = 320, SCREEN_H = 240;	// the area of the picture at 1
 // Integer scaling keeps k whole (the height); the width follows the pixel's proportion. Only the output: the
 // frame, screenshots and videos stay as they are
 
-struct Pic_Rect { int x, y, w, h; double k; int src_w, src_h; };
+// x, y, w, h: the game's picture (the overlays, the mouse); ox, oy, ow, oh: with the border (28.12, Graphics > Borders);
+// bx, by: the border, in the console's pixels, on each side
+struct Pic_Rect { int x, y, w, h; double k; int src_w, src_h; int ox, oy, ow, oh, bx, by; };
+
+int Video_Borders = 0;	// 28.12: [Graphics] Borders: bit 0 top and bottom, bit 1 left and right (as Genesis Plus GX)
+
+// the border as Genesis Plus GX draws it (system.c, vdp_ctrl.c): 14 pixels left and right; top and bottom up to 240
+// lines (NTSC) or 288 (PAL): 224 lines + 8 / + 32, 240 lines + 0 / + 24
+static void border_size(int src_h, int &bx, int &by)
+{
+	bx = (Video_Borders & 2) ? 14 : 0;
+	by = (Video_Borders & 1) ? ((CPU_Mode ? 288 : 240) - src_h) / 2 : 0;
+	if (by < 0)
+		by = 0;
+}
+
+// the border's colour: the backdrop (CRAM entry of VDP register 7, as rendered), with the pause's tint
+static unsigned int border_color(void)
+{
+	unsigned int c = MD_Palette32[0] & 0xFFFFFF;
+	if (pause_tint && Paused && FrameCount == pause_tint_frame)
+	{
+		int g = (((c >> 16) & 0xFF) + ((c >> 8) & 0xFF) + (c & 0xFF)) / 3;
+		int b = g << 1;
+		if (b > 255)
+			b = 255;
+		c = ((g & 0xFE) << 16) | ((g & 0xFE) << 8) | (b & 0xFE);
+	}
+	return c;
+}
 
 // the width of a pixel shown, in square pixels, for the mode and the region
 static double pixel_aspect(int src_w, int src_h)
@@ -117,27 +146,39 @@ static Pic_Rect picture_rect(int X, int Y, int W, int H)
 	Pic_Rect r;
 	r.src_w = IS_FULL_X_RESOLUTION ? 320 : 256;
 	r.src_h = VDP_Num_Vis_Lines;
+	border_size(r.src_h, r.bx, r.by);
+	int tw = r.src_w + 2 * r.bx, th = r.src_h + 2 * r.by;	// the frame with its border
 	if (Video_Aspect == VIDEO_ASPECT_STRETCH)
 	{
 		r.k = H / (double) SCREEN_H;
-		r.x = X;
-		r.y = Y;
-		r.w = W;
-		r.h = H;
+		r.ox = X;
+		r.oy = Y;
+		r.ow = W;
+		r.oh = H;
+		r.x = X + (int) (W * (double) r.bx / tw + 0.5);
+		r.y = Y + (int) (H * (double) r.by / th + 0.5);
+		r.w = (int) (W * (double) r.src_w / tw + 0.5);
+		r.h = (int) (H * (double) r.src_h / th + 0.5);
 		return r;
 	}
-	double par = pixel_aspect(r.src_w, r.src_h);
+	// 4:3 takes the frame with its border
+	double par = Video_Aspect == VIDEO_ASPECT_4_3 ? th * 4.0 / 3.0 / tw : pixel_aspect(r.src_w, r.src_h);
 	// the area at 1x: 320x240 with square pixels (a 256-wide mode does not change the scale), else as wide as the
-	// picture
-	double area_w = Video_Aspect == VIDEO_ASPECT_SQUARE || Video_Aspect == VIDEO_ASPECT_LOWRES ? SCREEN_W : r.src_w * par;
-	double k = W / area_w < H / (double) SCREEN_H ? W / area_w : H / (double) SCREEN_H;
+	// picture; with the border as large as it
+	double area_w = Video_Aspect == VIDEO_ASPECT_SQUARE || Video_Aspect == VIDEO_ASPECT_LOWRES ? SCREEN_W + 2 * r.bx : tw * par;
+	double area_h = th > SCREEN_H ? th : SCREEN_H;
+	double k = W / area_w < H / area_h ? W / area_w : H / area_h;
 	if (Integer_Scale && k >= 1)
 		k = floor(k);
 	r.k = k;
+	r.ow = (int) (tw * par * k + 0.5);
+	r.oh = (int) (th * k);
+	r.ox = X + (W - r.ow) / 2;
+	r.oy = Y + (H - r.oh) / 2;
+	r.x = r.ox + (int) (r.bx * par * k + 0.5);
+	r.y = r.oy + (int) (r.by * k);
 	r.w = (int) (r.src_w * par * k + 0.5);
 	r.h = (int) (r.src_h * k);
-	r.x = X + (W - r.w) / 2;
-	r.y = Y + (H - r.h) / 2;
 	return r;
 }
 
@@ -298,6 +339,11 @@ public:
 		Pic_Rect r = picture_rect(x(), y(), w(), h());
 		if (Game && r.w > 0 && r.h > 0)
 		{
+			if (r.bx || r.by)
+			{
+				unsigned int c = border_color();
+				fl_rectf(r.ox, r.oy, r.ow, r.oh, fl_rgb_color((uchar) (c >> 16), (uchar) (c >> 8), (uchar) c));
+			}
 			rgb.resize((size_t) r.w * r.h * 3);
 			xmap.resize(r.w);
 			for (int i = 0; i < r.w; i++)
@@ -649,6 +695,18 @@ void Gl_Screen::draw()
 		glPixelStorei(GL_UNPACK_ROW_LENGTH, 0);
 		if (!(Shaders_Active() && draw_shaders(r)))
 		{
+			if (r.bx || r.by)
+			{
+				// the border: the backdrop's colour around the picture
+				unsigned int c = border_color();
+				p_glUseProgram(0);
+				glDisable(GL_TEXTURE_2D);
+				glColor3ub((GLubyte) (c >> 16), (GLubyte) (c >> 8), (GLubyte) c);
+				glRecti(r.ox, r.oy, r.ox + r.ow, r.oy + r.oh);
+				glColor3ub(255, 255, 255);
+				glEnable(GL_TEXTURE_2D);
+				glBindTexture(GL_TEXTURE_2D, tex);
+			}
 			p_glUseProgram(prog_pic);
 			p_glUniform1i(p_glGetUniformLocation(prog_pic, "tex"), 0);
 			p_glUniform1f(p_glGetUniformLocation(prog_pic, "blur"), Fast_Blur ? 1.0f : 0.0f);
@@ -672,17 +730,18 @@ void Gl_Screen::draw()
 bool Gl_Screen::draw_shaders(const Pic_Rect &r)
 {
 	double ppu = pixels_per_unit();
-	int ow = (int) (r.w * ppu + 0.5), oh = (int) (r.h * ppu + 0.5);
+	int ow = (int) (r.ow * ppu + 0.5), oh = (int) (r.oh * ppu + 0.5);
+	int tw = r.src_w + 2 * r.bx, th = r.src_h + 2 * r.by;	// 28.12: the frame with its border
 	if (ow < 1 || oh < 1)
 		return false;
 	if (!src_fbo)
 		p_glGenFramebuffers(1, &src_fbo);
-	if (src_w != r.src_w || src_h != r.src_h)
+	if (src_w != tw || src_h != th)
 	{
 		if (src_tex)
 			glDeleteTextures(1, &src_tex);
-		src_w = r.src_w;
-		src_h = r.src_h;
+		src_w = tw;
+		src_h = th;
 		src_tex = make_texture(src_w, src_h, NULL);
 		p_glBindFramebuffer(GL_FRAMEBUFFER, src_fbo);
 		p_glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, src_tex, 0);
@@ -698,6 +757,15 @@ bool Gl_Screen::draw_shaders(const Pic_Rect &r)
 	// the frame: the last line at the bottom of src (OpenGL's way up, as librashader expects)
 	p_glBindFramebuffer(GL_FRAMEBUFFER, src_fbo);
 	glViewport(0, 0, src_w, src_h);
+	if (r.bx || r.by)
+	{
+		// 28.12: the border in the frame the shaders get, the picture inside it (the same on all four sides)
+		unsigned int c = border_color();
+		glClearColor(((c >> 16) & 0xFF) / 255.0f, ((c >> 8) & 0xFF) / 255.0f, (c & 0xFF) / 255.0f, 1.0f);
+		glClear(GL_COLOR_BUFFER_BIT);
+		glClearColor(0, 0, 0, 1);
+		glViewport(r.bx, r.by, r.src_w, r.src_h);
+	}
 	glMatrixMode(GL_PROJECTION);
 	glPushMatrix();
 	glLoadIdentity();
@@ -707,7 +775,7 @@ bool Gl_Screen::draw_shaders(const Pic_Rect &r)
 	p_glUniform1i(p_glGetUniformLocation(prog_pic, "tex"), 0);
 	p_glUniform1f(p_glGetUniformLocation(prog_pic, "blur"), Fast_Blur ? 1.0f : 0.0f);
 	p_glUniform2f(p_glGetUniformLocation(prog_pic, "texel"), 1.0f / TEX_W, 1.0f / TEX_H);
-	quad(0, 0, 1, 1, 8.0f / TEX_W, (float) src_h / TEX_H, (8.0f + src_w) / TEX_W, 0.0f);
+	quad(0, 0, 1, 1, 8.0f / TEX_W, (float) r.src_h / TEX_H, (8.0f + r.src_w) / TEX_W, 0.0f);
 	glPopMatrix();
 	glMatrixMode(GL_MODELVIEW);
 	p_glUseProgram(0);
@@ -743,7 +811,7 @@ bool Gl_Screen::draw_shaders(const Pic_Rect &r)
 	p_glUseProgram(prog_pic);
 	p_glUniform1i(p_glGetUniformLocation(prog_pic, "tex"), 0);
 	p_glUniform1f(p_glGetUniformLocation(prog_pic, "blur"), 0.0f);
-	quad((float) r.x, (float) r.y, (float) (r.x + r.w), (float) (r.y + r.h), 0.0f, 1.0f, 1.0f, 0.0f);
+	quad((float) r.ox, (float) r.oy, (float) (r.ox + r.ow), (float) (r.oy + r.oh), 0.0f, 1.0f, 1.0f, 0.0f);
 	return true;
 }
 
