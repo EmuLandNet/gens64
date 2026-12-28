@@ -815,6 +815,16 @@ void Gui_Set_Sound_Rate(int rate)
 	Gui_Update_Menu();
 }
 
+// 28.12: Sound > Latency: the queue at once, the device's buffer with the output opened again
+void Gui_Set_Sound_Latency(int n)
+{
+	Sound_Latency = n >= 1 && n <= 3 ? n : 2;
+	if (Sound_Enable && Sound_Out_Active())
+		Sound_Out_Open();
+	Gui_Info(tr_fmt(Sound_Latency == 1 ? "Sound latency: %d frame" : "Sound latency: %d frames", Sound_Latency).c_str(), 2000, true);
+	Gui_Update_Menu();
+}
+
 static void sound_stereo(void)
 {
 	Sound_Stereo = !Sound_Stereo;
@@ -1500,7 +1510,7 @@ bool Gui_Main_Loop_Step(bool allow_sleep, bool allow_emulate)
 	if (Sound_Out_Active())
 	{
 		// the sound card sets the speed: emulate when less than 3 frames of sound wait in the queue
-		while (running && !Paused && Sound_Out_Queued_Frames() > 3.0)
+		while (running && !Paused && Sound_Out_Queued_Frames() > (double) Sound_Latency)	// 28.12: Sound > Latency
 			Fl::wait(0.001);
 		if (!running || Paused || !Game)
 			return false;

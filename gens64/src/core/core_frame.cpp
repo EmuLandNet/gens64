@@ -15,6 +15,9 @@
 #include "core_frame.h"
 #include "core_host.h"
 #include "core_state.h"
+#include "ym_audio.h"	// Audio_Heard_Freeze
+#include "cd32x_audio.h"	// PCM_Audio_Tick
+#include "cd_sys.h"	// CD_Audio_Keep
 
 extern "C" int disableSound, disableSound2, disableRamSearchUpdate;
 
@@ -63,17 +66,26 @@ int Update_Frame_Adjusted()
 		// the delay from your computer hardware stacks with the delay from the emulated hardware,
 		// so eliminating some of that delay should make it feel closer to the real system
 
-		disableSound2 = true;
-		int retval = Update_Frame_Fast();
+		// gens64 (28.12): the sound comes from the real frame, as in RetroArch's run-ahead (Gens RR played the sound of
+		// the frame ahead): the chips heard are not in the savestate (ym_audio.h), so they are frozen for the frames
+		// ahead and the load after them; the picture is the frame ahead's
+		int retval = Update_Frame_Fast();	// the real frame, heard, not drawn
 		Core_Ram_Search_Update();
 		disableRamSearchUpdate = true;
 		Save_State_To_Buffer(State_Buffer);
+		CD_Audio_Keep(1);	// the CD audio's ring and the PCM's tick: not in the state either
+		double pcm_tick = PCM_Audio_Tick;
+		disableSound2 = true;
+		Audio_Heard_Freeze = 1;
 		for(int i = 0; i < VideoLatencyCompensation-1; i++)
 			Update_Frame_Fast();
-		disableSound2 = false;
-		Update_Frame();
-		disableRamSearchUpdate = false;
+		Update_Frame();	// drawn, not heard
 		Load_State_From_Buffer(State_Buffer);
+		CD_Audio_Keep(0);
+		PCM_Audio_Tick = pcm_tick;
+		Audio_Heard_Freeze = 0;
+		disableSound2 = false;
+		disableRamSearchUpdate = false;
 		return retval;
 	}
 }

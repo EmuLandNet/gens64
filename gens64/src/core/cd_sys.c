@@ -30,6 +30,29 @@ int CD_Audio_Buffer_Read_Pos = 0;
 int CD_Audio_Buffer_Write_Pos = 2000;
 int CD_Audio_Starting;
 
+/* gens64 (28.12): the CD audio's ring and its places are not in the savestates: kept over the frames ahead of
+   Latency Compensation (core_frame.cpp), which read sectors and play on; save: 1 before them, 0 after the load */
+void CD_Audio_Keep(int save)
+{
+	static int l[4096], r[4096], rp, wp, starting;
+	if (save)
+	{
+		memcpy(l, CD_Audio_Buffer_L, sizeof(l));
+		memcpy(r, CD_Audio_Buffer_R, sizeof(r));
+		rp = CD_Audio_Buffer_Read_Pos;
+		wp = CD_Audio_Buffer_Write_Pos;
+		starting = CD_Audio_Starting;
+	}
+	else
+	{
+		memcpy(CD_Audio_Buffer_L, l, sizeof(l));
+		memcpy(CD_Audio_Buffer_R, r, sizeof(r));
+		CD_Audio_Buffer_Read_Pos = rp;
+		CD_Audio_Buffer_Write_Pos = wp;
+		CD_Audio_Starting = starting;
+	}
+}
+
 int CD_Present;
 int CD_Load_System;
 int CD_Timer_Counter = 0;

@@ -15,6 +15,11 @@ enum { YM_AUDIO_GENS = 0, YM_AUDIO_YMFM = 1, YM_AUDIO_YMFM_3438 = 2, YM_AUDIO_CO
 
 extern int YM_Audio_Core;	/* [Sound] YM2612 Core: YM_AUDIO_* (gens64: ymfm by default) */
 
+/* gens64 (28.12): the chips heard (ymfm, the PSG's, PCM / PWM / CDDA, the cartridges' MP3 / CD audio) are not in the
+   savestates. While set (the frames ahead of Latency Compensation and the load of the state after them: Update_Frame_
+   Adjusted), they take no writes, make no sound and are not reset or resynced: they go on from the real frame. */
+extern int Audio_Heard_Freeze;
+
 void YM_Audio_Set_Core(int core);		/* changes the chip heard (the new one takes the registers) */
 void YM_Audio_Init(int clock);			/* YM2612_Init: the clock of the YM2612 (master / 7) */
 void YM_Audio_Write(int port, int data);	/* YM2612_Write: every write, as the chip gets it */

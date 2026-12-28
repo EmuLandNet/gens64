@@ -108,6 +108,7 @@ static void border_size(int src_h, int &bx, int &by)
 }
 
 // the border's colour: the backdrop (CRAM entry of VDP register 7, as rendered), with the pause's tint
+int Hard_GPU_Sync = 0;		// 28.12: [Graphics] Hard GPU Sync
 int Video_Borders_Black = 0;	// 28.12: [Graphics] Borders Black: the border black whatever the backdrop's colour
 int Intro_Shaders = 1;		// 28.12: [General] Intro Shaders: the intro effect through the slang shaders
 
@@ -198,7 +199,8 @@ void Video_Area(double &w, double &h)
 	picture_area(r, vw, vh, th, par, w, h);
 }
 
-int Video_FS_Size = 0;	// 28.12: [Graphics] Full Screen Size: 0 fit, 2 and more: so many times
+int Video_FS_Size = 0;	// 28.12: [Graphics] Full Screen Size: 0 fit, 2 and more: so many times, -1: Video_FS_Custom_W
+int Video_FS_Custom_W = 0;	// [Graphics] Full Screen Custom Width: the picture's width in the screen's pixels
 
 static Pic_Rect picture_rect(int X, int Y, int W, int H)
 {
@@ -221,7 +223,15 @@ static Pic_Rect picture_rect(int X, int Y, int W, int H)
 		double area_w, area_h;
 		picture_area(r, vw, vh, th, par, area_w, area_h);
 		double k = W / area_w < H / area_h ? W / area_w : H / area_h;
-		if (Gui_Full_Screen() && Video_FS_Size >= 2)
+		if (Gui_Full_Screen() && Video_FS_Size < 0 && Video_FS_Custom_W > 0)
+		{
+			// 28.12: its own size (the screen's pixels), the height by the aspect ratio; at most what fits
+			Fl_Window *mw = Gui_Main_Window();
+			double scale = mw && mw->shown() ? Fl::screen_scale(mw->screen_num()) : 1.0;
+			double c = Video_FS_Custom_W / (scale > 0 ? scale : 1.0) / area_w;
+			k = c < k ? c : k;
+		}
+		else if (Gui_Full_Screen() && Video_FS_Size >= 2)
 		{
 			// 28.12: so many times, or the most that fits
 			int n = Video_FS_Size;
@@ -763,6 +773,17 @@ public:
 
 	void draw() override;
 	int handle(int e) override;
+	// 28.12: Graphics > Hard GPU Sync: after the frame went to the screen the processor waits for the video card,
+	// so that the driver keeps no frames queued (up to 1-2 frames of latency with VSync), as RetroArch's
+	void flush() override
+	{
+		Fl_Gl_Window::flush();
+		if (Hard_GPU_Sync && ready && !failed)
+		{
+			make_current();
+			glFinish();
+		}
+	}
 
 private:
 	GLuint tex = 0, prog_pic = 0, prog_step = 0, prog_show = 0;

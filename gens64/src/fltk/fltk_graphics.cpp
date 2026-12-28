@@ -15,6 +15,7 @@
 #include <FL/Fl_Return_Button.H>
 #include <FL/Fl_Check_Button.H>
 #include <FL/Fl_Value_Slider.H>
+#include <FL/Fl_Int_Input.H>
 #include <FL/Fl_Copy_Surface.H>
 #include <FL/Fl_PNG_Image.H>
 #include <FL/fl_draw.H>
@@ -69,6 +70,10 @@ void Gui_Graphics_Command(int command)
 		break;
 	}
 	case GUI_TV_CROP: Gui_TV_Crop(); return;
+	case GUI_HARD_GPU_SYNC:	// 28.12
+		Hard_GPU_Sync = !Hard_GPU_Sync;
+		message_on("Hard GPU sync", Hard_GPU_Sync);
+		break;
 	case GUI_BORDERS_BLACK:	// 28.12
 		Video_Borders_Black = !Video_Borders_Black;
 		message_on("Black borders", Video_Borders_Black);
@@ -430,6 +435,95 @@ void Gui_TV_Crop(void)
 }
 
 // ---------------------------------------------------------------------------------------------------
+// 28.12: Graphics > Full Screen Size > Custom...: the picture's size in full screen, in the screen's pixels; the other
+// side follows by the aspect ratio of the frame shown (border, crop, aspect: Video_Area); at most the monitor
+
+struct Custom_Dialog
+{
+	Fl_Double_Window *win;
+	Fl_Int_Input *w, *h;
+	Fl_Box *note;
+	double ratio;	// height / width
+	int max_w, max_h;
+	bool ok;
+};
+
+static void custom_typed(Fl_Widget *o, void *v)
+{
+	Custom_Dialog *d = (Custom_Dialog *) v;
+	char text[16];
+	if (o == d->w)
+	{
+		int w = atoi(d->w->value());
+		snprintf(text, sizeof(text), "%d", w > 0 ? (int) (w * d->ratio + 0.5) : 0);
+		d->h->value(text);
+	}
+	else
+	{
+		int h = atoi(d->h->value());
+		snprintf(text, sizeof(text), "%d", h > 0 ? (int) (h / d->ratio + 0.5) : 0);
+		d->w->value(text);
+	}
+}
+
+void Gui_FS_Custom_Size(void)
+{
+	Custom_Dialog d;
+	double aw, ah;
+	Video_Area(aw, ah);
+	d.ratio = ah / aw;
+	Full_Screen_Pixels(d.max_w, d.max_h);
+	if (d.max_h / d.ratio < d.max_w)
+		d.max_w = (int) (d.max_h / d.ratio);	// the width that fits the height too
+	d.win = new Fl_Double_Window(400, 150, tr("Full Screen Size"));
+	d.w = new Fl_Int_Input(110, 14, 90, 24, tr("Width:"));
+	d.h = new Fl_Int_Input(290, 14, 90, 24, tr("Height:"));
+	for (Fl_Int_Input *i : { d.w, d.h })
+	{
+		i->when(FL_WHEN_CHANGED);
+		i->callback(custom_typed, &d);
+	}
+	char text[160];
+	int w0 = Video_FS_Custom_W > 0 ? Video_FS_Custom_W : d.max_w;
+	if (w0 > d.max_w)
+		w0 = d.max_w;
+	snprintf(text, sizeof(text), "%d", w0);
+	d.w->value(text);
+	custom_typed(d.w, &d);
+	snprintf(text, sizeof(text), tr("In the screen's pixels; the aspect ratio is kept. At most %d\303\227%d."), d.max_w,
+		(int) (d.max_w * d.ratio + 0.5));
+	d.note = new Fl_Box(10, 48, 380, 44, NULL);
+	d.note->copy_label(text);
+	d.note->align(FL_ALIGN_LEFT | FL_ALIGN_INSIDE | FL_ALIGN_WRAP);
+	d.note->labelsize(12);
+	Fl_Return_Button *ok = new Fl_Return_Button(210, 112, 85, 28, "OK");
+	Fl_Button *cancel = new Fl_Button(305, 112, 85, 28, tr("Cancel"));
+	d.ok = false;
+	ok->callback([](Fl_Widget *o, void *v) { ((Custom_Dialog *) v)->ok = true; o->window()->hide(); }, &d);
+	cancel->callback([](Fl_Widget *o, void *) { o->window()->hide(); });
+	d.win->end();
+	d.win->set_modal();
+	d.win->show();
+	Theme_Window_Shown(d.win);
+	while (d.win->shown())
+		Fl::wait();
+	if (d.ok)
+	{
+		int w = atoi(d.w->value());
+		if (w > d.max_w)
+			w = d.max_w;
+		if (w >= 64)
+		{
+			Video_FS_Custom_W = w;
+			Video_FS_Size = -1;
+		}
+	}
+	delete d.win;
+	Gui_Update_Menu();
+	Video_Redraw();
+}
+
+// ---------------------------------------------------------------------------------------------------
 // screenshots (Save_Shot / Save_Shot_Clipboard): the frame as the core drew it (no shaders), PNG named
 // <ROM>_0000.png in the Screen Shot path
 
@@ -492,8 +586,12 @@ void Graphics_Load_Config(void)
 	Video_Borders = Ini_Get_Int("Graphics", "Borders", 0) & 3;	// 28.12
 	Video_Crop = Ini_Get_Int("Graphics", "Crop", 0) ? 1 : 0;	// 28.12: the TV's crop
 	Video_Borders_Black = Ini_Get_Int("Graphics", "Borders Black", 0) ? 1 : 0;
-	Video_FS_Size = Ini_Get_Int("Graphics", "Full Screen Size", 0);	// 28.12: 0 fit, 2-16 so many times
-	if (Video_FS_Size < 2 || Video_FS_Size > 16)
+	Hard_GPU_Sync = Ini_Get_Int("Graphics", "Hard GPU Sync", 0) ? 1 : 0;	// 28.12
+	Video_FS_Size = Ini_Get_Int("Graphics", "Full Screen Size", 0);	// 28.12: 0 fit, 2-16 so many times, -1 custom
+	Video_FS_Custom_W = Ini_Get_Int("Graphics", "Full Screen Custom Width", 0);
+	if (Video_FS_Custom_W < 64 || Video_FS_Custom_W > 16384)
+		Video_FS_Custom_W = 0;
+	if (!(Video_FS_Size == -1 && Video_FS_Custom_W) && (Video_FS_Size < 2 || Video_FS_Size > 16))
 		Video_FS_Size = 0;
 	Video_Crop_NTSC_H = Ini_Get_Int("Graphics", "Crop NTSC H", 17);
 	Video_Crop_NTSC_V = Ini_Get_Int("Graphics", "Crop NTSC V", 12);
@@ -521,7 +619,9 @@ void Graphics_Save_Config(void (*set)(const char *section, const char *key, cons
 	SET_INT("Graphics", "Borders", Video_Borders);
 	SET_INT("Graphics", "Crop", Video_Crop);
 	SET_INT("Graphics", "Borders Black", Video_Borders_Black);
+	SET_INT("Graphics", "Hard GPU Sync", Hard_GPU_Sync);
 	SET_INT("Graphics", "Full Screen Size", Video_FS_Size);
+	SET_INT("Graphics", "Full Screen Custom Width", Video_FS_Custom_W);
 	SET_INT("Graphics", "Crop NTSC H", Video_Crop_NTSC_H);
 	SET_INT("Graphics", "Crop NTSC V", Video_Crop_NTSC_V);
 	SET_INT("Graphics", "Crop PAL H", Video_Crop_PAL_H);

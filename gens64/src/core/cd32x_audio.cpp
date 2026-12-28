@@ -105,6 +105,8 @@ extern "C" int Audio_Heard_New(void)
 
 extern "C" void PCM_Audio_Level(double t, int l, int r)
 {
+	if (Audio_Heard_Freeze)
+		return;	// 28.12: a frame ahead (Latency Compensation)
 	begin_frame();
 	if (t < 0)
 		t = 0;
@@ -119,6 +121,8 @@ extern "C" void PWM_Audio_Sample(double t, unsigned int l, unsigned int r, unsig
 	// swing, so the PWM's start (a cycle set, nothing written yet) jumped to -PWM_FULL / 2, and again to
 	// the game's resting level when its samples came: two clicks at the start of every 32X game
 	static bool playing;
+	if (Audio_Heard_Freeze)
+		return;
 	if (!cycle)
 	{
 		playing = false;
@@ -163,7 +167,7 @@ extern "C" void CDDA_Audio_Convert(const short *in, int rate, int channels, int 
 
 extern "C" void CD32X_Audio_Frame(int *left, int *right, int length, int out)
 {
-	if (length <= 0)
+	if (length <= 0 || Audio_Heard_Freeze)
 		return;
 	if (!Audio_Heard_New() || Sound_Rate <= 0)
 	{

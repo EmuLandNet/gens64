@@ -4,6 +4,7 @@
 #include <string.h>
 
 #include "megasd_cd.h"
+#include "ym_audio.h"	/* Audio_Heard_Freeze */
 #include "cd_sys.h"
 #include "cd_file.h"
 #include "cd_chd.h"
@@ -361,8 +362,8 @@ void MegaSD_CD_Frame(int **buf, int length)
 {
 	static short frame[882 * 2];
 	int n = CPU_Mode ? 882 : 735, i;
-	if (!MegaSD_CD_On)
-		return;
+	if (!MegaSD_CD_On || Audio_Heard_Freeze)
+		return;	/* 28.12: a frame ahead (Latency Compensation): the CD audio stays where the real frame left it */
 	advance(n, frame);
 	if (!buf || length <= 0 || !CDDA_Enable)
 	{
@@ -423,7 +424,8 @@ void MegaSD_CD_Load(const unsigned char *data)
 	for (i = 0; i < FIELDS; i++)
 		*field(i) = (int)(data[4 + i * 4] | data[5 + i * 4] << 8 | data[6 + i * 4] << 16 | (unsigned int)data[7 + i * 4] << 24);
 	memcpy(M.buffer, data + 0x80, sizeof(M.buffer));
-	prev_l = prev_r = 0;	/* (sound only, not in the state) */
+	if (!Audio_Heard_Freeze)
+		prev_l = prev_r = 0;	/* (sound only, not in the state; kept after the frames ahead) */
 	/* the values from the file within the disc (another image, a damaged file) */
 	if (M.index < 0 || M.index >= n) M.index = 0, M.playing = 0, M.status = ST_STOP;
 	if (M.end_track < 0 || M.end_track >= n) M.end_track = n - 1;

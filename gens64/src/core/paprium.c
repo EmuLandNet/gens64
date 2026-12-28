@@ -13,6 +13,7 @@
 #include <stdint.h>
 
 #include "gens64_addr.h"
+#include "ym_audio.h"	/* Audio_Heard_Freeze */
 #include "Star_68k.h"
 #include "paprium.h"
 #include "paprium_lm.h"
@@ -42,6 +43,8 @@ void Paprium_Frame(int pal, int sound)
 
 void Paprium_Mix(int **buf, int length)
 {
+	if (Audio_Heard_Freeze)
+		return;	/* 28.12: a frame ahead (Latency Compensation) */
 	int vol = Datenmeister_Enable ? DatenmeisterVol : 0;	/* Sound > DT (Paprium), Volume Control: the output only */
 	if (vol > 0 && LM_Active())
 		LM_Mix(buf, length, vol);

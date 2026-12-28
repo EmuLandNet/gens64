@@ -64,6 +64,7 @@ static void cb_slot(Fl_Widget *, void *v) { Gui_Set_State_Slot((int) (intptr_t) 
 static void cb_save(Fl_Widget *, void *) { Gui_Save_State(-1); }
 static void cb_load(Fl_Widget *, void *) { Gui_Load_State(-1); }
 static void cb_size(Fl_Widget *, void *v) { Gui_Set_Scale((int) (intptr_t) v); Gui_Update_Menu(); }
+static void cb_fs_custom(Fl_Widget *, void *) { Gui_FS_Custom_Size(); }
 static void cb_fs_size(Fl_Widget *, void *v)	// 28.12: Graphics > Full Screen Size
 {
 	Video_FS_Size = (int) (intptr_t) v;
@@ -71,6 +72,7 @@ static void cb_fs_size(Fl_Widget *, void *v)	// 28.12: Graphics > Full Screen Si
 	Video_Redraw();
 }
 static void cb_rate(Fl_Widget *, void *v) { Gui_Set_Sound_Rate((int) (intptr_t) v); }
+static void cb_sound_latency(Fl_Widget *, void *v) { Gui_Set_Sound_Latency((int) (intptr_t) v); }
 static void cb_theme(Fl_Widget *, void *v) { Theme_Set_Mode((int) (intptr_t) v); Gui_Update_Menu(); }
 static void cb_lang(Fl_Widget *, void *v)
 {
@@ -261,7 +263,12 @@ static void build_menu(void)
 	// Graphics (as Gens.exe; Render: the shaders, stage 4 part 2)
 	item("&Graphics/&Full Screen", "FullscreenKey", cb_cmd, GUI_FULL_SCREEN, T | (Gui_Full_Screen() ? FL_MENU_VALUE : 0));
 	item("&Graphics/&VSync", "VSyncKey", cb_cmd, GUI_VSYNC, T | (W_VSync ? FL_MENU_VALUE : 0) | (Video_Uses_OpenGL() ? 0 : I));
-	item("&Graphics/&Integer Scaling", "StretchKey", cb_cmd, GUI_INTEGER_SCALE, T | (Integer_Scale ? FL_MENU_VALUE : 0));
+	item("&Graphics/&Hard GPU Sync", NULL, cb_cmd, GUI_HARD_GPU_SYNC,
+		T | (Hard_GPU_Sync ? FL_MENU_VALUE : 0) | (Video_Uses_OpenGL() ? 0 : I));	// 28.12
+	// 28.12: not in full screen at a size of its own (2x, 3x..., Custom): off and grey there, the setting kept
+	bool fs_fixed = Gui_Full_Screen() && Video_FS_Size != 0;
+	item("&Graphics/&Integer Scaling", "StretchKey", cb_cmd, GUI_INTEGER_SCALE,
+		T | (Integer_Scale && !fs_fixed ? FL_MENU_VALUE : 0) | (fs_fixed ? I : 0));
 	// 28.12: Graphics > Aspect Ratio (fltk_video.cpp, picture_rect)
 	// the menu's order: the square ones first, the TV with its three standards (one radio group of 7)
 	static const struct { const char *name; int aspect, tv; } aspects[7] = {
@@ -309,8 +316,20 @@ static void build_menu(void)
 			int w, h;
 			Window_Picture_Size(i, w, h, true);
 			snprintf(label, sizeof(label), i < 10 ? "&Graphics/F&ull Screen Size/&%dx (%d\303\227%d)" : "&Graphics/F&ull Screen Size/%dx (%d\303\227%d)", i, w, h);
-			item(label, NULL, cb_fs_size, i, R | (fs_on == i ? FL_MENU_VALUE : 0));
+			item(label, NULL, cb_fs_size, i, R | (fs_on == i ? FL_MENU_VALUE : 0) | (i == max_fs ? D : 0));
 		}
+		// 28.12: its own size (Gui_FS_Custom_Size), the height by the aspect ratio
+		bool custom = Video_FS_Size < 0 && Video_FS_Custom_W > 0;
+		if (custom)
+		{
+			double aw, ah;
+			Video_Area(aw, ah);
+			snprintf(label, sizeof(label), "&Graphics/F&ull Screen Size/%s (%d\303\227%d)", tr("&Custom Size..."), Video_FS_Custom_W,
+				(int) (Video_FS_Custom_W * ah / aw + 0.5));
+		}
+		else
+			snprintf(label, sizeof(label), "&Graphics/F&ull Screen Size/&Custom Size...");
+		item(label, NULL, cb_fs_custom, 0, R | (custom ? FL_MENU_VALUE : 0));
 	}
 	item("&Graphics/S&haders...", NULL, cb_cmd, GUI_SHADERS, Video_Uses_OpenGL() ? 0 : I);
 	item("&Graphics/&Color Adjust...", NULL, cb_color, 0);
@@ -434,6 +453,11 @@ static void build_menu(void)
 		sprintf(label, "&Sound/&Rate/%d", r);
 		item(label, NULL, cb_rate, r, R | (Sound_Rate == r ? FL_MENU_VALUE : 0) | NL);
 	}
+	// 28.12: Sound > Latency (fltk_sound.cpp)
+	static const char *latencies[3] = { "&Sound/La&tency/&1 frame (~17 ms)", "&Sound/La&tency/&2 frames (~33 ms)",
+		"&Sound/La&tency/&3 frames (~50 ms)" };
+	for (int n = 1; n <= 3; n++)
+		item(latencies[n - 1], NULL, cb_sound_latency, n, R | (Sound_Latency == n ? FL_MENU_VALUE : 0));
 	item("&Sound/&Stereo", NULL, cb_cmd, GUI_SOUND_STEREO, T | (Sound_Stereo ? FL_MENU_VALUE : 0));
 	item("&Sound/&Mute", "MuteKey", cb_cmd, GUI_SOUND_MUTE, T | (Sound_Mute ? FL_MENU_VALUE : 0));	// 24.12
 	item("&Sound/&Volume Control...", NULL, cb_volume, 0, D);
@@ -819,6 +843,15 @@ int Window_Max_Scale(void)
 		n = i;
 	}
 	return n;
+}
+
+void Full_Screen_Pixels(int &w, int &h)
+{
+	int sx, sy, n = window_screen();
+	Fl::screen_xywh(sx, sy, w, h, n);
+	float s = Fl::screen_scale(n);
+	w = (int) (w * s + 0.5);
+	h = (int) (h * s + 0.5);
 }
 
 // the most n x in full screen: the whole monitor

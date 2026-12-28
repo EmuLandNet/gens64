@@ -17,6 +17,7 @@
 #include "../../../third_party/minimp3/minimp3_ex.h"
 
 #include "yx5200.h"
+#include "ym_audio.h"	/* Audio_Heard_Freeze */
 
 extern unsigned char Rom_Data[];
 extern unsigned int Rom_Size;
@@ -314,8 +315,8 @@ void YX5200_Update(int **buf, int length)
 	unsigned int step;
 	int i, vol;
 
-	if (!YX5200_On || !yx.playing || !mp3_open || Sound_Rate <= 0)
-		return;
+	if (!YX5200_On || !yx.playing || !mp3_open || Sound_Rate <= 0 || Audio_Heard_Freeze)
+		return;	/* 28.12: a frame ahead (Latency Compensation): the MP3 stays where the real frame left it */
 	step = (unsigned int)(((unsigned long long)mp3.info.hz << 16) / (unsigned int)Sound_Rate);
 	vol = (yx.dac && buf) ? yx.volume : 0;
 	for (i = 0; i < length; i++)
@@ -370,6 +371,16 @@ void YX5200_Load(const unsigned char *d)
 	}
 	track = d[1] | (unsigned int)d[2] << 8;
 	pos = d[5] | (unsigned int)d[6] << 8 | (unsigned int)d[7] << 16 | (unsigned int)d[8] << 24;
+	if (Audio_Heard_Freeze && track == yx.track && mp3_open && pos == played &&
+		frac == (unsigned int)(d[9] | (unsigned int)d[10] << 8))
+	{
+		/* 28.12: back after the frames ahead (they did not play): the decoder as it is, no seek */
+		yx.playing = (d[3] & 1) && yx.track;
+		yx.loop = (d[3] >> 1) & 1;
+		yx.dac = (d[3] >> 2) & 1;
+		yx.volume = d[4] <= MAX_VOLUME ? d[4] : MAX_VOLUME;
+		return;
+	}
 	if (track == 0 || track > MAX_TRACK)
 		unload_track();
 	else if (track != yx.track || !mp3_open)

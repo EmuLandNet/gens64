@@ -14,6 +14,10 @@
 int Sound_Stereo = 1;		// [Sound] Stereo
 int Sound_Mute = 0;		// [Sound] Mute (24.12): the chips run, the frames go out as silence (the pace stays)
 unsigned short MastVol = 128;	// [Sound] Master Volume (256 = 1.0)
+// 28.12: [Sound] Latency: the frames of sound the emulation keeps queued (fltk_main.cpp; was 3, ~50 ms) and the
+// device's buffer asked of SDL (1: 256 samples, 2: 512, 3: SDL's own): the sound nearer to the picture; less: clicks
+// on a busy machine
+int Sound_Latency = 2;
 
 static SDL_AudioStream *stream;
 static bool sdl_audio;		// SDL_INIT_AUDIO done
@@ -46,6 +50,12 @@ bool Sound_Out_Open(void)
 			return false;
 		sdl_audio = true;
 	}
+	static const char *device_frames[4] = { NULL, "256", "512", NULL };
+	int lat = Sound_Latency >= 1 && Sound_Latency <= 3 ? Sound_Latency : 2;
+	if (device_frames[lat])
+		SDL_SetHint(SDL_HINT_AUDIO_DEVICE_SAMPLE_FRAMES, device_frames[lat]);
+	else
+		SDL_ResetHint(SDL_HINT_AUDIO_DEVICE_SAMPLE_FRAMES);
 	SDL_AudioSpec spec;
 	spec.format = SDL_AUDIO_S16;
 	spec.channels = Sound_Stereo ? 2 : 1;

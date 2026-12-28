@@ -134,9 +134,11 @@ extern "C" void YM_Audio_Hold(int on)
 	hold = on;
 }
 
+extern "C" int Audio_Heard_Freeze = 0;
+
 extern "C" void YM_Audio_Write(int port, int data)
 {
-	if (YM_Audio_Core == YM_AUDIO_GENS || hold)
+	if (YM_Audio_Core == YM_AUDIO_GENS || hold || Audio_Heard_Freeze)
 		return;
 	Event e = { frame_time(), (uint8_t) (port & 3), (uint8_t) data, 0 };
 	events.push_back(e);
@@ -144,7 +146,7 @@ extern "C" void YM_Audio_Write(int port, int data)
 
 extern "C" void YM_Audio_Timer_A(void)
 {
-	if (YM_Audio_Core == YM_AUDIO_GENS || hold)
+	if (YM_Audio_Core == YM_AUDIO_GENS || hold || Audio_Heard_Freeze)
 		return;
 	Event e = { frame_time(), 0, 0, 1 };
 	events.push_back(e);
@@ -153,7 +155,7 @@ extern "C" void YM_Audio_Timer_A(void)
 // the chip again from the registers of Gens, the notes that sound in Gens keyed on
 extern "C" void YM_Audio_Resync(void)
 {
-	if (hold && ymfm_chip && chip_core == YM_Audio_Core)
+	if ((hold || Audio_Heard_Freeze) && ymfm_chip && chip_core == YM_Audio_Core)
 		return;
 	events.clear();
 	if (YM_Audio_Core == YM_AUDIO_GENS)
@@ -223,6 +225,11 @@ extern "C" void YM_Audio_Set_Core(int core)
 
 extern "C" void YM_Audio_Frame(int *left, int *right, int length, int out)
 {
+	if (Audio_Heard_Freeze)
+	{
+		events.clear();
+		return;	// 28.12: a frame ahead (Latency Compensation): the chip stays at the real frame
+	}
 	if (YM_Audio_Core == YM_AUDIO_GENS || !ymfm_chip || Sound_Rate <= 0)
 	{
 		events.clear();

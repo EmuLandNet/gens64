@@ -157,7 +157,7 @@ extern "C" void PSG_Audio_Init(int clock)
 
 extern "C" void PSG_Audio_Write(int data)
 {
-	if (YM_Audio_Core == YM_AUDIO_GENS)
+	if (YM_Audio_Core == YM_AUDIO_GENS || Audio_Heard_Freeze)
 		return;
 	Write w = { Audio_Frame_Time(), (uint8_t) data };
 	writes.push_back(w);
@@ -165,7 +165,7 @@ extern "C" void PSG_Audio_Write(int data)
 
 extern "C" void PSG_Audio_Frame(int *left, int *right, int length, int out)
 {
-	if (YM_Audio_Core == YM_AUDIO_GENS || Sound_Rate <= 0 || length <= 0)
+	if (YM_Audio_Core == YM_AUDIO_GENS || Sound_Rate <= 0 || length <= 0 || Audio_Heard_Freeze)	// 28.12: a frame ahead
 	{
 		writes.clear();
 		return;
