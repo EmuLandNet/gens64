@@ -54,7 +54,7 @@ void Load_Config_Gui(const char *Conf_File)
 	if (Intro_Style != INTRO_NONE && Intro_Style != INTRO_CLASSIC && Intro_Style != INTRO_TV)
 		Intro_Style = INTRO_CLASSIC;	// 28.12: 1 (the logo) and 3 (the BIOS) of Gens.exe are not here
 	Intro_Shaders = Ini_Get_Int("General", "Intro Shaders", 1) ? 1 : 0;
-	Intro_TV_Fade = Ini_Get_Int("General", "Intro TV Fade", 5000);	// 28.12: ms, the closed game into the noise
+	Intro_TV_Fade = Ini_Get_Int("General", "Intro TV Fade", 0);	// 28.12: ms, the closed game into the noise (off: the frame jumps)
 	if (Intro_TV_Fade < 0)
 		Intro_TV_Fade = 0;
 	// 24.12: [General] Rom N (Gens.exe's ROM history) is not read nor written: File > History is [History]
@@ -89,7 +89,7 @@ void Load_Config_Gui(const char *Conf_File)
 	int theme = Ini_Get_Int("FLTK", "Theme", dark < 0 ? THEME_SYSTEM : dark ? THEME_DARK : THEME_LIGHT);
 	Theme_Set_Mode(theme >= THEME_LIGHT && theme <= THEME_SYSTEM ? theme : THEME_DARK);
 	Gui_Window_Scale = Ini_Get_Int("FLTK", "Window Scale", 2);
-	if (Gui_Window_Scale < 1 || Gui_Window_Scale > 4)
+	if (Gui_Window_Scale < 1 || Gui_Window_Scale > 16)	// 28.12: up to what fits the monitor
 		Gui_Window_Scale = 2;
 
 	Hotkeys_Load();

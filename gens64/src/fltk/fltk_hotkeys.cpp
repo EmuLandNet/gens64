@@ -147,6 +147,8 @@ static Hotkey hotkeys[] =
 	{ "NextFrameskipKey", "Increase Frameskip", HK_NONE, 0x73, cmd, GUI_FRAMESKIP_INC },		// F4
 	{ "ScreenshotFileKey", "Screenshot To File", HK_NONE, 0x7B, cmd, GUI_SCREENSHOT },		// F12
 	{ "ScreenshotClipboardKey", "Screenshot To Clipboard", HK_SHIFT, 0x7B, cmd, GUI_SCREENSHOT_CLIPBOARD },	// Shift+F12
+	{ "ScreenshotFilteredFileKey", "Screenshot with Filters To File", HK_NONE, 0, cmd, GUI_SCREENSHOT_FILTERED },	// 28.12
+	{ "ScreenshotFilteredClipboardKey", "Screenshot with Filters To Clipboard", HK_NONE, 0, cmd, GUI_SCREENSHOT_FILTERED_CLIPBOARD },
 	{ "ScrollAKey", "Toggle Scroll A", HK_CTRL, 0x70, cmd, GUI_LAYER_FIRST + 3 },			// Ctrl+F1
 	{ "ScrollBKey", "Toggle Scroll B", HK_CTRL, 0x71, cmd, GUI_LAYER_FIRST + 7 },			// Ctrl+F2
 	{ "SpritesKey", "Toggle Sprites", HK_CTRL, 0x72, cmd, GUI_LAYER_FIRST + 11 },			// Ctrl+F3

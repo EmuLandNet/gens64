@@ -150,13 +150,14 @@ static double pixel_aspect(int src_w, int src_h)
 	}
 }
 
-static Pic_Rect picture_rect(int X, int Y, int W, int H)
+// the frame shown: the game's mode, its border, the TV's crop; vw x vh: what is shown, th: the frame's lines with the border
+static void picture_frame(Pic_Rect &r, int &vw, int &vh, int &th)
 {
-	Pic_Rect r;
 	r.src_w = IS_FULL_X_RESOLUTION ? 320 : 256;
 	r.src_h = VDP_Num_Vis_Lines;
 	border_size(r.src_h, r.bx, r.by);
-	int tw = r.src_w + 2 * r.bx, th = r.src_h + 2 * r.by;	// the frame with its border
+	int tw = r.src_w + 2 * r.bx;
+	th = r.src_h + 2 * r.by;	// the frame with its border
 	// the TV's crop, at most down to 64 pixels / lines left
 	r.cx = r.cy = 0;
 	if (Video_Crop)
@@ -168,7 +169,42 @@ static Pic_Rect picture_rect(int X, int Y, int W, int H)
 		if (tw - 2 * r.cx < 64) r.cx = (tw - 64) / 2;
 		if (th - 2 * r.cy < 64) r.cy = (th - 64) / 2;
 	}
-	int vw = tw - 2 * r.cx, vh = th - 2 * r.cy;	// what is shown
+	vw = tw - 2 * r.cx;
+	vh = th - 2 * r.cy;
+}
+
+// the width of a pixel shown (par) and the area of the picture at 1x (square pixels, FLTK's units)
+static void picture_area(const Pic_Rect &r, int vw, int vh, int th, double &par, double &area_w, double &area_h)
+{
+	// 4:3 takes what is shown (the frame with its border, cropped)
+	par = Video_Aspect == VIDEO_ASPECT_4_3 ? vh * 4.0 / 3.0 / vw : pixel_aspect(r.src_w, r.src_h);
+	// the area at 1x: 320x240 with square pixels (a 256-wide mode does not change the scale), else as wide as the
+	// picture; with the border as large as it, less the crop
+	area_w = Video_Aspect == VIDEO_ASPECT_SQUARE || Video_Aspect == VIDEO_ASPECT_LOWRES || Video_Aspect == VIDEO_ASPECT_STRETCH ?
+		SCREEN_W + 2 * r.bx - 2 * r.cx : vw * par;
+	area_h = th > SCREEN_H ? th : SCREEN_H;
+	area_h -= 2 * r.cy;
+	if (area_w < 1)
+		area_w = 1;
+}
+
+// 28.12: the area of the picture at 1x, for Graphics > Window Size and Full Screen Size
+void Video_Area(double &w, double &h)
+{
+	Pic_Rect r;
+	int vw, vh, th;
+	double par;
+	picture_frame(r, vw, vh, th);
+	picture_area(r, vw, vh, th, par, w, h);
+}
+
+int Video_FS_Size = 0;	// 28.12: [Graphics] Full Screen Size: 0 fit, 2 and more: so many times
+
+static Pic_Rect picture_rect(int X, int Y, int W, int H)
+{
+	Pic_Rect r;
+	int vw, vh, th;
+	picture_frame(r, vw, vh, th);
 	double par, kx, ky;
 	if (Video_Aspect == VIDEO_ASPECT_STRETCH)
 	{
@@ -182,19 +218,19 @@ static Pic_Rect picture_rect(int X, int Y, int W, int H)
 	}
 	else
 	{
-		// 4:3 takes what is shown (the frame with its border, cropped)
-		par = Video_Aspect == VIDEO_ASPECT_4_3 ? vh * 4.0 / 3.0 / vw : pixel_aspect(r.src_w, r.src_h);
-		// the area at 1x: 320x240 with square pixels (a 256-wide mode does not change the scale), else as wide as the
-		// picture; with the border as large as it, less the crop
-		double area_w = Video_Aspect == VIDEO_ASPECT_SQUARE || Video_Aspect == VIDEO_ASPECT_LOWRES ?
-			SCREEN_W + 2 * r.bx - 2 * r.cx : vw * par;
-		double area_h = th > SCREEN_H ? th : SCREEN_H;
-		area_h -= 2 * r.cy;
-		if (area_w < 1)
-			area_w = 1;
+		double area_w, area_h;
+		picture_area(r, vw, vh, th, par, area_w, area_h);
 		double k = W / area_w < H / area_h ? W / area_w : H / area_h;
-		if (Integer_Scale && k >= 1)
-			k = floor(k);
+		if (Gui_Full_Screen() && Video_FS_Size >= 2)
+		{
+			// 28.12: so many times, or the most that fits
+			int n = Video_FS_Size;
+			while (n > 1 && n > k + 1e-6)
+				n--;
+			k = n;
+		}
+		else if (Integer_Scale && k >= 1)
+			k = floor(k + 1e-6);	// 28.12: a window of the exact size gives k a hair under
 		r.k = k;
 		r.ow = (int) (vw * par * k + 0.5);
 		r.oh = (int) (vh * k);
@@ -375,7 +411,7 @@ static unsigned int tv_frame;
 // pixels: 256 or 320 wide, 224 or 240 lines, in the middle of the 320x240 field), for Intro_TV_Fade ms. As a TV losing
 // the signal: the snow comes over the picture, the picture dims, and grain by grain (each pixel at a random moment)
 // it turns into the noise.
-int Intro_TV_Fade = 5000;	// [General] Intro TV Fade (ms; 0: none)
+int Intro_TV_Fade = 0;		// [General] Intro TV Fade (ms; 0: none, the default for now: the frame jumps)
 static std::vector<unsigned int> tv_fade_frame;
 static std::vector<unsigned short> tv_fade_when;	// each pixel's moment, 0-65535 of the fade
 static unsigned int tv_fade_start;
@@ -709,6 +745,11 @@ static const char *FS_INTRO_SHOW =
 	"}\n";
 
 static const int TEX_W = 336, TEX_H = 240;	// MD_Screen32
+
+// 28.12: the screenshot with the filters: the picture as drawn (before the messages and counters over it)
+static bool capture_want;
+static std::vector<unsigned char> capture_rgb;
+static int capture_w, capture_h;
 static std::vector<unsigned int> intro_seed;	// the start of the intro effect (Video_Intro_Seed)
 
 class Gl_Screen : public Fl_Gl_Window
@@ -904,6 +945,30 @@ void Gl_Screen::draw()
 	}
 	else if (Intro_Style == INTRO_CLASSIC || Intro_Style == INTRO_TV)
 		draw_intro(r);
+	if (capture_want && Game)
+	{
+		// 28.12: the picture as shown (the shaders' result, the border, the crop), in the screen's pixels
+		capture_want = false;
+		int x0 = (int) (r.ox * ppu + 0.5), y0 = (int) (r.oy * ppu + 0.5);
+		int x1 = (int) ((r.ox + r.ow) * ppu + 0.5), y1 = (int) ((r.oy + r.oh) * ppu + 0.5);
+		if (x0 < 0) x0 = 0;
+		if (y0 < 0) y0 = 0;
+		if (x1 > pw) x1 = pw;
+		if (y1 > ph) y1 = ph;
+		capture_w = x1 - x0;
+		capture_h = y1 - y0;
+		if (capture_w > 0 && capture_h > 0)
+		{
+			std::vector<unsigned char> up((size_t) capture_w * capture_h * 3);
+			glPixelStorei(GL_PACK_ALIGNMENT, 1);
+			glReadBuffer(GL_BACK);
+			glReadPixels(x0, ph - y1, capture_w, capture_h, GL_RGB, GL_UNSIGNED_BYTE, &up[0]);
+			capture_rgb.resize(up.size());
+			size_t line = (size_t) capture_w * 3;
+			for (int y = 0; y < capture_h; y++)	// OpenGL's lines from the bottom
+				memcpy(&capture_rgb[line * y], &up[line * (capture_h - 1 - y)], line);
+		}
+	}
 	// over the picture: the fl_* calls of FLTK on OpenGL
 	draw_begin();
 	draw_overlays(r);
@@ -1327,6 +1392,54 @@ void Gui_Info(const char *text, int ms, bool immediate)
 }
 
 void Gui_Redraw_Screen(void) { Video_Redraw(); }
+
+// 28.12: the picture as it is shown (the shaders, Fast Blur, the border, the crop, the aspect ratio), without what is
+// drawn over it; OpenGL: read after drawing it again; the processor: made the same way as drawn, in the window's units
+bool Video_Get_Output(std::vector<unsigned char> &rgb, int &w, int &h)
+{
+	if (!Game)
+		return false;
+	if (use_gl())
+	{
+		capture_rgb.clear();
+		capture_want = true;
+		gl_screen->redraw();
+		gl_screen->flush();
+		capture_want = false;
+		if (capture_rgb.empty())
+			return false;
+		rgb.swap(capture_rgb);
+		w = capture_w;
+		h = capture_h;
+		return true;
+	}
+	if (!cpu_screen)
+		return false;
+	Pic_Rect r = picture_rect(0, 0, cpu_screen->w(), cpu_screen->h());
+	if (r.ow <= 0 || r.oh <= 0)
+		return false;
+	w = r.ow;
+	h = r.oh;
+	rgb.resize((size_t) w * h * 3);
+	unsigned int bc = (r.bx || r.by) ? border_color() : 0;
+	const unsigned int *screen = screen_pixels();
+	unsigned char *p = &rgb[0];
+	for (int y = 0; y < h; y++)
+	{
+		int gy = r.oy + y - r.gy;
+		for (int x = 0; x < w; x++, p += 3)
+		{
+			int gx = r.ox + x - r.gx;
+			unsigned int c = bc;
+			if (gx >= 0 && gx < r.gw && gy >= 0 && gy < r.gh)
+				c = screen[336 * (gy * r.src_h / r.gh) + 8 + gx * r.src_w / r.gw];
+			p[0] = (unsigned char) (c >> 16);
+			p[1] = (unsigned char) (c >> 8);
+			p[2] = (unsigned char) c;
+		}
+	}
+	return true;
+}
 
 // the picture as it is in MD_Screen32 (no shaders): the lines and width of the frame, for screenshots
 bool Video_Get_Frame(std::vector<unsigned char> &rgb, int &w, int &h)

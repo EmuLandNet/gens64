@@ -115,6 +115,8 @@ void Gui_Graphics_Command(int command)
 	}
 	case GUI_SCREENSHOT: Gui_Screenshot(false); return;
 	case GUI_SCREENSHOT_CLIPBOARD: Gui_Screenshot(true); return;
+	case GUI_SCREENSHOT_FILTERED: Gui_Screenshot(false, true); return;	// 28.12
+	case GUI_SCREENSHOT_FILTERED_CLIPBOARD: Gui_Screenshot(true, true); return;
 	case GUI_SHADERS: Gui_Shaders(); return;
 	case GUI_SHADER_PREV: Gui_Shader_Step(-1); return;
 	case GUI_SHADER_NEXT: Gui_Shader_Step(1); return;
@@ -361,6 +363,7 @@ static void crop_apply(Fl_Widget *, void *)
 	Video_Crop_PAL_H = (int) d->s[2]->value();
 	Video_Crop_PAL_V = (int) d->s[3]->value();
 	Video_Redraw();
+	Gui_Update_Menu();	// the sizes in Window Size
 }
 
 static void crop_values(const int v[4])
@@ -430,11 +433,12 @@ void Gui_TV_Crop(void)
 // screenshots (Save_Shot / Save_Shot_Clipboard): the frame as the core drew it (no shaders), PNG named
 // <ROM>_0000.png in the Screen Shot path
 
-void Gui_Screenshot(bool clipboard)
+void Gui_Screenshot(bool clipboard, bool filtered)
 {
 	std::vector<unsigned char> rgb;
 	int w, h;
-	if (!Video_Get_Frame(rgb, w, h))
+	// 28.12: with the filters: the picture as shown (Video_Get_Output), "<ROM>_filtered_0000.png"
+	if (!(filtered ? Video_Get_Output(rgb, w, h) : Video_Get_Frame(rgb, w, h)))
 		return;
 	if (clipboard)
 	{
@@ -449,7 +453,7 @@ void Gui_Screenshot(bool clipboard)
 	char name[1200];
 	for (int num = 0; num <= 99999; num++)
 	{
-		snprintf(name, sizeof(name), "%s%s_%04d.png", ScrShot_Dir, Rom_Name, num);
+		snprintf(name, sizeof(name), "%s%s%s_%04d.png", ScrShot_Dir, Rom_Name, filtered ? "_filtered" : "", num);
 		if (FILE *f = fopen(name, "rb"))
 		{
 			fclose(f);
@@ -488,6 +492,9 @@ void Graphics_Load_Config(void)
 	Video_Borders = Ini_Get_Int("Graphics", "Borders", 0) & 3;	// 28.12
 	Video_Crop = Ini_Get_Int("Graphics", "Crop", 0) ? 1 : 0;	// 28.12: the TV's crop
 	Video_Borders_Black = Ini_Get_Int("Graphics", "Borders Black", 0) ? 1 : 0;
+	Video_FS_Size = Ini_Get_Int("Graphics", "Full Screen Size", 0);	// 28.12: 0 fit, 2-16 so many times
+	if (Video_FS_Size < 2 || Video_FS_Size > 16)
+		Video_FS_Size = 0;
 	Video_Crop_NTSC_H = Ini_Get_Int("Graphics", "Crop NTSC H", 17);
 	Video_Crop_NTSC_V = Ini_Get_Int("Graphics", "Crop NTSC V", 12);
 	Video_Crop_PAL_H = Ini_Get_Int("Graphics", "Crop PAL H", 17);
@@ -514,6 +521,7 @@ void Graphics_Save_Config(void (*set)(const char *section, const char *key, cons
 	SET_INT("Graphics", "Borders", Video_Borders);
 	SET_INT("Graphics", "Crop", Video_Crop);
 	SET_INT("Graphics", "Borders Black", Video_Borders_Black);
+	SET_INT("Graphics", "Full Screen Size", Video_FS_Size);
 	SET_INT("Graphics", "Crop NTSC H", Video_Crop_NTSC_H);
 	SET_INT("Graphics", "Crop NTSC V", Video_Crop_NTSC_V);
 	SET_INT("Graphics", "Crop PAL H", Video_Crop_PAL_H);

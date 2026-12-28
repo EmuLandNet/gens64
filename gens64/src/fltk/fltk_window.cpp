@@ -7,6 +7,7 @@
 #include <algorithm>
 #include <string.h>
 #include <vector>
+#include <math.h>
 
 #include <FL/Fl.H>
 #include <FL/Fl_Double_Window.H>
@@ -63,6 +64,12 @@ static void cb_slot(Fl_Widget *, void *v) { Gui_Set_State_Slot((int) (intptr_t) 
 static void cb_save(Fl_Widget *, void *) { Gui_Save_State(-1); }
 static void cb_load(Fl_Widget *, void *) { Gui_Load_State(-1); }
 static void cb_size(Fl_Widget *, void *v) { Gui_Set_Scale((int) (intptr_t) v); Gui_Update_Menu(); }
+static void cb_fs_size(Fl_Widget *, void *v)	// 28.12: Graphics > Full Screen Size
+{
+	Video_FS_Size = (int) (intptr_t) v;
+	Gui_Update_Menu();
+	Video_Redraw();
+}
 static void cb_rate(Fl_Widget *, void *v) { Gui_Set_Sound_Rate((int) (intptr_t) v); }
 static void cb_theme(Fl_Widget *, void *v) { Theme_Set_Mode((int) (intptr_t) v); Gui_Update_Menu(); }
 static void cb_lang(Fl_Widget *, void *v)
@@ -283,10 +290,27 @@ static void build_menu(void)
 		FL_MENU_TOGGLE | (Video_Borders_Black ? FL_MENU_VALUE : 0));	// 28.12
 	item("&Graphics/&Borders/TV &Crop...", NULL, cb_cmd, GUI_TV_CROP, 0);	// 28.12
 	menubar->mode(Lang_Menu_Find(menubar, "&Graphics/&Borders"), FL_SUBMENU | D);
-	for (int i = 1; i <= 4; i++)
+	// 28.12: Graphics > Window Size: presets up to the most that fits the monitor, Full Screen Size; each with the size of
+	// the picture in the screen's pixels (the system's scale included), for what is shown (border, crop, aspect)
 	{
-		sprintf(label, "&Graphics/Window &Size/&%dx", i);
-		item(label, NULL, cb_size, i, R | (window_scale == i ? FL_MENU_VALUE : 0));
+		int max_w = Window_Max_Scale(), max_fs = Full_Screen_Max_Scale();
+		int win_on = window_scale < max_w ? window_scale : max_w;
+		for (int i = 1; i <= max_w; i++)
+		{
+			int w, h;
+			Window_Picture_Size(i, w, h, true);
+			snprintf(label, sizeof(label), i < 10 ? "&Graphics/Window &Size/&%dx (%d\303\227%d)" : "&Graphics/Window &Size/%dx (%d\303\227%d)", i, w, h);
+			item(label, NULL, cb_size, i, R | (win_on == i ? FL_MENU_VALUE : 0));
+		}
+		int fs_on = Video_FS_Size < 2 ? 0 : (Video_FS_Size < max_fs ? Video_FS_Size : max_fs);
+		item("&Graphics/F&ull Screen Size/&Fit", NULL, cb_fs_size, 0, R | (fs_on < 2 ? FL_MENU_VALUE : 0) | (max_fs >= 2 ? D : 0));
+		for (int i = 2; i <= max_fs; i++)
+		{
+			int w, h;
+			Window_Picture_Size(i, w, h, true);
+			snprintf(label, sizeof(label), i < 10 ? "&Graphics/F&ull Screen Size/&%dx (%d\303\227%d)" : "&Graphics/F&ull Screen Size/%dx (%d\303\227%d)", i, w, h);
+			item(label, NULL, cb_fs_size, i, R | (fs_on == i ? FL_MENU_VALUE : 0));
+		}
 	}
 	item("&Graphics/S&haders...", NULL, cb_cmd, GUI_SHADERS, Video_Uses_OpenGL() ? 0 : I);
 	item("&Graphics/&Color Adjust...", NULL, cb_color, 0);
@@ -309,7 +333,11 @@ static void build_menu(void)
 	}
 	menubar->mode(Lang_Menu_Find(menubar, "&Graphics/Latency &Compensation"), FL_SUBMENU | D);
 	item("&Graphics/Screen Shot To &File", "ScreenshotFileKey", cb_cmd, GUI_SCREENSHOT, game);
-	item("&Graphics/Screen Shot To Clip&board", "ScreenshotClipboardKey", cb_cmd, GUI_SCREENSHOT_CLIPBOARD, game | D);
+	item("&Graphics/Screen Shot To Clip&board", "ScreenshotClipboardKey", cb_cmd, GUI_SCREENSHOT_CLIPBOARD, game);
+	// 28.12: the picture as shown (shaders, border, aspect ratio), "<ROM>_filtered_0000.png"
+	item("&Graphics/Screen Shot with Filters To Fil&e", "ScreenshotFilteredFileKey", cb_cmd, GUI_SCREENSHOT_FILTERED, game);
+	item("&Graphics/Screen Shot with Filters To Cli&pboard", "ScreenshotFilteredClipboardKey", cb_cmd,
+		GUI_SCREENSHOT_FILTERED_CLIPBOARD, game | D);
 	// Debug / Ripping: the switches of the renderer (the picture only); marked when one is not normal
 	const char *rip = Gui_Ripping_Changed() ? "&Graphics/&Debug && Ripping \xE2\x97\x8F/" : "&Graphics/&Debug && Ripping/";
 	static const char *layer_keys[] = { NULL, NULL, NULL, "ScrollAKey", NULL, NULL, NULL, "ScrollBKey", NULL, NULL, NULL,
@@ -751,11 +779,95 @@ void Gui_Place_Tool_Window(Fl_Window *w)
 		placed.push_back(w);
 }
 
+// 28.12: the size of the picture at n x (FLTK's units; pixels: in the screen's pixels, with the system's scale)
+static int window_screen(void)
+{
+	if (main_win && main_win->shown())
+		return main_win->screen_num();
+	int mx, my;
+	Fl::get_mouse(mx, my);
+	return Fl::screen_num(mx, my);
+}
+
+void Window_Picture_Size(int n, int &w, int &h, bool pixels)
+{
+	double aw, ah;
+	Video_Area(aw, ah);
+	double s = pixels ? Fl::screen_scale(window_screen()) : 1.0;
+	w = (int) ceil(aw * n * s - 1e-6);
+	h = (int) ceil(ah * n * s - 1e-6);
+}
+
+// the most n x for a window on its monitor: the work area (no task bar) less the window's frame and the menu
+int Window_Max_Scale(void)
+{
+	int sx, sy, sw, sh;
+	Fl::screen_work_area(sx, sy, sw, sh, window_screen());
+	int dw = 8, dh = 36;	// the frame of a window not shown yet: a guess
+	if (main_win && main_win->shown() && !full_screen)
+	{
+		dw = main_win->decorated_w() - main_win->w();
+		dh = main_win->decorated_h() - main_win->h();
+	}
+	int n = 1;
+	for (int i = 2; i <= 16; i++)
+	{
+		int w, h;
+		Window_Picture_Size(i, w, h, false);
+		if (w + dw > sw || h + MENU_H + dh > sh)
+			break;
+		n = i;
+	}
+	return n;
+}
+
+// the most n x in full screen: the whole monitor
+int Full_Screen_Max_Scale(void)
+{
+	int sx, sy, sw, sh;
+	Fl::screen_xywh(sx, sy, sw, sh, window_screen());
+	int n = 1;
+	for (int i = 2; i <= 16; i++)
+	{
+		int w, h;
+		Window_Picture_Size(i, w, h, false);
+		if (w > sw || h > sh)
+			break;
+		n = i;
+	}
+	return n;
+}
+
+// the monitor of the window or its scale changed: the sizes in the menu again
+static void screen_check(void *)
+{
+	static int last_screen = -1;
+	static float last_scale = 0;
+	if (main_win && main_win->shown())
+	{
+		int n = main_win->screen_num();
+		float sc = Fl::screen_scale(n);
+		if (n != last_screen || sc != last_scale)
+		{
+			bool first = last_screen < 0;
+			last_screen = n;
+			last_scale = sc;
+			if (!first)
+				Gui_Update_Menu();
+		}
+	}
+	Fl::repeat_timeout(1.0, screen_check);
+}
+
 void Gui_Create_Window(int scale)
 {
 	window_scale = scale;
 	Gui_Set_Icons();	// the Sonic icon of Gens.exe for every window (fltk_about.cpp)
-	int W = SCREEN_W * scale, H = SCREEN_H * scale;
+	// 28.12: the size of the picture shown at that scale, at most what fits the monitor (gens.cfg keeps the choice)
+	int fit = Window_Max_Scale();
+	int W, H;
+	Window_Picture_Size(scale < fit ? scale : fit, W, H, false);
+	Fl::add_timeout(1.0, screen_check);
 	main_win = new Gens_Window(W, H + MENU_H, "");
 	Gui_Set_Title(GENS_NAME " - Idle");
 	main_win->callback(window_close);
@@ -876,7 +988,10 @@ void Gui_Set_Scale(int scale)
 	window_scale = Gui_Window_Scale = scale;
 	if (full_screen)
 		Gui_Toggle_Full_Screen();
-	main_win->size(SCREEN_W * scale, SCREEN_H * scale + MENU_H);
+	// 28.12: the picture shown (border, crop, aspect) at that scale, at most what fits the monitor
+	int fit = Window_Max_Scale(), w, h;
+	Window_Picture_Size(scale < fit ? scale : fit, w, h, false);
+	main_win->size(w, h + MENU_H);
 }
 
 bool Gui_Full_Screen(void) { return full_screen; }

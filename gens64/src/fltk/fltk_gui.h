@@ -113,6 +113,12 @@ void Video_Start_Intro(void);
 enum { INTRO_NONE = 0, INTRO_CLASSIC = 2, INTRO_TV = 4 };
 extern int Intro_Shaders, Intro_TV_Fade;
 extern int Video_Borders_Black;	// 28.12: Graphics > Borders > Always Black
+// 28.12: Graphics > Window Size, Full Screen Size (fltk_video.cpp, fltk_window.cpp)
+extern int Video_FS_Size;
+void Video_Area(double &w, double &h);
+void Window_Picture_Size(int n, int &w, int &h, bool pixels);
+int Window_Max_Scale(void);
+int Full_Screen_Max_Scale(void);
 void Video_Intro_Seed(void);		// the intro effect starts from the frame now (a game closed)
 bool Video_Uses_OpenGL(void);
 bool Video_Get_Frame(std::vector<unsigned char> &rgb, int &w, int &h);	// MD_Screen32 as RGB
@@ -134,7 +140,7 @@ void Gui_Main_Window_Focus(void);	// the main window to the front, with the keys
 
 // ---- fltk_graphics.cpp: the Graphics menu ----
 enum { GUI_FULL_SCREEN = 200, GUI_VSYNC, GUI_INTEGER_SCALE, GUI_ASPECT_FIRST, GUI_ASPECT_LAST = GUI_ASPECT_FIRST + 4, GUI_TV_FIRST, GUI_TV_LAST = GUI_TV_FIRST + 2, GUI_BORDERS_FIRST, GUI_BORDERS_LAST = GUI_BORDERS_FIRST + 3, GUI_TV_CROP, GUI_BORDERS_BLACK, GUI_INTRO_NONE, GUI_INTRO_CLASSIC, GUI_INTRO_TV, GUI_INTRO_SHADERS, GUI_SPRITE_LIMIT, GUI_FAST_BLUR, GUI_SHOW_FPS,
-	GUI_FRAMESKIP_AUTO, GUI_FRAMESKIP_DEC, GUI_FRAMESKIP_INC, GUI_SCREENSHOT, GUI_SCREENSHOT_CLIPBOARD,
+	GUI_FRAMESKIP_AUTO, GUI_FRAMESKIP_DEC, GUI_FRAMESKIP_INC, GUI_SCREENSHOT, GUI_SCREENSHOT_CLIPBOARD, GUI_SCREENSHOT_FILTERED, GUI_SCREENSHOT_FILTERED_CLIPBOARD,
 	GUI_SHADERS, GUI_SHADER_PREV, GUI_SHADER_NEXT, GUI_GRAPHICS_LAST = GUI_SHADER_NEXT };
 enum { GUI_PINK_BG = 300, GUI_SPRITE_BOXING, GUI_RIPPING_RESET };
 enum { GUI_LAYER_FIRST = 400, GUI_LATENCY_FIRST = 450 };
@@ -149,7 +155,8 @@ bool Gui_Layer_Value(int i);
 void Gui_Layer_Toggle(int i);
 bool Gui_Ripping_Changed(void);
 void Gui_Color_Adjust(void);
-void Gui_Screenshot(bool clipboard);
+void Gui_Screenshot(bool clipboard, bool filtered = false);
+bool Video_Get_Output(std::vector<unsigned char> &rgb, int &w, int &h);	// 28.12: the picture as shown
 void Graphics_Load_Config(void);
 void Graphics_Save_Config(void (*set)(const char *section, const char *key, const char *value));
 
