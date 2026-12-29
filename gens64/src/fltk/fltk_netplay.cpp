@@ -319,6 +319,11 @@ static Fl_Text_Display *log_view;
 static Fl_Text_Buffer *log_buf;
 static Fl_Hold_Browser *list;
 static Fl_Box *status_box;
+// the netplay protocol: the emulator's id for the server; 1.1 since 28.12 (the I/O word reads, the reset button), 1.0 since
+// the release 2.30 (before: 0.x). The server lets only the same id into a room (game)
+#define NP_ID "Gens64 NP1.1"
+// 29.12: why the server refused us (it says so before it closes the connection): the user's words for it
+static std::string refused;
 
 static void update_window(void);
 enum { LOG_CHAT, LOG_SYSTEM, LOG_ERROR };
@@ -755,8 +760,37 @@ static void service(const char *nick, const char *line)
 // ---------------------------------------------------------------------------------------------------
 // libmnp callbacks
 
+// 29.12: mednafen-server's "Emulator (version) mismatch.  Game: <id>, You: <id>": another version of Gens64 in the room
+// (the key's room), or another emulator in the room of the game (no key: the ROM's MD5)
+static bool server_refusal(const char *text)
+{
+	static const char head[] = "Emulator (version) mismatch";
+	if (strncmp(text, head, sizeof(head) - 1))
+		return false;
+	std::string t = text, game, you;
+	size_t g = t.find("Game: "), y = t.find(", You: ");
+	if (g != std::string::npos && y != std::string::npos && y > g)
+	{
+		game = t.substr(g + 6, y - g - 6);
+		you = t.substr(y + 7);
+	}
+	auto trim = [](std::string &x) { while (!x.empty() && (x.back() == ' ' || x.back() == '.')) x.pop_back(); };
+	trim(game);
+	trim(you);
+	if (game.compare(0, 7, "Gens64 ") == 0)
+		refused = tr_fmt("The players in this room have another version of Gens64 (netplay protocol %s), yours is %s.\n"
+			"Everyone needs the same version of Gens64.", game.substr(7).c_str(),
+			(you.compare(0, 7, "Gens64 ") == 0 ? you.substr(7) : you).c_str());
+	else
+		refused = tr_fmt("This game is played on the server in another emulator (%s).\n"
+			"Give a game key to have a room of your own.", game.empty() ? "?" : game.c_str());
+	return true;
+}
+
 static void cb_text(void *, const char *nick, const char *text)
 {
+	if (!nick && server_refusal(text))
+		return;	// said when the connection ends (net_timer)
 	if (nick && !strncmp(text, TAG, strlen(TAG)))
 	{
 		service(nick, text + strlen(TAG));
@@ -1046,7 +1080,7 @@ static bool connect_to(const char *address, const char *nick, const char *key, c
 	}
 	l.local_players = 1;
 	l.nick = nick && nick[0] ? nick : "Player";
-	l.emulator = "Gens64 NP1.1";	// 1.1 since 28.12 (the I/O word reads, the reset button); 1.0 since the release 2.30 (before: 0.x; 0.2: the frame counter out of the hash; 0.3: INFO v=3)	// the version of the service lines: other versions do not meet
+	l.emulator = NP_ID;	// 1.1 since 28.12 (the I/O word reads, the reset button); 1.0 since the release 2.30 (before: 0.x; 0.2: the frame counter out of the hash; 0.3: INFO v=3)	// the version of the service lines: other versions do not meet
 	l.fps = (CPU_Mode ? 50u : 60u) << 24;
 	mnp_callbacks cb = { NULL, cb_text, cb_players, cb_save, cb_load, cb_command, cb_md5, cb_ping };
 	char err[256];
@@ -1344,6 +1378,19 @@ static void tick(void)
 	drain_logs();
 	if (mnp_poll(net, 0) == MNP_CLOSED && !mnp_joined(net))
 	{
+		// 29.12: what came before the server closed the connection (its reason: cb_text, server_refusal)
+		while (mnp_next(net, frame_in) == MNP_FRAME)
+			;
+		if (!refused.empty())
+		{
+			std::string why = refused;
+			refused.clear();
+			end_session(why.c_str(), true);
+			if (win && win->shown())
+				Fl::first_window(win);	// the message over the netplay window (FLTK makes it transient for the first one)
+			fl_alert("%s", why.c_str());
+			return;
+		}
 		std::string e = mnp_error(net);
 		// the reason the server gave came as text before
 		end_session(tr(e.c_str()), true);	// libmnp's English, ours in the table
@@ -2068,8 +2115,15 @@ void Gui_Netplay_Window(void)
 		b_load = new Fl_Button(440, 405, 250, 25, tr("Load State..."));
 		b_load->callback(cb_load);
 		b_load->tooltip(tr("Load a state for all players (F8 / Load State in netplay does the same)"));
-		status_box = new Fl_Box(10, 435, 680, 45);
+		status_box = new Fl_Box(10, 435, 425, 45);
 		status_box->align(FL_ALIGN_LEFT | FL_ALIGN_INSIDE | FL_ALIGN_WRAP | FL_ALIGN_TOP);
+		// 29.12: the protocol (players meet only with the same one)
+		Fl_Box *proto = new Fl_Box(440, 460, 250, 20);
+		proto->copy_label(tr_fmt("Protocol: %s", NP_ID).c_str());
+		proto->align(FL_ALIGN_RIGHT | FL_ALIGN_INSIDE);
+		proto->labelsize(11);
+		proto->labelcolor(fl_inactive(FL_FOREGROUND_COLOR));
+		proto->tooltip(tr("Players meet only with the same netplay protocol (the same version of Gens64)"));
 		win->callback(cb_close);
 		win->end();
 		win->resizable(log_view);
