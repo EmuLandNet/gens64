@@ -106,8 +106,8 @@ void Core_Trace_Exec(int cd);
 
 /* a short message on the screen, in the user's language: key in language.dat, def if missing */
 void Core_Info_L(const char *key, const char *def);
-/* gens64 (28.12): Auto Fix Checksum rewrote a wrong checksum in the header (from, to) */
-void Core_Checksum_Fixed(unsigned int from, unsigned int to);
+/* gens64 (28.12): a wrong checksum in the header (from; to: the right one), rewritten if fixed (Auto Fix Checksum) */
+void Core_Checksum_Fixed(unsigned int from, unsigned int to, int fixed);
 /* gens64 (28.12): a movie's desync warning: head and reason are English texts for the host to translate; reason may
    hold up to two %d (a, b) */
 void Core_Movie_Warning(const char *title, const char *head, const char *reason, int a, int b);

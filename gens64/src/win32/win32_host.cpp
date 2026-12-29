@@ -79,7 +79,7 @@ extern "C" void Core_Info_L(const char *key, const char *def)
 extern "C" void Core_Info(const char *text) { Put_Info((char *) text); }
 extern "C" void Core_Info_For(const char *text, int ms) { Put_Info((char *) text, ms); }
 extern "C" void Core_Info_Later(const char *text, int ms) { Put_Info_NonImmediate((char *) text, ms); }
-extern "C" void Core_Checksum_Fixed(unsigned int from, unsigned int to) {}
+extern "C" void Core_Checksum_Fixed(unsigned int from, unsigned int to, int fixed) {}
 extern "C" void Core_Movie_Warning(const char *title, const char *head, const char *reason, int a, int b)
 {
 	char t[1500], r[300];

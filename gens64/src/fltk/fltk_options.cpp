@@ -42,6 +42,7 @@
 #include "Mem_M68k.h"
 
 // [Options] of Gens.exe shown by gens-fltk (G_main.cpp: the same defaults)
+int Gens64_Checksum_Messages = 1;	// 29.12: [Options] Checksum Messages (Core_Checksum_Fixed)
 int Fast_Blur = 0, Show_FPS = 0, FPS_Style = 0, Show_Message = 1, Message_Style = 0, Show_LED = 1, Auto_Pause = 0;
 // the paths of the dumps and of other tools
 char Dump_Dir[1024];	// also the WAV dump (fltk_record.cpp)
@@ -112,6 +113,7 @@ void Options_Default_Dirs(const char *data)
 void Options_Load_Config(void)
 {
 	Fast_Blur = Ini_Get_Int("Options", "Fast Blur", 0);
+	Gens64_Checksum_Messages = Ini_Get_Int("Options", "Checksum Messages", 1) ? 1 : 0;
 	// 25.12: the ports with nothing plugged in (io_asm.c), on request: a game seeing a second pad may take its
 	// buttons instead of the first's (Corpse Killer: set port 2 to none)
 	Gens64_Port_Unplugged[0] = Ini_Get_Int("Input", "P1.Connected", 1) == 0;
@@ -171,6 +173,7 @@ void Options_Save_Config(void (*set)(const char *section, const char *key, const
 	SET_INT("Options", "State Pad Types", Gens64_State_Pads_Always);
 	SET_INT("Options", "Movie Desync Warnings", Gens64_Desync_Warnings);
 	SET_INT("Options", "Auto Fix Checksum", Auto_Fix_CS);
+	SET_INT("Options", "Checksum Messages", Gens64_Checksum_Messages);
 	SET_INT("Options", "AutoBackupEnabled", AutoBackupEnabled);
 	SET_INT("Options", "Disable Blue Screen", Disable_Blue_Screen);
 	SET_INT("Options", "Ram Cart Size", (BRAM_Ex_State & 0x100) ? BRAM_Ex_Size : -1);
@@ -302,11 +305,12 @@ void Gui_General_Options(void)
 	r.win = new Fl_Double_Window(W, H, tr("General Options"));
 
 	frame(10, 10, W - 20, 70, tr("System"));
-	Fl_Check_Button *fix_cs = check(20, 30, 250, tr("Auto Fix Checksum"), Auto_Fix_CS);
+	// 29.12: the checksum's messages and Auto Fix Checksum (Fast Blur: in the Graphics menu only)
+	Fl_Check_Button *cs_msg = check(20, 30, 260, tr("Checksum messages"), Gens64_Checksum_Messages);
+	Fl_Check_Button *fix_cs = check(20, 52, 260, tr("Auto Fix Checksum"), Auto_Fix_CS);
 	if (Netplay_Settings_Locked())
 		fix_cs->deactivate();	// changes the ROM: not in netplay
 	Fl_Check_Button *auto_pause = check(290, 30, 230, tr("Pause in background"), Auto_Pause);
-	Fl_Check_Button *blur = check(20, 52, 250, tr("Fast Blur"), Fast_Blur);
 	Fl_Check_Button *led = check(290, 52, 230, tr("Show Sega-CD LED"), Show_LED);
 	Fl_Group::current()->end();
 
@@ -385,7 +389,7 @@ void Gui_General_Options(void)
 	{
 		Auto_Fix_CS = fix_cs->value();
 		Auto_Pause = auto_pause->value();
-		Fast_Blur = blur->value();
+		Gens64_Checksum_Messages = cs_msg->value();
 		Show_LED = led->value();
 		Show_FPS = fps->value();
 		FPS_Style = (fps_x2->value() ? 0x10 : 0) | (FPS_Style & 0x8) | (((int) fps_color->value() << 1) & 6);

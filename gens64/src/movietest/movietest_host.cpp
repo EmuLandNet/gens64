@@ -83,7 +83,7 @@ extern "C" void Core_Exit(int code)
 extern "C" void Core_Info(const char *text) {}
 extern "C" void Core_Info_For(const char *text, int ms) {}
 extern "C" void Core_Info_Later(const char *text, int ms) {}
-extern "C" void Core_Checksum_Fixed(unsigned int from, unsigned int to) {}
+extern "C" void Core_Checksum_Fixed(unsigned int from, unsigned int to, int fixed) {}
 extern "C" void Core_Movie_Warning(const char *title, const char *head, const char *reason, int a, int b)
 {
 	fprintf(stderr, "%s: %s\n", title, head);

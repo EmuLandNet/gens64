@@ -912,15 +912,28 @@ void Init_Genesis_Bios(void)
 
 /* gens64 (28.12): Auto Fix Checksum when a ROM is started: the header's checksum ($18E) is rewritten only when it
    is wrong, and the host says so once (Fix_Checksum at a reset then changes nothing more) */
+/* gens64 (29.12): the checksum is checked at every load (as Kega Fusion); a wrong one is fixed with Auto Fix Checksum,
+ * else only said (Options > General > Checksum messages, the host) for a cartridge with a header ("SEGA" at $100;
+ * Rom_Data holds the words byte-swapped) */
+static int Has_Sega_Header(void)
+{
+	int i;
+	char h[17];
+	if (Rom_Size < 0x200) return 0;
+	for (i = 0; i < 16; i++) h[i] = (char) Rom_Data[(0x100 + i) ^ 1];
+	h[16] = 0;
+	return strstr(h, "SEGA") != NULL;
+}
+
 static void Checksum_At_Load(void)
 {
 	unsigned int hdr, calc;
-	if (!Auto_Fix_CS || !Game || !Rom_Size) return;
+	if (!Game || !Rom_Size || (!Auto_Fix_CS && !Has_Sega_Header())) return;	/* the fix as before, for any ROM */
 	calc = Calculate_Checksum();
 	hdr = Rom_Data[0x18E] | (Rom_Data[0x18F] << 8);
 	if (hdr == calc) return;
-	Fix_Checksum();
-	Core_Checksum_Fixed(hdr, calc);
+	if (Auto_Fix_CS) Fix_Checksum();
+	Core_Checksum_Fixed(hdr, calc, Auto_Fix_CS);
 }
 
 int Init_Genesis(struct Rom *MD_Rom)

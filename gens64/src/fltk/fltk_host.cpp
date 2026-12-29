@@ -83,11 +83,18 @@ extern "C" void Core_Info_L(const char *key, const char *def)
 	Gui_Info(Str_Tmp, 4000, true);
 }
 
-// 28.12: Auto Fix Checksum rewrote a wrong checksum (shown with the game's first frames)
-extern "C" void Core_Checksum_Fixed(unsigned int from, unsigned int to)
+// 28.12: a wrong checksum, fixed by Auto Fix Checksum or only said (29.12; shown with the game's first frames);
+// Options > General > Checksum messages ([Options] Checksum Messages)
+extern "C" void Core_Checksum_Fixed(unsigned int from, unsigned int to, int fixed)
 {
+	extern int Gens64_Checksum_Messages;
+	if (!Gens64_Checksum_Messages)
+		return;
 	char t[256];
-	snprintf(t, sizeof(t), tr("ROM checksum fixed (%04X -> %04X)"), from, to);
+	if (fixed)
+		snprintf(t, sizeof(t), tr("ROM checksum fixed (%04X -> %04X)"), from, to);
+	else
+		snprintf(t, sizeof(t), "%s", tr("Wrong ROM checksum"));	// 29.12: without the numbers
 	Gui_Info(t, 4000, false);
 }
 
