@@ -646,8 +646,15 @@ GL_FUNCS(GL_DECLARE)
 static bool load_gl_functions(void)
 {
 	bool ok = true;
-#define GL_LOAD(ret, name, args) p_##name = (name##_t) glutGetProcAddress(#name); if (!p_##name) ok = false;
+#define GL_LOAD(ret, name, args) p_##name = (name##_t) glutGetProcAddress(#name); \
+	if (!p_##name && strcmp(#name, "glBindVertexArray") && strcmp(#name, "glBindSampler")) ok = false;
 	GL_FUNCS(GL_LOAD)
+	// 29.12: the vertex arrays and samplers only to put back librashader's state (OpenGL 3.3); macOS's OpenGL 2.1
+	// has them not (its symbols are there, but not for that context): not needed for the rest
+#ifdef __APPLE__
+	p_glBindVertexArray = NULL;
+	p_glBindSampler = NULL;
+#endif
 	return ok;
 }
 
@@ -739,6 +746,19 @@ static const char *FS_INTRO_STEP =
 	"  }\n"
 	"  gl_FragColor = vec4(v / scale, 1.0);\n"
 	"}\n";
+
+// 29.12, macOS: its OpenGL 2.1 has GLSL 1.20 only (no integers): the same step with a hash of floats (Dave Hoskins'
+// hash13) for the PCG; the same chances, other random numbers
+static std::string intro_step_120(void)
+{
+	std::string s = FS_INTRO_STEP;
+	size_t a = s.find("uint pcg"), b = s.find("void main()");
+	s.replace(a, b - a,
+		"float rnd(vec2 p, float c) { vec3 q = fract(vec3(p, mod(seed, 4096.0) * 3.0 + c) * 0.1031);"
+		" q += dot(q, q.zyx + 31.32); return fract((q.x + q.y) * q.z); }	// hash13\n");
+	s.replace(0, s.find('\n'), "#version 120");
+	return s;
+}
 
 // the intro effect on the screen: 5-bit levels as Gens drew a 16-bit screen on a 32-bit one
 static const char *FS_INTRO_SHOW =
@@ -841,7 +861,15 @@ bool Gl_Screen::init()
 {
 	const char *version = (const char *) glGetString(GL_VERSION);
 	int major = 0, minor = 0;
+#ifdef __APPLE__
+	// 29.12, macOS: the old context is OpenGL 2.1 (a compatibility profile is not given): enough with the
+	// framebuffer objects (an extension there; macOS 10.7+); librashader's shaders need more (docs/macos-build.md)
+	const char *ext = (const char *) glGetString(GL_EXTENSIONS);
+	if (!version || sscanf(version, "%d.%d", &major, &minor) != 2 || major * 10 + minor < 21 || !ext ||
+		(!strstr(ext, "GL_ARB_framebuffer_object") && !strstr(ext, "GL_EXT_framebuffer_object")))
+#else
 	if (!version || sscanf(version, "%d.%d", &major, &minor) != 2 || major * 10 + minor < 33)
+#endif
 	{
 		fprintf(stderr, "gens-fltk: OpenGL %s: 3.3 is needed, the picture is drawn without it\n", version ? version : "(none)");
 		return false;
@@ -865,7 +893,12 @@ bool Gl_Screen::init()
 		}
 	}
 	prog_pic = compile_program(VS, FS_PICTURE);
+#ifdef __APPLE__
+	std::string step = intro_step_120();
+	prog_step = compile_program(VS, step.c_str());
+#else
 	prog_step = compile_program(VS, FS_INTRO_STEP);
+#endif
 	prog_show = compile_program(VS, FS_INTRO_SHOW);
 	if (!prog_pic || !prog_step || !prog_show)
 		return false;
@@ -1074,8 +1107,10 @@ bool Gl_Screen::draw_shaders(const Pic_Rect &r, GLuint from, bool coloured)
 	bool ok = Shaders_Frame(src_tex, src_w, src_h, out_tex, out_w, out_h, shader_frame++, CPU_Mode ? 50.0 : 60.0);
 	// librashader leaves its own state: back to ours
 	p_glBindFramebuffer(GL_FRAMEBUFFER, 0);
-	p_glBindVertexArray(0);
-	p_glBindSampler(0, 0);
+	if (p_glBindVertexArray)
+		p_glBindVertexArray(0);
+	if (p_glBindSampler)
+		p_glBindSampler(0, 0);
 	p_glUseProgram(0);
 	p_glActiveTexture(GL_TEXTURE0);
 	glViewport(0, 0, pixel_w(), pixel_h());
@@ -1305,13 +1340,9 @@ void Video_Create(Fl_Window *parent, int X, int Y, int W, int H)
 	video_parent = parent;
 	area_x = X, area_y = Y, area_w = W, area_h = H;
 	cpu_screen = new Cpu_Screen(X, Y, W, H);	// added to the parent (its group is the current one)
-#ifdef __APPLE__
-	// macOS (25.12): the OpenGL output uses the compatibility profile (OpenGL 3.3 with the old calls),
-	// which macOS gives only as OpenGL 2.1: the processor draws (no shaders yet; docs/macos-build.md)
-	if (false)
-#else
+	// macOS (29.12): in its OpenGL 2.1 (no shaders of librashader there yet; docs/macos-build.md); if it fails, the
+	// processor draws (switch_to_cpu)
 	if (Video_OpenGL && !Gui_Batch && Fl_Gl_Window::can_do(FL_RGB8 | FL_DOUBLE))
-#endif
 	{
 		gl_screen = new Gl_Screen(X, Y, W, H);
 		gl_screen->end();	// a window is a group too: the parent is the current group again

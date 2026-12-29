@@ -228,6 +228,9 @@ unsigned short *Fl_Darwin_System_Driver::compute_macKeyLookUp()
 }
 
 static int fltk2mac(int fltk) {
+  // gens64 (29.12): FLTK names the letter keys by lower case ('a', as FL/Enumerations.H and the other
+  // platforms), the table above has them in upper case: 'a' was not found (another key's state came back)
+  if (fltk >= 'a' && fltk <= 'z') fltk -= 'a' - 'A';
   int a = 0;
   int b = sizeof(vktab)/sizeof(*vktab);
   while (a < b) {

@@ -5,3 +5,12 @@ Taken as it is, without the folders a build of the library does not need:
 fluid, fltk-options, test, examples, documentation, and libdecor (the Wayland window decorations:
 gens-fltk is built with the X11 backend only, FLTK_BACKEND_WAYLAND=OFF; on Wayland it runs through
 XWayland).
+
+Changes (marked "gens64" in the code):
+- src/Fl_get_key_mac.cxx (29.12): fltk2mac() takes the letter keys in lower case ('a', as FLTK names them);
+  its table has them in upper case, so Fl::event_key('a') / Fl::get_key('a') gave another key's state on
+  macOS (the letters of the joypad keys did not work).
+- src/Fl_Native_File_Chooser_Kdialog.cxx (20.12): the preset file name given to kdialog in quotes (names with
+  brackets broke the sh command).
+- src/Fl_win32.cxx (20.12): modal windows without resizing have the close box (WS_SYSMENU).
+- src/Fl_Return_Button.cxx (20.12): no Enter symbol on the OK buttons.
