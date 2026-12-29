@@ -28,7 +28,7 @@ jobs:
           cmake -S . -B build/macos -G Ninja
           -DCMAKE_BUILD_TYPE=Release
           -DCMAKE_OSX_ARCHITECTURES=x86_64
-          -DCMAKE_OSX_DEPLOYMENT_TARGET=10.15
+          -DCMAKE_OSX_DEPLOYMENT_TARGET=10.13
 
       - name: gens-movietest (the emulation core)
         run: cmake --build build/macos --target gens-movietest
